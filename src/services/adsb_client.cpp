@@ -355,6 +355,104 @@ const char* activeSourceName() { return s_active_name; }
 
 namespace {
 
+/**
+ * Fill *out from one aircraft object. Returns false for planes we skip
+ * (no position, on the ground, above the altitude ceiling).
+ */
+bool parsePlane(const JsonObject& plane, Aircraft* out) {
+  if (!plane["lat"].is<float>() || !plane["lon"].is<float>()) {
+    return false;
+  }
+  if (isOnGround(plane) && !config::kAdsbShowGroundAircraft) {
+    return false;
+  }
+  // Optional ceiling from the setup portal (unknown altitude is kept).
+  const int32_t max_alt = ui::radar::maxAltitudeFt();
+  float alt_ft = 0.0f;
+  if (max_alt > 0 && altitudeFt(plane, &alt_ft) &&
+      alt_ft > static_cast<float>(max_alt)) {
+    return false;
+  }
+
+  out->lat = plane["lat"].as<float>();
+  out->lon = plane["lon"].as<float>();
+  out->nose_deg = pickNoseHeading(plane);
+  out->track_deg = pickTrackHeading(plane);
+  out->gs_knots = pickGroundSpeed(plane);
+
+  // seen_pos: seconds since this position was measured. Use it as the
+  // dead-reckoning age offset, capped so a very stale fix isn't flung far.
+  float seen_pos = 0.0f;
+  readJsonFloat(plane, "seen_pos", &seen_pos);
+  if (seen_pos < 0.0f) seen_pos = 0.0f;
+  if (seen_pos > 30.0f) seen_pos = 30.0f;
+  out->pos_age_ms = static_cast<uint32_t>(seen_pos * 1000.0f);
+
+  fillTagFields(out, plane);
+  return true;
+}
+
+/**
+ * Lets the parser loop look at one byte before handing the stream back to
+ * ArduinoJson (which reads objects with read()/readBytes()).
+ */
+template <typename Inner>
+class PushbackReader {
+ public:
+  explicit PushbackReader(Inner& inner) : inner_(&inner) {}
+  int read() {
+    if (pending_ >= 0) {
+      const int c = pending_;
+      pending_ = -1;
+      return c;
+    }
+    return inner_->read();
+  }
+  size_t readBytes(char* out, size_t length) {
+    size_t n = 0;
+    while (n < length) {
+      const int c = read();
+      if (c < 0) break;
+      out[n++] = static_cast<char>(c);
+    }
+    return n;
+  }
+  void unread(int c) { pending_ = c; }
+
+ private:
+  Inner* inner_;
+  int pending_ = -1;
+};
+
+/** Skip ahead to just after the '[' that opens the "ac" array. */
+template <typename R>
+bool seekAircraftArray(R& in) {
+  // Look for "ac" (with the quotes), then ':' and '['.
+  const char* kKey = "\"ac\"";
+  size_t matched = 0;
+  for (;;) {
+    const int c = in.read();
+    if (c < 0) return false;
+    if (c == kKey[matched]) {
+      if (++matched == 4) break;
+    } else {
+      matched = (c == '"') ? 1 : 0;
+    }
+  }
+  bool colon = false;
+  for (;;) {
+    const int c = in.read();
+    if (c < 0) return false;
+    if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
+    if (!colon) {
+      if (c != ':') return false;
+      colon = true;
+      continue;
+    }
+    return c == '[';
+  }
+}
+
 bool fetchFrom(const Source& src, double center_lat, double center_lon,
                float fetch_radius_km) {
   float dist_nm = kmToNauticalMiles(fetch_radius_km);
@@ -369,13 +467,12 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
 
   // Keep only the fields we render; the rest never reaches RAM.
   JsonDocument filter;
-  JsonObject f = filter["ac"].add<JsonObject>();
   for (const char* key :
        {"lat", "lon", "true_heading", "mag_heading", "track", "dir", "gs",
         "tas", "ias", "alt_baro", "alt_geom", "seen_pos", "flight", "hex", "t",
         "category", "dbFlags", "squawk", "emergency", "r", "desc", "baro_rate",
         "geom_rate"}) {
-    f[key] = true;
+    filter[key] = true;
   }
 
   WiFiClientSecure client;
@@ -392,6 +489,7 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
   static const char* kWantedHeaders[] = {"Transfer-Encoding"};
   http.collectHeaders(kWantedHeaders, 1);
 
+  http.setUserAgent("PlaneRadar/3 (ESP32)");
   http.setTimeout(kRequestTimeoutMs);
   const int code = performGetWithPoll(http);
   if (code != HTTP_CODE_OK) {
@@ -419,66 +517,70 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
 
   PollingSocketSource source(http, *stream, millis() + kRequestTimeoutMs);
   BodyReader body(source, framing, http.getSize());
+  PushbackReader<BodyReader> in(body);
+
+  // Read the "ac" array one aircraft at a time. Only one plane is ever held
+  // as JSON, so a busy area (Heathrow: 200+) costs no more memory than a
+  // quiet one, and we keep the kMaxAircraft nearest rather than the first.
+  Aircraft* parsed = fetchScratch();
+  float dist_sq[kMaxAircraft];
+  size_t n = 0;
+  size_t farthest = 0;
+  const float cos_lat = cosf(static_cast<float>(center_lat) * 0.01745329252f);
+  bool ok = seekAircraftArray(in);
+  bool done = false;
   JsonDocument doc;
-  const DeserializationError err =
-      deserializeJson(doc, body, DeserializationOption::Filter(filter));
-  // Read off the terminating chunk the parser stopped short of, so the socket
-  // sits at the end of the message. Not needed while every fetch builds its own
-  // connection, but a prerequisite for ever reusing one.
-  body.drain();
+  while (ok && !done) {
+    const int c = in.read();
+    if (c < 0) {
+      ok = false;  // body ended inside the array
+    } else if (c == ']') {
+      done = true;
+    } else if (c == ',' || c == ' ' || c == '\n' || c == '\r' || c == '\t') {
+      // separator
+    } else if (c != '{') {
+      ok = false;
+    } else {
+      in.unread(c);
+      const DeserializationError err =
+          deserializeJson(doc, in, DeserializationOption::Filter(filter));
+      if (err) {
+        Serial.printf("adsb: JSON parse error: %s\n", err.c_str());
+        ok = false;
+        break;
+      }
+      Aircraft a = {};
+      if (!parsePlane(doc.as<JsonObject>(), &a)) continue;
+      const float dy = a.lat - static_cast<float>(center_lat);
+      const float dx = (a.lon - static_cast<float>(center_lon)) * cos_lat;
+      const float d = dx * dx + dy * dy;
+      if (n < kMaxAircraft) {
+        parsed[n] = a;
+        dist_sq[n] = d;
+        if (d > dist_sq[farthest]) farthest = n;
+        ++n;
+      } else if (d < dist_sq[farthest]) {
+        parsed[farthest] = a;  // replace the farthest kept plane
+        dist_sq[farthest] = d;
+        for (size_t k = 0; k < n; ++k) {
+          if (dist_sq[k] > dist_sq[farthest]) farthest = k;
+        }
+      }
+    }
+  }
+  if (done) body.drain();
   http.end();
-  if (err) {
+  if (!done) {
     if (body.framingError()) {
       Serial.println("adsb: malformed chunked body");
     } else if (body.bytesRead() == 0) {
       Serial.println("adsb: empty response");
+    } else if (ok) {
+      Serial.println("adsb: response ended early");
     } else {
-      Serial.printf("adsb: JSON parse error: %s\n", err.c_str());
+      Serial.println("adsb: unexpected response format");
     }
     return false;
-  }
-
-  // Parse into the fetch task's scratch buffer, then publish atomically so a
-  // reader on another thread never sees a half-updated list.
-  Aircraft* parsed = fetchScratch();
-  size_t n = 0;
-  JsonArray ac = doc["ac"].as<JsonArray>();
-  if (!ac.isNull()) {
-    for (JsonObject plane : ac) {
-      if (n >= kMaxAircraft) {
-        break;
-      }
-      if (!plane["lat"].is<float>() || !plane["lon"].is<float>()) {
-        continue;
-      }
-      if (isOnGround(plane) && !config::kAdsbShowGroundAircraft) {
-        continue;
-      }
-      // Optional ceiling from the setup portal (unknown altitude is kept).
-      const int32_t max_alt = ui::radar::maxAltitudeFt();
-      float alt_ft = 0.0f;
-      if (max_alt > 0 && altitudeFt(plane, &alt_ft) &&
-          alt_ft > static_cast<float>(max_alt)) {
-        continue;
-      }
-
-      parsed[n].lat = plane["lat"].as<float>();
-      parsed[n].lon = plane["lon"].as<float>();
-      parsed[n].nose_deg = pickNoseHeading(plane);
-      parsed[n].track_deg = pickTrackHeading(plane);
-      parsed[n].gs_knots = pickGroundSpeed(plane);
-
-      // seen_pos: seconds since this position was measured. Use it as the
-      // dead-reckoning age offset, capped so a very stale fix isn't flung far.
-      float seen_pos = 0.0f;
-      readJsonFloat(plane, "seen_pos", &seen_pos);
-      if (seen_pos < 0.0f) seen_pos = 0.0f;
-      if (seen_pos > 30.0f) seen_pos = 30.0f;
-      parsed[n].pos_age_ms = static_cast<uint32_t>(seen_pos * 1000.0f);
-
-      fillTagFields(&parsed[n], plane);
-      ++n;
-    }
   }
 
   publish(parsed, n);
