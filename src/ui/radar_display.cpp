@@ -800,24 +800,25 @@ void drawIdleClock() {
   strftime(hm, sizeof(hm), "%H:%M", &t);
   strftime(date, sizeof(date), "%a %d %b", &t);
 
-  initTagLabelMetrics();
-  if (s_tag_use_vlw) {
-    displayFontSetSmoothSize(*s_draw, s_tag_vlw_size * 3.2f);
-  } else {
-    displayFontSetBitmap(*s_draw, &fonts::FreeSansBold24pt7b);
-  }
+  // A native-size bitmap font keeps the digits sharp; scaling the small
+  // smooth font up (and the 256-colour frame) made them blurry.
+  displayFontSetBitmap(*s_draw, &fonts::FreeSansBold24pt7b);
   const int w = s_draw->textWidth(hm);
-  const int h = s_draw->fontHeight();
-  const int top = radar::kCenterY - h / 2 - 8;
-  s_draw->fillRoundRect(radar::kCenterX - w / 2 - 8, top - 4, w + 16, h + 30,
-                        8, radar::kColorBackground);
-  s_draw->setTextDatum(textdatum_t::top_center);
+  const int cx = radar::kCenterX;
+  const int cy = radar::kCenterY;
+  s_draw->fillRoundRect(cx - w / 2 - 8, cy - 30, w + 16, 66, 8,
+                        radar::kColorBackground);
+  s_draw->setTextDatum(textdatum_t::middle_center);
   s_draw->setTextColor(radar::kColorClock, radar::kColorBackground);
-  s_draw->drawString(hm, radar::kCenterX, top);
+  s_draw->drawString(hm, cx, cy - 8);
 
+  // Back to the smooth UI font for the date (and the rest of the frame).
+  displayFontEnsureLoaded(*s_draw);
+  initTagLabelMetrics();
   applyTagStyle();
+  s_draw->setTextDatum(textdatum_t::top_center);
   s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-  s_draw->drawString(date, radar::kCenterX, top + h + 2);
+  s_draw->drawString(date, cx, cy + 18);
   s_draw->setTextDatum(textdatum_t::top_left);
 }
 
