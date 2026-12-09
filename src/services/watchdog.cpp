@@ -1,0 +1,126 @@
+#include "services/watchdog.h"
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <esp_attr.h>
+#include <esp_system.h>
+
+#include <ctime>
+
+#include "services/adsb_client.h"
+#include "services/clock.h"
+#include "ui/radar_options.h"
+
+namespace services::watchdog {
+
+namespace {
+
+/** No successful fetch for this long (with WiFi up) means something is stuck. */
+constexpr unsigned long kNoDataMs = 3UL * 60UL * 1000UL;
+/** A TLS handshake needs ~40 KB in one piece; below this nothing will load. */
+constexpr uint32_t kLowBlockBytes = 20000;
+/** How long memory must stay that low before restarting. */
+constexpr unsigned long kLowMemoryMs = 2UL * 60UL * 1000UL;
+/** Don't do the nightly restart unless we've been up at least this long. */
+constexpr unsigned long kNightlyMinUptimeMs = 60UL * 60UL * 1000UL;
+constexpr unsigned long kCheckEveryMs = 5000UL;
+
+enum Reason : uint8_t {
+  kNone = 0,
+  kNoData = 1,
+  kLowMemory = 2,
+  kNightly = 3,
+};
+
+constexpr uint32_t kMagic = 0x52414452;  // "RADR"
+
+// Survives esp_restart() but not a power cycle.
+RTC_NOINIT_ATTR uint32_t s_rtc_magic;
+RTC_NOINIT_ATTR uint8_t s_rtc_reason;
+
+const char* s_last_reason = "Power on";
+unsigned long s_wifi_up_since = 0;
+unsigned long s_low_since = 0;
+unsigned long s_last_check_ms = 0;
+
+[[noreturn]] void restart(Reason reason, const char* text) {
+  Serial.printf("watchdog: restarting (%s), heap %u KB, block %u KB\n", text,
+                static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
+                static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
+  s_rtc_magic = kMagic;
+  s_rtc_reason = reason;
+  delay(200);
+  esp_restart();
+  for (;;) {
+  }
+}
+
+}  // namespace
+
+void init() {
+  const esp_reset_reason_t hw = esp_reset_reason();
+  if (s_rtc_magic == kMagic && hw == ESP_RST_SW) {
+    switch (s_rtc_reason) {
+      case kNoData: s_last_reason = "Watchdog: no aircraft data"; break;
+      case kLowMemory: s_last_reason = "Watchdog: low memory"; break;
+      case kNightly: s_last_reason = "Nightly restart"; break;
+      default: s_last_reason = "Restarted"; break;
+    }
+  } else {
+    switch (hw) {
+      case ESP_RST_POWERON: s_last_reason = "Power on"; break;
+      case ESP_RST_SW: s_last_reason = "Restarted"; break;
+      case ESP_RST_PANIC: s_last_reason = "Crash"; break;
+      case ESP_RST_INT_WDT:
+      case ESP_RST_TASK_WDT:
+      case ESP_RST_WDT: s_last_reason = "Hardware watchdog"; break;
+      case ESP_RST_BROWNOUT: s_last_reason = "Power dip (brownout)"; break;
+      case ESP_RST_EXT: s_last_reason = "Reset button"; break;
+      default: s_last_reason = "Other"; break;
+    }
+  }
+  s_rtc_magic = 0;
+  s_rtc_reason = kNone;
+  Serial.printf("Last restart: %s\n", s_last_reason);
+}
+
+void loop() {
+  const unsigned long now = millis();
+  if (now - s_last_check_ms < kCheckEveryMs) return;
+  s_last_check_ms = now;
+
+  // --- Low memory (sustained) ---
+  if (ESP.getMaxAllocHeap() < kLowBlockBytes) {
+    if (s_low_since == 0) s_low_since = now;
+    if (now - s_low_since >= kLowMemoryMs) restart(kLowMemory, "low memory");
+  } else {
+    s_low_since = 0;
+  }
+
+  // --- No data while WiFi is up ---
+  if (WiFi.status() == WL_CONNECTED) {
+    if (s_wifi_up_since == 0) s_wifi_up_since = now;
+    const unsigned long last = adsb::lastUpdateMs();
+    // Measure from whichever is later: WiFi coming up or the last good fetch.
+    const unsigned long since =
+        (last != 0 && static_cast<long>(last - s_wifi_up_since) > 0)
+            ? last
+            : s_wifi_up_since;
+    if (now - since >= kNoDataMs) restart(kNoData, "no aircraft data");
+  } else {
+    s_wifi_up_since = 0;  // WiFi reconnect logic handles outages
+  }
+
+  // --- Nightly restart ---
+  const ui::radar::Settings& s = ui::radar::settings();
+  if (s.nightly_restart && now >= kNightlyMinUptimeMs) {
+    struct tm t;
+    if (clock::localTime(&t) && t.tm_hour == s.restart_hour && t.tm_min < 10) {
+      restart(kNightly, "nightly");
+    }
+  }
+}
+
+const char* lastRestartReason() { return s_last_reason; }
+
+}  // namespace services::watchdog

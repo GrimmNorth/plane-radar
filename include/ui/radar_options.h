@@ -48,8 +48,6 @@ struct Settings {
   bool watch = true;
   /** Comma-separated: types (A388), callsign prefixes (RRR), regs, hex codes. */
   char watchlist[96] = "A388,B748,RRR,H47,EC35";
-  /** Show the ISS on the rim when it is above the horizon. */
-  bool iss = true;
 
   // --- Routes ---
   bool routes = true;
@@ -77,6 +75,10 @@ struct Settings {
   bool ota = true;
   /** Switch to airplanes.live / adsb.lol if adsb.fi stops answering. */
   bool backup_sources = true;
+  /** Quiet restart once a night to start fresh. */
+  bool nightly_restart = true;
+  /** Local hour (0-23) for the nightly restart. */
+  uint8_t restart_hour = 4;
 };
 
 /** Load saved settings from flash. Call once after boot. */

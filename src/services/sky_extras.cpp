@@ -9,8 +9,6 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
-#include <cmath>
-
 #include "services/radar_location.h"
 #include "ui/radar_options.h"
 
@@ -18,19 +16,13 @@ namespace services::extras {
 
 namespace {
 
-constexpr unsigned long kWeatherEveryMs = 15UL * 60UL * 1000UL;
+constexpr unsigned long kWeatherEveryMs = 30UL * 60UL * 1000UL;
 constexpr unsigned long kWeatherRetryMs = 2UL * 60UL * 1000UL;
-constexpr unsigned long kIssEveryMs = 15000UL;
-constexpr unsigned long kIssFarEveryMs = 60000UL;  // when it's far away
-/** ISS (~420 km up) is above the horizon within roughly this ground range. */
-constexpr float kIssHorizonKm = 2200.0f;
 constexpr int kTimeoutMs = 5000;
 
 SemaphoreHandle_t s_mutex = nullptr;
 Weather s_weather = {};
-Iss s_iss = {};
 unsigned long s_weather_next_ms = 0;
-unsigned long s_iss_next_ms = 0;
 
 bool getJson(const String& url, JsonDocument& doc, const JsonDocument& filter) {
   WiFiClientSecure client;
@@ -84,54 +76,6 @@ void fetchWeather() {
   Serial.printf("weather: %.1f C, wind %.0f km/h\n", w.temp_c, w.wind_kmh);
 }
 
-void fetchIss() {
-  JsonDocument filter;
-  filter["latitude"] = true;
-  filter["longitude"] = true;
-  filter["altitude"] = true;
-  JsonDocument doc;
-  if (!getJson("https://api.wheretheiss.at/v1/satellites/25544", doc, filter)) {
-    s_iss_next_ms = millis() + kIssFarEveryMs;
-    return;
-  }
-  Iss iss;
-  iss.valid = true;
-  iss.lat = doc["latitude"] | 0.0f;
-  iss.lon = doc["longitude"] | 0.0f;
-  iss.alt_km = doc["altitude"] | 420.0f;
-
-  // Great-circle distance and initial bearing from the radar centre.
-  constexpr float kR = 6371.0f;
-  constexpr float kRad = 0.01745329252f;
-  const float lat1 = static_cast<float>(location::lat()) * kRad;
-  const float lon1 = static_cast<float>(location::lon()) * kRad;
-  const float lat2 = iss.lat * kRad;
-  const float lon2 = iss.lon * kRad;
-  const float dlat = lat2 - lat1;
-  const float dlon = lon2 - lon1;
-  const float a = sinf(dlat / 2) * sinf(dlat / 2) +
-                  cosf(lat1) * cosf(lat2) * sinf(dlon / 2) * sinf(dlon / 2);
-  iss.distance_km = 2.0f * kR * atan2f(sqrtf(a), sqrtf(1.0f - a));
-  const float y = sinf(dlon) * cosf(lat2);
-  const float x = cosf(lat1) * sinf(lat2) - sinf(lat1) * cosf(lat2) * cosf(dlon);
-  float brg = atan2f(y, x) / kRad;
-  if (brg < 0.0f) brg += 360.0f;
-  iss.bearing_deg = brg;
-  iss.above_horizon = iss.distance_km < kIssHorizonKm;
-
-  xSemaphoreTake(s_mutex, portMAX_DELAY);
-  const bool was_above = s_iss.above_horizon;
-  s_iss = iss;
-  xSemaphoreGive(s_mutex);
-  if (iss.above_horizon && !was_above) {
-    Serial.printf("ISS above the horizon (%.0f km away)\n", iss.distance_km);
-  }
-  // Poll faster when it's anywhere near.
-  s_iss_next_ms = millis() + (iss.distance_km < kIssHorizonKm * 2.0f
-                                  ? kIssEveryMs
-                                  : kIssFarEveryMs);
-}
-
 }  // namespace
 
 void init() {
@@ -143,15 +87,6 @@ void tick() {
   // A TLS connection needs a large free block; leave it for the radar feed.
   if (ESP.getMaxAllocHeap() < 45000) return;
   const ui::radar::Settings& s = ui::radar::settings();
-  if (s.iss && due(s_iss_next_ms)) {
-    fetchIss();
-    return;  // one request per call keeps the radar feed on time
-  }
-  if (!s.iss && s_iss.valid) {
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-    s_iss = {};
-    xSemaphoreGive(s_mutex);
-  }
   if (s.weather && s.idle_clock && due(s_weather_next_ms)) {
     fetchWeather();
   }
@@ -162,13 +97,6 @@ Weather weather() {
   const Weather w = s_weather;
   xSemaphoreGive(s_mutex);
   return w;
-}
-
-Iss iss() {
-  xSemaphoreTake(s_mutex, portMAX_DELAY);
-  const Iss i = s_iss;
-  xSemaphoreGive(s_mutex);
-  return i;
 }
 
 const char* weatherText(int code) {

@@ -15,6 +15,7 @@
 #include "services/sky_stats.h"
 #include "services/radar_location.h"
 #include "services/route_lookup.h"
+#include "services/watchdog.h"
 #include "services/wifi_setup.h"
 #include "ui/radar_display.h"
 #include "ui/radar_options.h"
@@ -139,13 +140,14 @@ void adsbFetchTask(void*) {
           ui::radar::fetchRadiusKm());
       // Routes change rarely: look up a few new callsigns per cycle
       // (nearest first; results are cached).
+      // Fewer lookups (each is a secure connection) when memory is tight.
       if (ok && ui::radar::showRoutes()) {
-        services::routes::lookupMissing(4);
+        services::routes::lookupMissing(ESP.getMaxAllocHeap() < 60000 ? 1 : 4);
       }
       if (ok) {
         services::stats::update();
       }
-      services::extras::tick();  // weather / ISS when due
+      services::extras::tick();  // weather when due
     }
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
   }
@@ -158,6 +160,7 @@ void setup() {
   delay(500);
   Serial.println();
   Serial.println("Plane Radar");
+  services::watchdog::init();
 
   bootButtonInit();
   displayInit();
@@ -186,6 +189,8 @@ void setup() {
 void loop() {
   handleBootButton();
   wifiLoop();
+  services::watchdog::loop();
+  services::mqtt::loop();
 
   if (WiFi.status() != WL_CONNECTED) {
     if (g_radar_visible) {

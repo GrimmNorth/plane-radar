@@ -36,6 +36,7 @@ char s_state[40] = "";     // planeradar/a1b2c3/state
 char s_nearest[40] = "";   // planeradar/a1b2c3/nearest
 char s_host[64] = "";      // PubSubClient keeps a pointer to this
 volatile const char* s_status = "Off";
+bool s_task_started = false;
 
 /** Distance (km) from the radar centre, flat-earth (fine at radar ranges). */
 float distanceKm(float lat, float lon) {
@@ -148,9 +149,6 @@ void publishDiscovery() {
                 "{{ 'ON' if value_json.watch else 'OFF' }}", "mdi:binoculars");
   publishConfig("sensor", "planes_today", "Planes today",
                 "{{ value_json.planes_today }}", "mdi:counter");
-  publishConfig("sensor", "iss_distance", "ISS distance",
-                "{{ value_json.iss_km }}", "mdi:space-station", "km",
-                "distance");
   publishConfig("sensor", "data_feed", "Data feed", "{{ value_json.feed }}",
                 "mdi:cloud-download");
 
@@ -345,12 +343,6 @@ void publishState() {
   doc["watch"] = sum.has_watch;
   if (sum.has_watch) doc["watch_callsign"] = sum.watch.callsign;
   doc["planes_today"] = services::stats::today().planes;
-  const services::extras::Iss iss = services::extras::iss();
-  if (iss.valid) {
-    doc["iss_km"] = static_cast<int>(lroundf(iss.distance_km));
-  } else {
-    doc["iss_km"] = nullptr;
-  }
   doc["feed"] = adsb::activeSourceName();
 
   JsonDocument near;
@@ -522,7 +514,15 @@ void start() {
   s_client.setBufferSize(kBufferSize);
   s_client.setCallback(onMessage);
   s_client.setSocketTimeout(5);
+}
+
+void loop() {
+  // The task (and its 6 KB stack) only exists once Home Assistant is turned
+  // on. Turning it off later just disconnects; the task stays parked.
+  if (s_task_started || !ui::radar::settings().mqtt) return;
+  s_task_started = true;
   xTaskCreatePinnedToCore(task, "mqtt", 6144, nullptr, 1, nullptr, 0);
+  Serial.println("mqtt: Home Assistant turned on, starting");
 }
 
 const char* status() { return const_cast<const char*>(s_status); }

@@ -47,6 +47,7 @@ void sanitize(Settings& s) {
   if (s.overhead_km > 10) s.overhead_km = 0;
   if (s.night_start > 23) s.night_start = 23;
   if (s.night_end > 23) s.night_end = 7;
+  if (s.restart_hour > 23) s.restart_hour = 4;
   if (s.mqtt_port == 0) s.mqtt_port = 1883;
   s.tz[sizeof(s.tz) - 1] = '\0';
   s.mqtt_host[sizeof(s.mqtt_host) - 1] = '\0';
@@ -91,11 +92,12 @@ void optionsInit() {
     s.detail_card = p.getBool("detail", s.detail_card);
     s.watch = p.getBool("watch", s.watch);
     readString(p, "watchlist", s.watchlist, sizeof(s.watchlist));
-    s.iss = p.getBool("iss", s.iss);
     s.mqtt_control = p.getBool("mqCtl", s.mqtt_control);
     s.messages = p.getBool("messages", s.messages);
     s.ota = p.getBool("ota", s.ota);
     s.backup_sources = p.getBool("backupSrc", s.backup_sources);
+    s.nightly_restart = p.getBool("nightRst", s.nightly_restart);
+    s.restart_hour = p.getUChar("rstHour", s.restart_hour);
   });
   sanitize(s);
   lock();
@@ -152,11 +154,12 @@ void saveSettings(const Settings& in) {
     p.putBool("detail", s.detail_card);
     p.putBool("watch", s.watch);
     p.putString("watchlist", s.watchlist);
-    p.putBool("iss", s.iss);
     p.putBool("mqCtl", s.mqtt_control);
     p.putBool("messages", s.messages);
     p.putBool("ota", s.ota);
     p.putBool("backupSrc", s.backup_sources);
+    p.putBool("nightRst", s.nightly_restart);
+    p.putUChar("rstHour", s.restart_hour);
   });
   Serial.println("Settings saved");
 }

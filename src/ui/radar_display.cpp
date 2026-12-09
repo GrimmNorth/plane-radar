@@ -950,30 +950,6 @@ void drawSweep() {
   }
 }
 
-// --- ISS marker on the rim ---
-void drawIss() {
-  const services::extras::Iss iss = services::extras::iss();
-  if (!iss.valid || !iss.above_horizon) return;
-  constexpr float kDegToRad = 0.01745329252f;
-  float right = 0.0f;
-  float up = 0.0f;
-  radar::rotateForFacing(sinf(iss.bearing_deg * kDegToRad),
-                         cosf(iss.bearing_deg * kDegToRad), &right, &up);
-  const int rim = radar::kGridOuterRadius - 14;
-  const int x = radar::kCenterX + static_cast<int>(lroundf(right * rim));
-  const int y = radar::kCenterY - static_cast<int>(lroundf(up * rim));
-  initTagLabelMetrics();
-  applyTagStyle();
-  const int w = s_draw->textWidth("ISS") + 6;
-  const int h = s_draw->fontHeight() + 2;
-  s_draw->fillRoundRect(x - w / 2, y - h / 2, w, h, 3, radar::kColorBackground);
-  s_draw->drawRoundRect(x - w / 2, y - h / 2, w, h, 3, radar::kColorLabel);
-  s_draw->setTextDatum(textdatum_t::middle_center);
-  s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-  s_draw->drawString("ISS", x, y + 1);
-  s_draw->setTextDatum(textdatum_t::top_left);
-}
-
 // --- Message banner (Home Assistant / web) ---
 void drawMessage() {
   char msg[64];
@@ -1104,9 +1080,6 @@ void drawAircraft() {
 
   if (opts.sweep) {
     drawSweep();
-  }
-  if (opts.iss) {
-    drawIss();
   }
 
   sortBeyondDotsFarFirst(dots, dot_count);

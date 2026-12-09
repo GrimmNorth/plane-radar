@@ -50,11 +50,11 @@ Open **`http://plane-radar.local/radar`** (or **`http://<device-ip>/radar`**, or
 |---------|---------|
 | **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay |
 | **Display** | Which direction is at the top of the screen, altitude ceiling, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, detail card, radar sweep, clock when no aircraft are inside the rings (with weather from [Open-Meteo](https://open-meteo.com/) and a “planes today” count) |
-| **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes), ISS marker while it is above the horizon ([wheretheiss.at](https://wheretheiss.at/)) |
+| **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
 | **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
 | **Home Assistant** | MQTT broker, port and login, remote control, on-screen messages; see below |
-| **System** | Backup data feeds ([airplanes.live](https://airplanes.live/), [adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser |
+| **System** | Backup data feeds ([airplanes.live](https://airplanes.live/), [adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser; optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low, and the status panel shows why it last restarted and turns the memory line amber when it's tight. Home Assistant only starts once you turn it on |
 
 Below the form: status (aircraft, network, time, data feed, Home Assistant, memory), today's stats (planes seen, highest, lowest, fastest, closest) and links to:
 
@@ -72,7 +72,7 @@ With an MQTT broker (for example the Mosquitto add-on) and the MQTT integration 
 - `Aircraft` and `Military aircraft` counts
 - `Nearest aircraft` (callsign, with type, route, distance, altitude, speed, squawk and position as attributes), `Nearest distance`, `Nearest altitude`, `Nearest route`
 - `Emergency squawk`, `Aircraft overhead` and `Watchlist aircraft` binary sensors
-- `Planes today`, `ISS distance` and `Data feed`
+- `Planes today` and `Data feed`
 - Controls (optional): `Range` select, `Screen` and `Night mode` switches, and a `Message` text box that shows its text on the screen
 
 State is published to `planeradar/<id>/state` after every ADS-B fetch (~5 s).

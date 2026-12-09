@@ -18,6 +18,7 @@
 #include "services/route_lookup.h"
 #include "services/sky_extras.h"
 #include "services/sky_stats.h"
+#include "services/watchdog.h"
 #include "ui/radar_options.h"
 #include "ui/radar_range.h"
 
@@ -123,6 +124,7 @@ constexpr char kHead[] = R"HTML(<!DOCTYPE html><html><head>
 <meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Plane Radar settings</title><style>
 :root{--bg:#04101c;--card:#0b1d2e;--line:#16405a;--fg:#e6f1f8;--dim:#8aa4b8;--acc:#32d26a;--warn:#ffb020}
+dd.warn{color:var(--warn);font-weight:600}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:560px;margin:auto;padding:16px 14px 90px}
 header{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
@@ -188,6 +190,9 @@ void hourOptions(Page& p, int selected) {
 
 void renderStatus(Page& p) {
   p.sectionStart("Status");
+  // Below ~45 KB in one piece, secure (HTTPS) connections start failing.
+  const uint32_t block = ESP.getMaxAllocHeap();
+  const bool tight = block < 45000;
   const unsigned long up_s = millis() / 1000UL;
   char clock[24] = "not synced yet";
   struct tm t;
@@ -200,14 +205,18 @@ void renderStatus(Page& p) {
       "<dt>Time</dt><dd>%s</dd><dt>Data feed</dt><dd>%s</dd>"
       "<dt>Home Assistant</dt><dd>%s</dd>"
       "<dt>Up</dt><dd>%lud %luh %lum</dd>"
-      "<dt>Memory</dt><dd>%u KB free, largest block %u KB</dd></dl>",
+      "<dt>Last restart</dt><dd>%s</dd>"
+      "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd></dl>",
       static_cast<unsigned>(services::adsb::aircraftCount()),
       WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
       static_cast<int>(WiFi.RSSI()), clock, services::adsb::activeSourceName(),
       services::mqtt::status(),
       up_s / 86400UL, (up_s / 3600UL) % 24UL, (up_s / 60UL) % 60UL,
+      services::watchdog::lastRestartReason(),
+      tight ? " class=warn" : "",
       static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
-      static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
+      static_cast<unsigned>(block / 1024U),
+      tight ? " &middot; tight" : "");
   p.sectionEnd();
 
   const services::stats::DayStats d = services::stats::today();
@@ -343,9 +352,6 @@ void handleGet() {
           "placeholder=\"A388, RRR, G-EUPT, 43c6f2\"");
   p.raw("<p class=hint>Aircraft types (A388, H47), callsign starts (RRR = RAF, "
         "EXS = Jet2), registrations or hex codes.</p>");
-  p.checkbox("iss", "Show the ISS", s.iss,
-             "Marker on the edge pointing at the space station while it is "
-             "above your horizon");
   p.sectionEnd();
 
   // --- Routes ---
@@ -411,6 +417,11 @@ void handleGet() {
   p.checkbox("ota", "Allow firmware updates from the browser", s.ota,
              "Upload <code>firmware.bin</code> on the <a href=/update>update "
              "page</a> instead of plugging in USB");
+  p.checkbox("nightly_restart", "Restart every night", s.nightly_restart,
+             "A quick, quiet reboot to start each day with fresh memory");
+  p.selectStart("restart_hour", "Restart at");
+  hourOptions(p, s.restart_hour);
+  p.selectEnd();
   p.sectionEnd();
 
   p.raw("<div class=bar><div><button type=submit>Save</button>"
@@ -495,11 +506,12 @@ void handlePost() {
   s.idle_stats = srv.hasArg("idle_stats");
   s.watch = srv.hasArg("watch");
   copyArg(srv, "watchlist", s.watchlist, sizeof(s.watchlist));
-  s.iss = srv.hasArg("iss");
   s.mqtt_control = srv.hasArg("mqtt_control");
   s.messages = srv.hasArg("messages");
   s.backup_sources = srv.hasArg("backup_sources");
   s.ota = srv.hasArg("ota");
+  s.nightly_restart = srv.hasArg("nightly_restart");
+  s.restart_hour = static_cast<uint8_t>(argLong(srv, "restart_hour", s.restart_hour));
 
   s.mqtt = srv.hasArg("mqtt");
   copyArg(srv, "mqtt_host", s.mqtt_host, sizeof(s.mqtt_host));
