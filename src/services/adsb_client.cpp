@@ -28,7 +28,6 @@ struct Source {
 };
 constexpr Source kSources[] = {
     {"adsb.fi", "https://opendata.adsb.fi/api/v3/lat/", "/lon/", "/dist/"},
-    {"airplanes.live", "https://api.airplanes.live/v2/point/", "/", "/"},
     {"adsb.lol", "https://api.adsb.lol/v2/point/", "/", "/"},
 };
 constexpr size_t kSourceCount = sizeof(kSources) / sizeof(kSources[0]);

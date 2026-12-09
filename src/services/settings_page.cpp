@@ -412,7 +412,7 @@ void handleGet() {
   // --- System ---
   p.sectionStart("System");
   p.checkbox("backup_sources", "Use backup data feeds", s.backup_sources,
-             "Switch to airplanes.live / adsb.lol if adsb.fi stops "
+             "Switch to adsb.lol if adsb.fi stops "
              "answering, back after 10 minutes");
   p.checkbox("ota", "Allow firmware updates from the browser", s.ota,
              "Upload <code>firmware.bin</code> on the <a href=/update>update "

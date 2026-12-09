@@ -54,7 +54,7 @@ Open **`http://plane-radar.local/radar`** (or **`http://<device-ip>/radar`**, or
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
 | **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
 | **Home Assistant** | MQTT broker, port and login, remote control, on-screen messages; see below |
-| **System** | Backup data feeds ([airplanes.live](https://airplanes.live/), [adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser; optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low, and the status panel shows why it last restarted and turns the memory line amber when it's tight. Home Assistant only starts once you turn it on |
+| **System** | Backup data feed ([adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser; optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low, and the status panel shows why it last restarted and turns the memory line amber when it's tight. Home Assistant only starts once you turn it on |
 
 Below the form: status (aircraft, network, time, data feed, Home Assistant, memory), today's stats (planes seen, highest, lowest, fastest, closest) and links to:
 

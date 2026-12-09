@@ -73,7 +73,7 @@ struct Settings {
   bool messages = true;
   /** Allow firmware updates from the browser (/update). */
   bool ota = true;
-  /** Switch to airplanes.live / adsb.lol if adsb.fi stops answering. */
+  /** Switch to adsb.lol if adsb.fi stops answering. */
   bool backup_sources = true;
   /** Quiet restart once a night to start fresh. */
   bool nightly_restart = true;

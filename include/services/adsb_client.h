@@ -88,7 +88,7 @@ void setPollFn(PollFn fn);
 
 /**
  * Fetch aircraft within fetch_radius_km of center_lat/lon. Uses adsb.fi, and
- * (if enabled in settings) airplanes.live / adsb.lol while adsb.fi is failing.
+ * (if enabled in settings) adsb.lol while adsb.fi is failing.
  */
 bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km);
 
