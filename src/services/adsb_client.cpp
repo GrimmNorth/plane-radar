@@ -8,6 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include <cmath>
 #include <cstring>
 
 #include "config.h"
@@ -249,6 +250,22 @@ void fillTagFields(Aircraft* ac, const JsonObject& plane) {
 
   copyJsonStringTrimmed(plane, "t", ac->type, sizeof(ac->type));
   formatAltitudeTag(plane, ac->alt, sizeof(ac->alt));
+
+  float alt_ft = 0.0f;
+  ac->alt_known = altitudeFt(plane, &alt_ft);
+  ac->alt_ft = ac->alt_known ? static_cast<int32_t>(lroundf(alt_ft)) : 0;
+  if (isOnGround(plane)) {
+    ac->alt_known = true;
+    ac->alt_ft = 0;
+  }
+
+  copyJsonStringTrimmed(plane, "category", ac->category, sizeof(ac->category));
+  copyJsonStringTrimmed(plane, "squawk", ac->squawk, sizeof(ac->squawk));
+  const char* emergency = plane["emergency"] | "none";
+  ac->emergency = strcmp(ac->squawk, "7500") == 0 ||
+                  strcmp(ac->squawk, "7600") == 0 ||
+                  strcmp(ac->squawk, "7700") == 0 ||
+                  (emergency[0] != '\0' && strcmp(emergency, "none") != 0);
 }
 
 }  // namespace
@@ -302,7 +319,7 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
   for (const char* key :
        {"lat", "lon", "true_heading", "mag_heading", "track", "dir", "gs",
         "tas", "ias", "alt_baro", "alt_geom", "seen_pos", "flight", "hex", "t",
-        "category", "dbFlags"}) {
+        "category", "dbFlags", "squawk", "emergency"}) {
     f[key] = true;
   }
 

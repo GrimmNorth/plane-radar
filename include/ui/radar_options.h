@@ -1,42 +1,82 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace ui::radar {
 
 /**
- * Extra display options set from the setup portal and stored in NVS:
- * altitude ceiling, screen orientation, military highlighting and routes.
+ * Radar settings stored in NVS and edited on the /radar settings page.
+ * Location, range, units and runways live in their own modules
+ * (radar_location, radar_range); everything else lives here.
  */
+struct Settings {
+  // --- Display ---
+  /** Hide aircraft above this altitude (feet). 0 = no limit. */
+  int32_t max_alt_ft = 0;
+  /** Compass direction at the top of the screen: 0 N, 1 E, 2 S, 3 W. */
+  uint8_t facing = 0;
+  /** Colour aircraft by altitude band instead of plain red. */
+  bool alt_colours = true;
+  /** Short trail of recent positions behind each aircraft. */
+  bool trails = true;
+  /** Different symbols for helicopters, light aircraft and heavies. */
+  bool symbols = true;
+  /** Brackets around the nearest (or tapped-to) aircraft, with its speed. */
+  bool focus = true;
+  /** Show a clock when nothing is inside the rings. */
+  bool idle_clock = true;
 
-/** Load saved options from flash. Call once after boot. */
+  // --- Military and alerts ---
+  bool mil = true;
+  bool mil_flash = false;
+  /** Highlight squawk 7500/7600/7700 and declared emergencies. */
+  bool emergency = true;
+  /** Pulse the centre when an aircraft is within this many km. 0 = off. */
+  uint8_t overhead_km = 0;
+
+  // --- Routes ---
+  bool routes = true;
+
+  // --- Night mode (screen off on a schedule) ---
+  bool night = false;
+  uint8_t night_start = 23;
+  uint8_t night_end = 7;
+  /** POSIX TZ string used for the clock and night mode. */
+  char tz[48] = "GMT0BST,M3.5.0/1,M10.5.0";
+
+  // --- Home Assistant (MQTT) ---
+  bool mqtt = false;
+  char mqtt_host[64] = "";
+  uint16_t mqtt_port = 1883;
+  char mqtt_user[33] = "";
+  char mqtt_pass[65] = "";
+};
+
+/** Load saved settings from flash. Call once after boot. */
 void optionsInit();
 
-/** Hide aircraft above this altitude (feet). 0 = no limit. */
-int32_t maxAltitudeFt();
+/** Current settings (read-only). Small fields are safe to read from any task. */
+const Settings& settings();
 
-/**
- * Which compass direction is at the top of the screen:
- * 0 = North, 1 = East, 2 = South, 3 = West.
- */
-uint8_t facing();
+/** Copy of all settings taken under a lock (use for strings in other tasks). */
+Settings settingsCopy();
 
-/** Draw military aircraft in their own colour with a ring. */
-bool highlightMilitary();
-/** Flash the screen edge when a new military aircraft appears. */
-bool flashOnMilitary();
-/** Look up and show origin > destination for airline flights. */
-bool showRoutes();
+/** Validate, store and apply new settings. */
+void saveSettings(const Settings& s);
 
-/** Portal save handlers (raw form values). */
-void saveMaxAltitudeFromPortal(const char* value);
-void saveFacingFromPortal(const char* value);
-void saveMilitaryFromPortal(const char* highlight_checkbox,
-                            const char* flash_checkbox);
-void saveRoutesFromPortal(const char* checkbox_value);
+/** Bumped on every save so other tasks can notice changes. */
+uint32_t settingsGeneration();
 
 /** Restore defaults (with the WiFi credential wipe). */
 void optionsReset();
+
+// Convenience accessors used across the UI.
+inline int32_t maxAltitudeFt() { return settings().max_alt_ft; }
+inline uint8_t facing() { return settings().facing; }
+inline bool highlightMilitary() { return settings().mil; }
+inline bool flashOnMilitary() { return settings().mil_flash; }
+inline bool showRoutes() { return settings().routes; }
 
 /**
  * Rotate a true east/north offset into screen right/up for the current

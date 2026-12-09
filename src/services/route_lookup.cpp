@@ -10,15 +10,19 @@
 #include <freertos/semphr.h>
 
 #include <cctype>
+#include <cmath>
 #include <cstring>
 
 #include "services/adsb_client.h"
+#include "services/radar_location.h"
 
 namespace services::routes {
 
 namespace {
 
 constexpr char kApiBase[] = "https://api.adsbdb.com/v0/callsign/";
+/** Fallback when adsbdb doesn't know a callsign; answers with ICAO codes. */
+constexpr char kHexdbBase[] = "https://hexdb.io/api/v1/route/icao/";
 constexpr int kTimeoutMs = 5000;
 constexpr size_t kCacheSize = 48;
 /** Retry an unknown/failed callsign after this long. */
@@ -117,6 +121,66 @@ void pickCode(JsonObjectConst airport, char* out, size_t out_len) {
   out[out_len - 1] = '\0';
 }
 
+enum class Lookup : uint8_t { kFound, kNotFound, kError };
+
+/**
+ * hexdb.io: {"flight":"BAW1","route":"EGLL-KJFK",...}. Multi-leg routes
+ * ("EGLL-LIRF-EGLL") show the first and last airport.
+ */
+Lookup fetchHexdb(const char* callsign, char* route, size_t route_len) {
+  String url = kHexdbBase;
+  url += callsign;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  if (!http.begin(client, url)) {
+    return Lookup::kError;
+  }
+  http.setConnectTimeout(kTimeoutMs);
+  http.setTimeout(kTimeoutMs);
+  const int code = http.GET();
+  if (code == HTTP_CODE_NOT_FOUND) {
+    http.end();
+    return Lookup::kNotFound;
+  }
+  if (code != HTTP_CODE_OK) {
+    http.end();
+    return Lookup::kError;
+  }
+  JsonDocument filter;
+  filter["route"] = true;
+  JsonDocument doc;
+  const DeserializationError err = deserializeJson(
+      doc, http.getString(), DeserializationOption::Filter(filter));
+  http.end();
+  if (err) {
+    return Lookup::kNotFound;  // hexdb answers "n/a" text for unknowns
+  }
+  const char* r = doc["route"] | "";
+  const char* dash = strchr(r, '-');
+  const char* last = strrchr(r, '-');
+  if (dash == nullptr || dash - r > 4 || strlen(last + 1) == 0 ||
+      strlen(last + 1) > 4) {
+    return Lookup::kNotFound;
+  }
+  snprintf(route, route_len, "%.*s>%s", static_cast<int>(dash - r), r,
+           last + 1);
+  return Lookup::kFound;
+}
+
+/** adsbdb had nothing: ask hexdb. A hexdb outage just records "unknown". */
+bool tryFallback(const char* callsign) {
+  char route[12];
+  if (fetchHexdb(callsign, route, sizeof(route)) == Lookup::kFound) {
+    storeResult(callsign, route, true);
+    Serial.printf("route: %s %s (hexdb)\n", callsign, route);
+  } else {
+    storeResult(callsign, "", false);
+  }
+  return true;
+}
+
 /** Returns true if the server answered (found or not); false on errors. */
 bool fetchRoute(const char* callsign) {
   String url = kApiBase;
@@ -134,8 +198,7 @@ bool fetchRoute(const char* callsign) {
 
   if (code == HTTP_CODE_NOT_FOUND) {
     http.end();
-    storeResult(callsign, "", false);
-    return true;
+    return tryFallback(callsign);
   }
   if (code != HTTP_CODE_OK) {
     Serial.printf("route: %s HTTP %d\n", callsign, code);
@@ -160,16 +223,14 @@ bool fetchRoute(const char* callsign) {
 
   JsonObjectConst fr = doc["response"]["flightroute"].as<JsonObjectConst>();
   if (fr.isNull()) {
-    storeResult(callsign, "", false);
-    return true;
+    return tryFallback(callsign);
   }
   char from[5];
   char to[5];
   pickCode(fr["origin"].as<JsonObjectConst>(), from, sizeof(from));
   pickCode(fr["destination"].as<JsonObjectConst>(), to, sizeof(to));
   if (from[0] == '\0' || to[0] == '\0') {
-    storeResult(callsign, "", false);
-    return true;
+    return tryFallback(callsign);
   }
   char route[12];
   snprintf(route, sizeof(route), "%s>%s", from, to);
@@ -214,8 +275,34 @@ void lookupMissing(size_t max_lookups) {
   static adsb::Aircraft planes[adsb::kMaxAircraft];
   const size_t n = adsb::snapshotAircraft(planes, adsb::kMaxAircraft, nullptr);
 
+  // Nearest first: those are the tags you are most likely looking at.
+  static uint8_t order[adsb::kMaxAircraft];
+  static float dist_sq[adsb::kMaxAircraft];
+  const float clat = static_cast<float>(location::lat());
+  const float clon = static_cast<float>(location::lon());
+  const float lon_scale = cosf(clat * 0.01745329f);
+  for (size_t i = 0; i < n; ++i) {
+    const float dn = planes[i].lat - clat;
+    const float de = (planes[i].lon - clon) * lon_scale;
+    dist_sq[i] = dn * dn + de * de;
+    order[i] = static_cast<uint8_t>(i);
+  }
+  for (size_t i = 1; i < n; ++i) {
+    const uint8_t key = order[i];
+    size_t j = i;
+    while (j > 0 && dist_sq[order[j - 1]] > dist_sq[key]) {
+      order[j] = order[j - 1];
+      --j;
+    }
+    order[j] = key;
+  }
+
+  // Keep the radar feed fresh: stop after ~4 s of lookups this cycle.
+  const unsigned long started_ms = millis();
   size_t done = 0;
-  for (size_t i = 0; i < n && done < max_lookups; ++i) {
+  for (size_t k = 0; k < n && done < max_lookups; ++k) {
+    if (millis() - started_ms > 4000UL) break;
+    const size_t i = order[k];
     const char* cs = planes[i].callsign;
     if (!planes[i].has_flight || !looksLikeAirlineFlight(cs)) continue;
     if (!needsLookup(cs)) continue;

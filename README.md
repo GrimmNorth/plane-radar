@@ -18,7 +18,9 @@ After Wi‑Fi is saved, the device reconnects automatically; the radar runs in t
 | Action | Effect |
 |--------|--------|
 | **Short tap** | Cycle range preset (5 → 10 → 15 → 25 km); saved to flash |
-| **Hold 3 s** | Clear Wi‑Fi, location, and units; reboot into setup portal |
+| **Double tap** | Move the highlight brackets to the next-nearest aircraft (back to the nearest after 30 s) |
+| **Tap at night** | Wake the screen for a minute while night mode has it off |
+| **Hold 3 s** | Clear Wi‑Fi, location, and all settings; reboot into setup portal |
 
 During setup you can also hold BOOT at power-on to force a credential reset (same as the long press).
 
@@ -37,13 +39,32 @@ During setup you can also hold BOOT at power-on to force a credential reset (sam
 
 The same portal runs on the setup AP and on the device’s LAN IP while connected to Wi‑Fi. mDNS hostname is `plane-radar` → **plane-radar.local** (`kPortalHostname` in `config.h`). Some clients resolve `.local` slowly; use the IP if needed.
 
-**Custom fields** (stored in NVS):
+The Wi‑Fi page only asks for **latitude / longitude** besides the network. Everything else is on the radar settings page.
 
-| Field | Purpose |
-|-------|---------|
-| **Latitude / Longitude** | Radar center and ADS-B query position (defaults in `config.h` until set) |
-| **Display distances in miles** | Ring scale label in **mi** instead of **km** (e.g. `6mi` vs `10km`) |
-| **Show airport runways** | Major-airport runway overlay on the radar (off to hide) |
+## Radar settings page
+
+Open **`http://plane-radar.local/radar`** (or **`http://<device-ip>/radar`**, or the **Radar settings** button on the portal home page). Changes apply straight away — no restart. Settings are stored in NVS.
+
+| Section | Options |
+|---------|---------|
+| **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay |
+| **Display** | Which direction is at the top of the screen, altitude ceiling, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, clock when no aircraft are inside the rings |
+| **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km |
+| **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
+| **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
+| **Home Assistant** | MQTT broker, port and login; see below |
+
+A status panel shows aircraft count, network, time, Home Assistant connection and free memory, with a restart button.
+
+### Home Assistant (MQTT)
+
+With an MQTT broker (for example the Mosquitto add-on) and the MQTT integration set up, enable **Send data to Home Assistant** and enter the broker address (`homeassistant.local` and plain IPs both work). The device appears automatically via MQTT discovery as **Plane Radar** with:
+
+- `Aircraft` and `Military aircraft` counts
+- `Nearest aircraft` (callsign, with type, route, distance, altitude, speed, squawk and position as attributes), `Nearest distance`, `Nearest altitude`, `Nearest route`
+- `Emergency squawk` and `Aircraft overhead` binary sensors
+
+State is published to `planeradar/<id>/state` after every ADS-B fetch (~5 s).
 
 After a reset, the device reboots and shows the setup screen immediately (no “Connecting” loop on stale credentials).
 

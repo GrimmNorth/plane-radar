@@ -110,5 +110,41 @@ extern uint16_t kColorRunway;
 extern uint16_t kColorRunwayLabel;
 extern uint16_t kColorMilitary;
 extern uint16_t kColorRoute;
+extern uint16_t kColorTrail;
+extern uint16_t kColorFocus;
+extern uint16_t kColorEmergency;
+extern uint16_t kColorClock;
+
+/** Altitude bands (ft, upper bounds) and their colours, low to high. */
+constexpr int32_t kAltBandTopFt[] = {1000, 5000, 10000, 20000, 30000};
+constexpr uint8_t kAltBandRgb[][3] = {
+    {255, 110, 0},   // < 1,000 ft   orange
+    {255, 190, 0},   // < 5,000 ft   amber
+    {235, 245, 0},   // < 10,000 ft  yellow
+    {60, 255, 80},   // < 20,000 ft  green
+    {0, 210, 255},   // < 30,000 ft  cyan
+    {200, 120, 255}, // 30,000 ft +  violet
+};
+constexpr int kAltBandCount = sizeof(kAltBandRgb) / sizeof(kAltBandRgb[0]);
+
+/** Trails: dim line of recent positions. */
+constexpr uint8_t kTrailR = 70;
+constexpr uint8_t kTrailG = 95;
+constexpr uint8_t kTrailB = 120;
+/** Focus brackets (nearest / tapped aircraft). */
+constexpr uint8_t kFocusR = 255;
+constexpr uint8_t kFocusG = 240;
+constexpr uint8_t kFocusB = 0;
+constexpr int kFocusBoxHalfPx = 13;
+constexpr int kFocusCornerPx = 5;
+/** Idle clock colour. */
+constexpr uint8_t kClockR = 60;
+constexpr uint8_t kClockG = 220;
+constexpr uint8_t kClockB = 110;
+/** Symbol scale by ADS-B category. */
+constexpr float kLightAircraftScale = 0.7f;
+constexpr float kHeavyAircraftScale = 1.3f;
+constexpr int kRotorRadiusPx = 3;
+constexpr int kRotorBladePx = 8;
 
 }  // namespace ui::radar

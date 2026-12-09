@@ -8,6 +8,8 @@
 #include "config.h"
 #include "hardware/display.h"
 #include "services/adsb_client.h"
+#include "services/clock.h"
+#include "services/mqtt_publisher.h"
 #include "services/radar_location.h"
 #include "services/route_lookup.h"
 #include "services/wifi_setup.h"
@@ -22,6 +24,18 @@ bool g_radar_visible = false;
 unsigned long g_wifi_down_since = 0;
 unsigned long g_last_reconnect_ms = 0;
 unsigned long g_last_redraw_ms = 0;
+
+// Button gestures: a single tap changes range; a double tap moves the
+// highlight to the next aircraft. The single-tap action waits briefly to
+// see whether a second tap follows.
+constexpr unsigned long kDoubleTapWindowMs = 380;
+unsigned long g_pending_tap_ms = 0;
+
+// Night mode: panel off inside the scheduled window; a tap peeks for a minute.
+constexpr unsigned long kNightPeekMs = 60000;
+bool g_asleep = false;
+unsigned long g_peek_until_ms = 0;
+unsigned long g_last_night_check_ms = 0;
 
 void showRadarIfConnected() {
   if (WiFi.status() != WL_CONNECTED) {
@@ -44,10 +58,54 @@ void onRangeTap() {
   }
 }
 
+void onDoubleTap() {
+  ui::radarDisplayCycleFocus();
+  if (g_radar_visible && WiFi.status() == WL_CONNECTED) {
+    ui::radarDisplayRefreshAircraft();
+  }
+}
+
 void handleBootButton() {
   bootButtonPollLongPress();
   if (bootButtonConsumeTap()) {
+    if (g_asleep) {
+      // Night mode: wake for a minute instead of changing anything.
+      g_peek_until_ms = millis() + kNightPeekMs;
+      g_last_night_check_ms = 0;
+      return;
+    }
+    if (!ui::radar::settings().focus) {
+      onRangeTap();  // no double-tap action: respond immediately
+    } else if (g_pending_tap_ms != 0) {
+      g_pending_tap_ms = 0;
+      onDoubleTap();
+    } else {
+      g_pending_tap_ms = millis() | 1UL;  // never 0
+    }
+  }
+  if (g_pending_tap_ms != 0 &&
+      millis() - g_pending_tap_ms >= kDoubleTapWindowMs) {
+    g_pending_tap_ms = 0;
     onRangeTap();
+  }
+}
+
+void updateNightMode() {
+  if (millis() - g_last_night_check_ms < 1000UL && g_last_night_check_ms != 0) {
+    return;
+  }
+  g_last_night_check_ms = millis();
+  const bool peeking = static_cast<long>(millis() - g_peek_until_ms) < 0;
+  const bool night = services::clock::inNightWindow() && !peeking;
+  if (night && !g_asleep) {
+    Serial.println("Night mode: screen off");
+    ui::radarDisplaySleep();
+    g_asleep = true;
+  } else if (!night && g_asleep) {
+    Serial.println("Night mode: screen on");
+    ui::radarDisplayWake();
+    g_asleep = false;
+    g_radar_visible = false;  // forces a full redraw
   }
 }
 
@@ -61,9 +119,10 @@ void adsbFetchTask(void*) {
       const bool ok = services::adsb::fetchUpdate(
           services::location::lat(), services::location::lon(),
           ui::radar::fetchRadiusKm());
-      // Routes change rarely: look up a couple of new callsigns per cycle.
+      // Routes change rarely: look up a few new callsigns per cycle
+      // (nearest first; results are cached).
       if (ok && ui::radar::showRoutes()) {
-        services::routes::lookupMissing(2);
+        services::routes::lookupMissing(4);
       }
     }
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
@@ -90,8 +149,10 @@ void setup() {
   services::routes::init();
 
   if (wifiSetupConnect()) {
+    services::clock::begin();
     showRadarIfConnected();
   }
+  services::mqtt::start();
 
   // Start the background ADS-B fetch (pinned to core 0, away from the render
   // loop on core 1). It checks Wi-Fi state each cycle.
@@ -123,7 +184,11 @@ void loop() {
     }
   } else {
     g_wifi_down_since = 0;
-    if (!g_radar_visible) {
+    services::clock::begin();  // no-op once started
+    updateNightMode();
+    if (g_asleep) {
+      // Screen off: keep fetching (for Home Assistant) but don't draw.
+    } else if (!g_radar_visible) {
       showRadarIfConnected();
     } else if (millis() - g_last_redraw_ms >= config::kRadarRedrawIntervalMs) {
       // Redraw at 4 Hz with dead-reckoned positions; the ADS-B fetch runs on

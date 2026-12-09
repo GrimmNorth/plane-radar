@@ -78,6 +78,14 @@ void rangeNext() {
   saveRangeIndex();
 }
 
+void rangeSet(uint8_t index) {
+  if (index >= kRangePresetCount || index == s_range_index) {
+    return;
+  }
+  s_range_index = index;
+  saveRangeIndex();
+}
+
 const RangePreset& rangeCurrent() { return kRangePresets[s_range_index]; }
 
 uint8_t rangeIndex() { return s_range_index; }
@@ -103,6 +111,18 @@ void saveRunwaysFromPortal(const char* checkbox_value) {
   s_show_runways = portalCheckboxChecked(checkbox_value);
   saveShowRunways();
   Serial.printf("Runway overlay: %s\n", s_show_runways ? "on" : "off");
+}
+
+void setUseMiles(bool miles) {
+  if (miles == s_use_miles) return;
+  s_use_miles = miles;
+  saveUseMiles();
+}
+
+void setShowRunways(bool show) {
+  if (show == s_show_runways) return;
+  s_show_runways = show;
+  saveShowRunways();
 }
 
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles) {

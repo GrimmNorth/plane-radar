@@ -24,6 +24,15 @@ struct Aircraft {
   bool has_flight;
   /** dbFlags bit 0: aircraft is in the military database. */
   bool military;
+  /** Barometric (else geometric) altitude in feet; valid when alt_known. */
+  int32_t alt_ft;
+  bool alt_known;
+  /** ADS-B emitter category, e.g. "A3" (airliner), "A7" (rotorcraft). */
+  char category[3];
+  /** Transponder code as sent, e.g. "7000" (empty when unknown). */
+  char squawk[5];
+  /** Squawking 7500/7600/7700 or a declared emergency. */
+  bool emergency;
 };
 
 constexpr size_t kMaxAircraft = 64;

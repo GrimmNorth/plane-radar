@@ -3,7 +3,9 @@
 #include <Arduino.h>
 #include <Preferences.h>
 
-#include <cstdlib>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+
 #include <cstring>
 
 namespace ui::radar {
@@ -11,27 +13,16 @@ namespace ui::radar {
 namespace {
 
 constexpr char kPrefsNamespace[] = "radaropts";
-constexpr char kKeyMaxAlt[] = "maxAlt";
-constexpr char kKeyFacing[] = "facing";
-constexpr char kKeyMil[] = "mil";
-constexpr char kKeyMilFlash[] = "milFlash";
-constexpr char kKeyRoutes[] = "routes";
 
-int32_t s_max_alt_ft = 0;
-uint8_t s_facing = 0;
-bool s_highlight_mil = true;
-bool s_flash_mil = false;
-bool s_show_routes = true;
+Settings s_settings;
+uint32_t s_generation = 0;
+SemaphoreHandle_t s_mutex = nullptr;
 
-bool checkboxChecked(const char* value) {
-  if (value == nullptr || value[0] == '\0') {
-    return false;
-  }
-  if ((value[0] == 'T' || value[0] == 't') && value[1] == '\0') {
-    return true;
-  }
-  return strcmp(value, "on") == 0;
+void lock() {
+  if (s_mutex == nullptr) s_mutex = xSemaphoreCreateMutex();
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
 }
+void unlock() { xSemaphoreGive(s_mutex); }
 
 template <typename Fn>
 void withPrefs(bool read_only, Fn fn) {
@@ -43,71 +34,112 @@ void withPrefs(bool read_only, Fn fn) {
   prefs.end();
 }
 
+void readString(Preferences& p, const char* key, char* out, size_t len) {
+  if (!p.isKey(key)) return;  // keep the default
+  p.getString(key, out, len);
+  out[len - 1] = '\0';
+}
+
+void sanitize(Settings& s) {
+  if (s.facing > 3) s.facing = 0;
+  if (s.max_alt_ft < 0 || s.max_alt_ft > 60000) s.max_alt_ft = 0;
+  if (s.overhead_km > 10) s.overhead_km = 0;
+  if (s.night_start > 23) s.night_start = 23;
+  if (s.night_end > 23) s.night_end = 7;
+  if (s.mqtt_port == 0) s.mqtt_port = 1883;
+  s.tz[sizeof(s.tz) - 1] = '\0';
+  s.mqtt_host[sizeof(s.mqtt_host) - 1] = '\0';
+  s.mqtt_user[sizeof(s.mqtt_user) - 1] = '\0';
+  s.mqtt_pass[sizeof(s.mqtt_pass) - 1] = '\0';
+  if (s.tz[0] == '\0') strcpy(s.tz, "UTC0");
+}
+
 }  // namespace
 
 void optionsInit() {
-  withPrefs(true, [](Preferences& p) {
-    s_max_alt_ft = p.getInt(kKeyMaxAlt, 0);
-    s_facing = p.getUChar(kKeyFacing, 0);
-    s_highlight_mil = p.getBool(kKeyMil, true);
-    s_flash_mil = p.getBool(kKeyMilFlash, false);
-    s_show_routes = p.getBool(kKeyRoutes, true);
+  Settings s;  // defaults
+  withPrefs(true, [&s](Preferences& p) {
+    // Keys from v2 keep their names so saved choices carry over.
+    s.max_alt_ft = p.getInt("maxAlt", s.max_alt_ft);
+    s.facing = p.getUChar("facing", s.facing);
+    s.mil = p.getBool("mil", s.mil);
+    s.mil_flash = p.getBool("milFlash", s.mil_flash);
+    s.routes = p.getBool("routes", s.routes);
+
+    s.alt_colours = p.getBool("altCol", s.alt_colours);
+    s.trails = p.getBool("trails", s.trails);
+    s.symbols = p.getBool("symbols", s.symbols);
+    s.focus = p.getBool("focus", s.focus);
+    s.idle_clock = p.getBool("clock", s.idle_clock);
+    s.emergency = p.getBool("emerg", s.emergency);
+    s.overhead_km = p.getUChar("overKm", s.overhead_km);
+    s.night = p.getBool("night", s.night);
+    s.night_start = p.getUChar("nightOn", s.night_start);
+    s.night_end = p.getUChar("nightOff", s.night_end);
+    readString(p, "tz", s.tz, sizeof(s.tz));
+    s.mqtt = p.getBool("mqtt", s.mqtt);
+    readString(p, "mqHost", s.mqtt_host, sizeof(s.mqtt_host));
+    s.mqtt_port = p.getUShort("mqPort", s.mqtt_port);
+    readString(p, "mqUser", s.mqtt_user, sizeof(s.mqtt_user));
+    readString(p, "mqPass", s.mqtt_pass, sizeof(s.mqtt_pass));
   });
-  if (s_facing > 3) s_facing = 0;
-  if (s_max_alt_ft < 0) s_max_alt_ft = 0;
+  sanitize(s);
+  lock();
+  s_settings = s;
+  ++s_generation;
+  unlock();
 }
 
-int32_t maxAltitudeFt() { return s_max_alt_ft; }
-uint8_t facing() { return s_facing; }
-bool highlightMilitary() { return s_highlight_mil; }
-bool flashOnMilitary() { return s_flash_mil; }
-bool showRoutes() { return s_show_routes; }
+const Settings& settings() { return s_settings; }
 
-void saveMaxAltitudeFromPortal(const char* value) {
-  long v = (value != nullptr) ? strtol(value, nullptr, 10) : 0;
-  if (v < 0 || v > 60000) v = 0;
-  s_max_alt_ft = static_cast<int32_t>(v);
-  withPrefs(false, [](Preferences& p) { p.putInt(kKeyMaxAlt, s_max_alt_ft); });
-  if (s_max_alt_ft > 0) {
-    Serial.printf("Altitude limit: %ld ft\n", static_cast<long>(s_max_alt_ft));
-  } else {
-    Serial.println("Altitude limit: off");
-  }
+Settings settingsCopy() {
+  lock();
+  Settings copy = s_settings;
+  unlock();
+  return copy;
 }
 
-void saveFacingFromPortal(const char* value) {
-  long v = (value != nullptr) ? strtol(value, nullptr, 10) : 0;
-  if (v < 0 || v > 3) v = 0;
-  s_facing = static_cast<uint8_t>(v);
-  withPrefs(false, [](Preferences& p) { p.putUChar(kKeyFacing, s_facing); });
-  static const char* kNames[] = {"North", "East", "South", "West"};
-  Serial.printf("Radar faces: %s\n", kNames[s_facing]);
-}
+uint32_t settingsGeneration() { return s_generation; }
 
-void saveMilitaryFromPortal(const char* highlight_checkbox,
-                            const char* flash_checkbox) {
-  s_highlight_mil = checkboxChecked(highlight_checkbox);
-  s_flash_mil = checkboxChecked(flash_checkbox);
-  withPrefs(false, [](Preferences& p) {
-    p.putBool(kKeyMil, s_highlight_mil);
-    p.putBool(kKeyMilFlash, s_flash_mil);
+void saveSettings(const Settings& in) {
+  Settings s = in;
+  sanitize(s);
+  lock();
+  s_settings = s;
+  ++s_generation;
+  unlock();
+
+  withPrefs(false, [&s](Preferences& p) {
+    p.putInt("maxAlt", s.max_alt_ft);
+    p.putUChar("facing", s.facing);
+    p.putBool("mil", s.mil);
+    p.putBool("milFlash", s.mil_flash);
+    p.putBool("routes", s.routes);
+    p.putBool("altCol", s.alt_colours);
+    p.putBool("trails", s.trails);
+    p.putBool("symbols", s.symbols);
+    p.putBool("focus", s.focus);
+    p.putBool("clock", s.idle_clock);
+    p.putBool("emerg", s.emergency);
+    p.putUChar("overKm", s.overhead_km);
+    p.putBool("night", s.night);
+    p.putUChar("nightOn", s.night_start);
+    p.putUChar("nightOff", s.night_end);
+    p.putString("tz", s.tz);
+    p.putBool("mqtt", s.mqtt);
+    p.putString("mqHost", s.mqtt_host);
+    p.putUShort("mqPort", s.mqtt_port);
+    p.putString("mqUser", s.mqtt_user);
+    p.putString("mqPass", s.mqtt_pass);
   });
-  Serial.printf("Military: highlight %s, flash %s\n",
-                s_highlight_mil ? "on" : "off", s_flash_mil ? "on" : "off");
-}
-
-void saveRoutesFromPortal(const char* checkbox_value) {
-  s_show_routes = checkboxChecked(checkbox_value);
-  withPrefs(false, [](Preferences& p) { p.putBool(kKeyRoutes, s_show_routes); });
-  Serial.printf("Routes: %s\n", s_show_routes ? "on" : "off");
+  Serial.println("Settings saved");
 }
 
 void optionsReset() {
-  s_max_alt_ft = 0;
-  s_facing = 0;
-  s_highlight_mil = true;
-  s_flash_mil = false;
-  s_show_routes = true;
+  lock();
+  s_settings = Settings();
+  ++s_generation;
+  unlock();
   withPrefs(false, [](Preferences& p) { p.clear(); });
 }
 
