@@ -46,7 +46,7 @@ The Wi‑Fi page only asks for **latitude / longitude** besides the network. Eve
 
 Open **`http://plane-radar.local/radar`** (or **`http://<device-ip>/radar`**, or the **Radar settings** button on the portal home page). Changes apply straight away — no restart. Settings are stored in NVS.
 
-The page shows the basics first; the extras sit under **More settings**. Out of the box the screen is kept simple: only the nearest 4 aircraft are labelled, labels show just the callsign (the highlighted plane gets route, type and altitude), and altitude colours, trails, climb arrows and the sweep are off. Military and watchlist aircraft share one pink highlight with `MIL` or `WATCH` under the callsign; emergencies are red.
+The page shows the basics first; the extras sit under **More settings**. Out of the box the screen is kept simple: only the nearest 4 aircraft are labelled, labels show the callsign and route (the highlighted plane also gets type and altitude), and altitude colours, trails, climb arrows and the sweep are off. Military and watchlist aircraft share one pink highlight with `MIL` or `WATCH` under the callsign; emergencies are red.
 
 | Section | Options |
 |---------|---------|

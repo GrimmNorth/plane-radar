@@ -314,7 +314,7 @@ void handleGet() {
   p.option(0, "Every aircraft", s.label_count);
   p.selectEnd();
   p.checkbox("short_labels", "Short labels", s.short_labels,
-             "Just the callsign. The highlighted plane still shows route, "
+             "Callsign and route only. The highlighted plane also shows "
              "type and altitude");
   p.checkbox("routes", "Show flight routes", s.routes,
              "Origin &gt; destination for airline flights, from adsbdb with "

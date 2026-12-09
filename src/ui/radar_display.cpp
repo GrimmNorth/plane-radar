@@ -555,7 +555,7 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   } else if (!emergency && mil) {
     add("MIL", radar::kColorWatch);
   }
-  // Short labels: callsign only, except for the highlighted plane.
+  // Short labels: callsign and route only, except for the highlighted plane.
   const bool full = focused || !radar::settings().short_labels;
   if (!full) {
     if (emergency && plane.squawk[0] != '\0') {
@@ -564,7 +564,7 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
       add(sq, radar::kColorEmergency);
     }
   }
-  if (full && radar::showRoutes() && plane.has_flight) {
+  if (radar::showRoutes() && plane.has_flight) {
     char route[12] = "";
     services::routes::cachedRoute(plane.callsign, route, sizeof(route));
     add(route, radar::kColorRoute);

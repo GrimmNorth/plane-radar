@@ -38,7 +38,7 @@ struct Settings {
   bool detail_card = true;
   /** Label only this many of the nearest aircraft. 0 = label all. */
   uint8_t label_count = 4;
-  /** Callsign only; the highlighted plane still gets the full label. */
+  /** Callsign and route only; the highlighted plane still gets the full label. */
   bool short_labels = true;
 
   // --- Military and alerts ---
