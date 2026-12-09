@@ -148,6 +148,7 @@ button,.btn{flex:1;padding:13px;border:0;border-radius:11px;background:var(--acc
 .ok{background:rgba(50,210,106,.15);border:1px solid var(--acc);border-radius:11px;padding:10px 12px;margin:10px 0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}dt{color:var(--dim)}dd{margin:0}
 a{color:var(--acc)}code{color:var(--fg)}
+.more>summary{cursor:pointer;padding:12px 14px;margin:12px 0;border:1px dashed var(--line);border-radius:14px;color:var(--acc);font-weight:600}
 .bar2{display:flex;gap:10px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 4px;border-top:1px solid rgba(255,255,255,.06)}
 th{color:var(--dim);font-weight:500}.tag{font-size:11px;padding:1px 5px;border-radius:5px;margin-left:4px}
@@ -286,7 +287,7 @@ void handleGet() {
   p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
   p.sectionEnd();
 
-  // --- Display ---
+  // --- Display (the basics) ---
   p.sectionStart("Display");
   p.raw("<div class=grid>");
   p.selectStart("facing", "Top of the screen faces");
@@ -305,60 +306,37 @@ void handleGet() {
   p.option(30000, "30,000 ft", s.max_alt_ft);
   p.selectEnd();
   p.raw("</div>");
-  p.checkbox("alt_colours", "Colour by altitude", s.alt_colours,
-             "Orange low &rarr; yellow &rarr; green &rarr; cyan &rarr; violet "
-             "high");
-  p.checkbox("trails", "Trails", s.trails,
-             "A short line showing where each aircraft has been");
-  p.checkbox("symbols", "Aircraft type symbols", s.symbols,
-             "Helicopters as rotors, light aircraft smaller, heavies larger");
-  p.checkbox("focus", "Highlight the nearest aircraft", s.focus,
-             "Brackets plus its speed. Double-tap the button to step "
-             "through others");
-  p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
-             "Green up or orange down arrow next to the altitude");
-  p.checkbox("detail", "Detail card", s.detail_card,
-             "Hold the button about a second for a full-screen card on the "
-             "highlighted plane: airline, route cities, model, registration, "
-             "climb rate. Tap to close");
-  p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
+  p.selectStart("label_count", "Label");
+  p.option(3, "Nearest 3 aircraft", s.label_count);
+  p.option(4, "Nearest 4 aircraft", s.label_count);
+  p.option(6, "Nearest 6 aircraft", s.label_count);
+  p.option(10, "Nearest 10 aircraft", s.label_count);
+  p.option(0, "Every aircraft", s.label_count);
+  p.selectEnd();
+  p.checkbox("short_labels", "Short labels", s.short_labels,
+             "Just the callsign. The highlighted plane still shows route, "
+             "type and altitude");
+  p.checkbox("routes", "Show flight routes", s.routes,
+             "Origin &gt; destination for airline flights, from adsbdb with "
+             "hexdb.io as a backup");
   p.checkbox("clock", "Clock when the sky is empty", s.idle_clock);
-  p.checkbox("weather", "Weather under the clock", s.weather,
-             "Temperature and wind from Open-Meteo");
-  p.checkbox("idle_stats", "&ldquo;Planes today&rdquo; under the clock",
-             s.idle_stats);
   p.sectionEnd();
 
-  // --- Alerts ---
-  p.sectionStart("Alerts");
-  p.checkbox("mil", "Highlight military aircraft", s.mil,
-             "White symbol with a ring");
-  p.checkbox("mil_flash", "Flash when a new military aircraft appears",
-             s.mil_flash);
+  // --- Alerts (the basics) ---
+  p.sectionStart("Alerts", "Military and watchlist aircraft get a pink ring "
+                           "and callsign, with MIL or WATCH under it. "
+                           "Emergencies are red.");
+  p.checkbox("mil", "Highlight military aircraft", s.mil);
   p.checkbox("emergency", "Emergency squawks", s.emergency,
-             "7500 / 7600 / 7700: flashing aircraft, code in its tag and a "
+             "7500 / 7600 / 7700: flashing aircraft, code in its label and a "
              "screen-edge flash");
-  p.selectStart("overhead", "&ldquo;Overhead&rdquo; pulse when an aircraft is within");
-  p.option(0, "Off", s.overhead_km);
-  p.option(1, "1 km", s.overhead_km);
-  p.option(2, "2 km", s.overhead_km);
-  p.option(3, "3 km", s.overhead_km);
-  p.option(5, "5 km", s.overhead_km);
-  p.selectEnd();
   p.checkbox("watch", "Watchlist alerts", s.watch,
-             "Pink ring, pink callsign and a screen-edge flash for matches");
+             "Screen-edge flash when a match appears");
   p.input("watchlist", "Watchlist (comma separated)", "text", s.watchlist,
           "maxlength=95 autocapitalize=characters "
           "placeholder=\"A388, RRR, G-EUPT, 43c6f2\"");
   p.raw("<p class=hint>Aircraft types (A388, H47), callsign starts (RRR = RAF, "
         "EXS = Jet2), registrations or hex codes.</p>");
-  p.sectionEnd();
-
-  // --- Routes ---
-  p.sectionStart("Routes");
-  p.checkbox("routes", "Show flight routes", s.routes,
-             "Origin &gt; destination for airline flights, from adsbdb with "
-             "hexdb.io as a backup");
   p.sectionEnd();
 
   // --- Night mode ---
@@ -382,6 +360,48 @@ void handleGet() {
   p.selectEnd();
   p.input("tz_custom", "Custom POSIX time zone (optional)", "text",
           tz < 0 ? s.tz : "", "placeholder=\"e.g. NZST-12NZDT,M9.5.0,M4.1.0/3\"");
+  p.sectionEnd();
+
+  // Everything below is folded away. Closed <details> still submits its
+  // fields, so saving never loses these settings.
+  p.raw("<details class=more><summary>More settings</summary>");
+
+  // --- Display extras ---
+  p.sectionStart("Display extras");
+  p.checkbox("alt_colours", "Colour by altitude", s.alt_colours,
+             "Orange low &rarr; yellow &rarr; green &rarr; cyan &rarr; violet "
+             "high");
+  p.checkbox("trails", "Trails", s.trails,
+             "A short line showing where each aircraft has been");
+  p.checkbox("symbols", "Aircraft type symbols", s.symbols,
+             "Helicopters as rotors, light aircraft smaller, heavies larger");
+  p.checkbox("focus", "Highlight the nearest aircraft", s.focus,
+             "Brackets plus its speed. Double-tap the button to step "
+             "through others");
+  p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
+             "Green up or orange down arrow next to the altitude");
+  p.checkbox("detail", "Detail card", s.detail_card,
+             "Hold the button about a second for a full-screen card on the "
+             "highlighted plane: airline, route cities, model, registration, "
+             "climb rate. Tap to close");
+  p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
+  p.checkbox("weather", "Weather under the clock", s.weather,
+             "Temperature and wind from Open-Meteo");
+  p.checkbox("idle_stats", "&ldquo;Planes today&rdquo; under the clock",
+             s.idle_stats);
+  p.sectionEnd();
+
+  // --- Alert extras ---
+  p.sectionStart("Alert extras");
+  p.checkbox("mil_flash", "Flash when a new military aircraft appears",
+             s.mil_flash);
+  p.selectStart("overhead", "&ldquo;Overhead&rdquo; pulse when an aircraft is within");
+  p.option(0, "Off", s.overhead_km);
+  p.option(1, "1 km", s.overhead_km);
+  p.option(2, "2 km", s.overhead_km);
+  p.option(3, "3 km", s.overhead_km);
+  p.option(5, "5 km", s.overhead_km);
+  p.selectEnd();
   p.sectionEnd();
 
   // --- Home Assistant ---
@@ -423,6 +443,7 @@ void handleGet() {
   hourOptions(p, s.restart_hour);
   p.selectEnd();
   p.sectionEnd();
+  p.raw("</details>");
 
   p.raw("<div class=bar><div><button type=submit>Save</button>"
         "<a class='btn ghost' href=/>WiFi &amp; tools</a></div></div></form>");
@@ -486,6 +507,8 @@ void handlePost() {
   s.emergency = srv.hasArg("emergency");
   s.overhead_km = static_cast<uint8_t>(argLong(srv, "overhead", s.overhead_km));
   s.routes = srv.hasArg("routes");
+  s.label_count = static_cast<uint8_t>(argLong(srv, "label_count", s.label_count));
+  s.short_labels = srv.hasArg("short_labels");
   s.night = srv.hasArg("night");
   s.night_start = static_cast<uint8_t>(argLong(srv, "night_start", s.night_start));
   s.night_end = static_cast<uint8_t>(argLong(srv, "night_end", s.night_end));

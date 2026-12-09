@@ -17,9 +17,9 @@ struct Settings {
   /** Compass direction at the top of the screen: 0 N, 1 E, 2 S, 3 W. */
   uint8_t facing = 0;
   /** Colour aircraft by altitude band instead of plain red. */
-  bool alt_colours = true;
+  bool alt_colours = false;
   /** Short trail of recent positions behind each aircraft. */
-  bool trails = true;
+  bool trails = false;
   /** Different symbols for helicopters, light aircraft and heavies. */
   bool symbols = true;
   /** Brackets around the nearest (or tapped-to) aircraft, with its speed. */
@@ -31,11 +31,15 @@ struct Settings {
   /** "Planes today" count under the idle clock. */
   bool idle_stats = true;
   /** Up/down arrow by the altitude of climbing/descending aircraft. */
-  bool climb_arrows = true;
+  bool climb_arrows = false;
   /** Rotating radar sweep line (looks only). */
   bool sweep = false;
   /** Hold the button ~1 s for a full-screen card about the highlighted plane. */
   bool detail_card = true;
+  /** Label only this many of the nearest aircraft. 0 = label all. */
+  uint8_t label_count = 4;
+  /** Callsign only; the highlighted plane still gets the full label. */
+  bool short_labels = true;
 
   // --- Military and alerts ---
   bool mil = true;

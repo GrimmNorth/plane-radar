@@ -48,6 +48,7 @@ void sanitize(Settings& s) {
   if (s.night_start > 23) s.night_start = 23;
   if (s.night_end > 23) s.night_end = 7;
   if (s.restart_hour > 23) s.restart_hour = 4;
+  if (s.label_count > 20) s.label_count = 4;
   if (s.mqtt_port == 0) s.mqtt_port = 1883;
   s.tz[sizeof(s.tz) - 1] = '\0';
   s.mqtt_host[sizeof(s.mqtt_host) - 1] = '\0';
@@ -97,6 +98,8 @@ void optionsInit() {
     s.ota = p.getBool("ota", s.ota);
     s.backup_sources = p.getBool("backupSrc", s.backup_sources);
     s.nightly_restart = p.getBool("nightRst", s.nightly_restart);
+    s.label_count = p.getUChar("labelN", s.label_count);
+    s.short_labels = p.getBool("shortLbl", s.short_labels);
     s.restart_hour = p.getUChar("rstHour", s.restart_hour);
   });
   sanitize(s);
@@ -159,6 +162,8 @@ void saveSettings(const Settings& in) {
     p.putBool("ota", s.ota);
     p.putBool("backupSrc", s.backup_sources);
     p.putBool("nightRst", s.nightly_restart);
+    p.putUChar("labelN", s.label_count);
+    p.putBool("shortLbl", s.short_labels);
     p.putUChar("rstHour", s.restart_hour);
   });
   Serial.println("Settings saved");

@@ -219,8 +219,8 @@ void initPalette() {
       tft.color565(radar::kRunwayR, radar::kRunwayG, radar::kRunwayB);
   radar::kColorRunwayLabel = tft.color565(radar::kRunwayLabelR, radar::kRunwayLabelG,
                                           radar::kRunwayLabelB);
-  radar::kColorMilitary =
-      tft.color565(radar::kMilitaryR, radar::kMilitaryG, radar::kMilitaryB);
+  // Military and watchlist share one alert colour (emergency stays red).
+  radar::kColorMilitary = panelColor(255, 60, 255);
   radar::kColorRoute = tft.color565(radar::kRouteR, radar::kRouteG, radar::kRouteB);
   radar::kColorTrail = panelColor(radar::kTrailR, radar::kTrailG, radar::kTrailB);
   radar::kColorFocus = panelColor(radar::kFocusR, radar::kFocusG, radar::kFocusB);
@@ -544,18 +544,34 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   };
 
   const bool emergency = plane.emergency && radar::settings().emergency;
+  const bool watched = isWatched(plane);
+  const bool mil = showAsMilitary(plane);
   add(plane.callsign, emergency          ? radar::kColorEmergency
-                      : isWatched(plane)     ? radar::kColorWatch
-                      : showAsMilitary(plane) ? radar::kColorMilitary
-                                              : radar::kColorLabel);
-  if (radar::showRoutes() && plane.has_flight) {
+                      : (watched || mil) ? radar::kColorWatch
+                                         : radar::kColorLabel);
+  // Why it's highlighted, so one alert colour is still readable.
+  if (!emergency && watched) {
+    add("WATCH", radar::kColorWatch);
+  } else if (!emergency && mil) {
+    add("MIL", radar::kColorWatch);
+  }
+  // Short labels: callsign only, except for the highlighted plane.
+  const bool full = focused || !radar::settings().short_labels;
+  if (!full) {
+    if (emergency && plane.squawk[0] != '\0') {
+      char sq[12];
+      snprintf(sq, sizeof(sq), "SQ %s", plane.squawk);
+      add(sq, radar::kColorEmergency);
+    }
+  }
+  if (full && radar::showRoutes() && plane.has_flight) {
     char route[12] = "";
     services::routes::cachedRoute(plane.callsign, route, sizeof(route));
     add(route, radar::kColorRoute);
   }
-  add(plane.type, radar::kColorTagType);
-  add(plane.alt, radar::kColorTagAltitude);
-  if (plane.alt[0] != '\0' && radar::settings().climb_arrows &&
+  if (full) add(plane.type, radar::kColorTagType);
+  if (full) add(plane.alt, radar::kColorTagAltitude);
+  if (full && plane.alt[0] != '\0' && radar::settings().climb_arrows &&
       plane.rate_known && std::abs(plane.baro_rate) >= 300) {
     lines[count - 1].arrow = plane.baro_rate > 0 ? 1 : -1;
   }
@@ -565,7 +581,7 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
              static_cast<int>(lroundf(plane.gs_knots)));
     add(speed, radar::kColorFocus);
   }
-  if (emergency && plane.squawk[0] != '\0') {
+  if (full && emergency && plane.squawk[0] != '\0') {
     char sq[12];
     snprintf(sq, sizeof(sq), "SQ %s", plane.squawk);
     add(sq, radar::kColorEmergency);
@@ -689,7 +705,7 @@ void checkAlerts(const services::adsb::Aircraft* planes, size_t n) {
     if (p.military && s_mil_seen.note(p.hex)) {
       Serial.printf("Military aircraft: %s (%s)\n", p.callsign, p.type);
       if (radar::flashOnMilitary()) {
-        startEdgeFlash(radar::kColorAircraft, 4000UL);
+        startEdgeFlash(radar::kColorMilitary, 4000UL);
       }
     }
     if (isWatched(p) && s_watch_seen.note(p.hex)) {
@@ -828,8 +844,8 @@ void drawFocusBrackets(int x, int y) {
 void drawOverheadPulse() {
   const int phase = static_cast<int>((millis() / 50UL) % 24UL);
   const int r = 5 + phase;
-  s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r, radar::kColorFocus);
-  s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r + 1, radar::kColorFocus);
+  s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r, radar::kColorWatch);
+  s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r + 1, radar::kColorWatch);
 }
 
 // --- Big crisp text ---
@@ -1146,23 +1162,26 @@ void drawAircraft() {
                          radar::kColorEmergency);
       s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + 3,
                          radar::kColorEmergency);
-    } else if (isWatched(planes[i])) {
+    } else if (isWatched(planes[i]) || showAsMilitary(planes[i])) {
       s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx,
                          radar::kColorWatch);
       s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + 1,
                          radar::kColorWatch);
-    } else if (showAsMilitary(planes[i])) {
-      s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx,
-                         radar::kColorMilitary);
     }
     if (static_cast<int>(d) == focus_item) {
       drawFocusBrackets(x, y);
     }
   }
+  // Items are sorted far-first, so the nearest are at the end.
+  const size_t label_n = opts.label_count;
   for (size_t d = 0; d < draw_count; ++d) {
     const size_t i = items[d].index;
-    drawAircraftTag(items[d].x, items[d].y, planes[i],
-                    static_cast<int>(d) == focus_item);
+    const bool focused = static_cast<int>(d) == focus_item;
+    const size_t rank = draw_count - 1 - d;  // 0 = nearest
+    const bool alert = (planes[i].emergency && opts.emergency) ||
+                       isWatched(planes[i]) || showAsMilitary(planes[i]);
+    if (label_n != 0 && rank >= label_n && !focused && !alert) continue;
+    drawAircraftTag(items[d].x, items[d].y, planes[i], focused);
   }
 }
 

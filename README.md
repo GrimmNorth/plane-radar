@@ -46,10 +46,12 @@ The Wi‑Fi page only asks for **latitude / longitude** besides the network. Eve
 
 Open **`http://plane-radar.local/radar`** (or **`http://<device-ip>/radar`**, or the **Radar settings** button on the portal home page). Changes apply straight away — no restart. Settings are stored in NVS.
 
+The page shows the basics first; the extras sit under **More settings**. Out of the box the screen is kept simple: only the nearest 4 aircraft are labelled, labels show just the callsign (the highlighted plane gets route, type and altitude), and altitude colours, trails, climb arrows and the sweep are off. Military and watchlist aircraft share one pink highlight with `MIL` or `WATCH` under the callsign; emergencies are red.
+
 | Section | Options |
 |---------|---------|
 | **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay |
-| **Display** | Which direction is at the top of the screen, altitude ceiling, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, detail card, radar sweep, clock when no aircraft are inside the rings (with weather from [Open-Meteo](https://open-meteo.com/) and a “planes today” count) |
+| **Display** | Which direction is at the top of the screen, altitude ceiling, how many aircraft to label, short labels, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, detail card, radar sweep, clock when no aircraft are inside the rings (with weather from [Open-Meteo](https://open-meteo.com/) and a “planes today” count) |
 | **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
 | **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
