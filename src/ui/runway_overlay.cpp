@@ -8,6 +8,7 @@
 #include "data/large_airports.h"
 #include "hardware/display_font.h"
 #include "services/radar_location.h"
+#include "ui/radar_options.h"
 #include "ui/radar_range.h"
 #include "ui/radar_theme.h"
 
@@ -77,11 +78,12 @@ void offsetKmFromCenter(float lat, float lon, float* dx_km, float* dy_km,
   // east-west distance isn't overstated away from the equator.
   const float center_lat_rad =
       static_cast<float>(services::location::lat()) * kDegToRad;
-  *dx_km = static_cast<float>(lon - services::location::lon()) * kKmPerDeg *
-           cosf(center_lat_rad);
-  *dy_km =
+  const float east_km = static_cast<float>(lon - services::location::lon()) *
+                        kKmPerDeg * cosf(center_lat_rad);
+  const float north_km =
       static_cast<float>(lat - services::location::lat()) * kKmPerDeg;
-  *dist_km = sqrtf((*dx_km) * (*dx_km) + (*dy_km) * (*dy_km));
+  radar::rotateForFacing(east_km, north_km, dx_km, dy_km);
+  *dist_km = sqrtf(east_km * east_km + north_km * north_km);
 }
 
 void latLonToScreen(float lat, float lon, int* out_x, int* out_y) {

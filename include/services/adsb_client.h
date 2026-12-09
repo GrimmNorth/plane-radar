@@ -18,6 +18,12 @@ struct Aircraft {
   char callsign[9];
   char type[5];
   char alt[12];
+  /** ICAO 24-bit address, lowercase hex (e.g. "43c6f2"). */
+  char hex[7];
+  /** True when `callsign` came from the flight field (not the hex fallback). */
+  bool has_flight;
+  /** dbFlags bit 0: aircraft is in the military database. */
+  bool military;
 };
 
 constexpr size_t kMaxAircraft = 64;

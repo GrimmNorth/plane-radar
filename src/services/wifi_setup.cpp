@@ -16,6 +16,7 @@
 
 #include "config.h"
 #include "services/radar_location.h"
+#include "ui/radar_options.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
 
@@ -85,7 +86,93 @@ char s_runways_checkbox_attrs[32] = "type=\"checkbox\"";
 WiFiManagerParameter s_param_runways("show_runways", "Show airport runways", "T", 2,
                                      s_runways_checkbox_attrs, WFM_LABEL_AFTER);
 
+// --- Extra options: altitude ceiling, orientation, military, routes ---
+// Dropdowns: WiFiManager only knows <input>, so each select writes its choice
+// into a hidden input that WiFiManager submits and hands back on save.
+WiFiManagerParameter s_param_max_alt("max_alt", "", "0", 6, "type=\"hidden\"");
+WiFiManagerParameter s_param_facing("facing", "", "0", 2, "type=\"hidden\"");
+char s_options_html[1400] = "";
+WiFiManagerParameter s_param_options_html(s_options_html);
+
+char s_mil_checkbox_attrs[32] = "type=\"checkbox\"";
+WiFiManagerParameter s_param_mil("show_mil", "Highlight military aircraft", "T", 2,
+                                 s_mil_checkbox_attrs, WFM_LABEL_AFTER);
+char s_mil_flash_checkbox_attrs[32] = "type=\"checkbox\"";
+WiFiManagerParameter s_param_mil_flash("mil_flash",
+                                       "Flash the screen when a new military aircraft appears",
+                                       "T", 2, s_mil_flash_checkbox_attrs,
+                                       WFM_LABEL_AFTER);
+char s_routes_checkbox_attrs[32] = "type=\"checkbox\"";
+WiFiManagerParameter s_param_routes("show_routes",
+                                    "Show flight routes (e.g. LHR&gt;JFK)", "T", 2,
+                                    s_routes_checkbox_attrs, WFM_LABEL_AFTER);
+
+void appendOption(char* buf, size_t len, int value, const char* label,
+                  int selected) {
+  const size_t used = strlen(buf);
+  if (used >= len) return;
+  snprintf(buf + used, len - used, "<option value='%d'%s>%s</option>", value,
+           value == selected ? " selected" : "", label);
+}
+
+void appendRaw(char* buf, size_t len, const char* text) {
+  const size_t used = strlen(buf);
+  if (used >= len) return;
+  snprintf(buf + used, len - used, "%s", text);
+}
+
+void buildOptionsHtml() {
+  char* b = s_options_html;
+  const size_t n = sizeof(s_options_html);
+  b[0] = '\0';
+  const int alt = static_cast<int>(ui::radar::maxAltitudeFt());
+  appendRaw(b, n,
+            "<br/><label for='max_alt_sel'>Hide aircraft above</label>"
+            "<select id='max_alt_sel' onchange=\"document.getElementById('max_alt')"
+            ".value=this.value\">");
+  appendOption(b, n, 0, "No limit", alt);
+  appendOption(b, n, 5000, "5,000 ft", alt);
+  appendOption(b, n, 10000, "10,000 ft", alt);
+  appendOption(b, n, 15000, "15,000 ft", alt);
+  appendOption(b, n, 20000, "20,000 ft", alt);
+  appendRaw(b, n, "</select><br/>");
+
+  const int face = ui::radar::facing();
+  appendRaw(b, n,
+            "<label for='facing_sel'>Top of the screen faces</label>"
+            "<select id='facing_sel' onchange=\"document.getElementById('facing')"
+            ".value=this.value\">");
+  appendOption(b, n, 0, "North", face);
+  appendOption(b, n, 1, "East", face);
+  appendOption(b, n, 2, "South", face);
+  appendOption(b, n, 3, "West", face);
+  appendRaw(b, n, "</select><br/>");
+}
+
+void setCheckboxAttrs(char* attrs, size_t len, bool checked) {
+  snprintf(attrs, len, "type=\"checkbox\"%s", checked ? " checked" : "");
+}
+
 void refreshPortalParamValues() {
+  {
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%ld",
+             static_cast<long>(ui::radar::maxAltitudeFt()));
+    s_param_max_alt.setValue(buf, 6);
+    snprintf(buf, sizeof(buf), "%u", ui::radar::facing());
+    s_param_facing.setValue(buf, 2);
+    buildOptionsHtml();
+    setCheckboxAttrs(s_mil_checkbox_attrs, sizeof(s_mil_checkbox_attrs),
+                     ui::radar::highlightMilitary());
+    s_param_mil.setValue("T", 2);
+    setCheckboxAttrs(s_mil_flash_checkbox_attrs, sizeof(s_mil_flash_checkbox_attrs),
+                     ui::radar::flashOnMilitary());
+    s_param_mil_flash.setValue("T", 2);
+    setCheckboxAttrs(s_routes_checkbox_attrs, sizeof(s_routes_checkbox_attrs),
+                     ui::radar::showRoutes());
+    s_param_routes.setValue("T", 2);
+  }
+
   char lat_buf[kCoordParamLen + 1];
   char lon_buf[kCoordParamLen + 1];
   snprintf(lat_buf, sizeof(lat_buf), "%.6f", services::location::lat());
@@ -107,6 +194,11 @@ void onPortalParamsSaved() {
   }
   ui::radar::saveMilesFromPortal(s_param_miles.getValue());
   ui::radar::saveRunwaysFromPortal(s_param_runways.getValue());
+  ui::radar::saveMaxAltitudeFromPortal(s_param_max_alt.getValue());
+  ui::radar::saveFacingFromPortal(s_param_facing.getValue());
+  ui::radar::saveMilitaryFromPortal(s_param_mil.getValue(),
+                                    s_param_mil_flash.getValue());
+  ui::radar::saveRoutesFromPortal(s_param_routes.getValue());
 
   refreshPortalParamValues();
 }
@@ -117,6 +209,12 @@ void attachPortalParams(WiFiManager& wm) {
   wm.addParameter(&s_param_lon);
   wm.addParameter(&s_param_miles);
   wm.addParameter(&s_param_runways);
+  wm.addParameter(&s_param_options_html);
+  wm.addParameter(&s_param_max_alt);
+  wm.addParameter(&s_param_facing);
+  wm.addParameter(&s_param_mil);
+  wm.addParameter(&s_param_mil_flash);
+  wm.addParameter(&s_param_routes);
   wm.setSaveParamsCallback(onPortalParamsSaved);
 }
 
@@ -194,6 +292,7 @@ void resetWifiCredentials() {
   eraseWifiCredentials();
   services::location::clear();
   ui::radar::unitsReset();
+  ui::radar::optionsReset();
   Serial.println("WiFi credentials, location, and units cleared");
 }
 
@@ -227,6 +326,10 @@ void ensureWifiManager() {
                            IPAddress(255, 255, 255, 0));
   s_wm.setHostname(config::kPortalHostname);
   s_wm.setAPCallback(onConfigPortalApStarted);
+  // "Setup" page: change radar options at plane-radar.local without
+  // re-entering the WiFi password. Options also stay on the WiFi page.
+  static const char* kMenu[] = {"wifi", "param", "info", "exit", "sep", "update"};
+  s_wm.setMenu(kMenu, sizeof(kMenu) / sizeof(kMenu[0]));
   attachPortalParams(s_wm);
   s_wm_configured = true;
 }

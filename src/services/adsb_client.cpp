@@ -12,6 +12,7 @@
 
 #include "config.h"
 #include "services/http_body_framing.h"
+#include "ui/radar_options.h"
 
 namespace services::adsb {
 
@@ -231,8 +232,17 @@ void formatAltitudeTag(const JsonObject& plane, char* out, size_t out_len) {
   }
 }
 
+/** Altitude in feet if known (baro, else geometric). */
+bool altitudeFt(const JsonObject& plane, float* out) {
+  return readJsonFloat(plane, "alt_baro", out) ||
+         readJsonFloat(plane, "alt_geom", out);
+}
+
 void fillTagFields(Aircraft* ac, const JsonObject& plane) {
+  copyJsonStringTrimmed(plane, "hex", ac->hex, sizeof(ac->hex));
   copyJsonStringTrimmed(plane, "flight", ac->callsign, sizeof(ac->callsign));
+  ac->has_flight = ac->callsign[0] != '\0';
+  ac->military = (plane["dbFlags"] | 0) & 1;
   if (ac->callsign[0] == '\0') {
     copyJsonStringTrimmed(plane, "hex", ac->callsign, sizeof(ac->callsign));
   }
@@ -292,7 +302,7 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
   for (const char* key :
        {"lat", "lon", "true_heading", "mag_heading", "track", "dir", "gs",
         "tas", "ias", "alt_baro", "alt_geom", "seen_pos", "flight", "hex", "t",
-        "category"}) {
+        "category", "dbFlags"}) {
     f[key] = true;
   }
 
@@ -368,6 +378,13 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
         continue;
       }
       if (isOnGround(plane) && !config::kAdsbShowGroundAircraft) {
+        continue;
+      }
+      // Optional ceiling from the setup portal (unknown altitude is kept).
+      const int32_t max_alt = ui::radar::maxAltitudeFt();
+      float alt_ft = 0.0f;
+      if (max_alt > 0 && altitudeFt(plane, &alt_ft) &&
+          alt_ft > static_cast<float>(max_alt)) {
         continue;
       }
 

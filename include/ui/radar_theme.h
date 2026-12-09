@@ -84,6 +84,15 @@ constexpr uint8_t kTagAltB = 255;
 constexpr uint8_t kRunwayR = 56;
 constexpr uint8_t kRunwayG = 150;
 constexpr uint8_t kRunwayB = 170;
+/** Military aircraft: white symbol + ring, white callsign. */
+constexpr uint8_t kMilitaryR = 255;
+constexpr uint8_t kMilitaryG = 255;
+constexpr uint8_t kMilitaryB = 255;
+constexpr int kMilitaryRingRadiusPx = kAircraftNoseLenPx + 3;
+/** Route line (origin>destination) in the aircraft tag. */
+constexpr uint8_t kRouteR = 130;
+constexpr uint8_t kRouteG = 255;
+constexpr uint8_t kRouteB = 130;
 /** Lighter teal for ICAO labels (vs runway lines). */
 constexpr uint8_t kRunwayLabelR = 110;
 constexpr uint8_t kRunwayLabelG = 210;
@@ -99,5 +108,7 @@ extern uint16_t kColorTagType;
 extern uint16_t kColorTagAltitude;
 extern uint16_t kColorRunway;
 extern uint16_t kColorRunwayLabel;
+extern uint16_t kColorMilitary;
+extern uint16_t kColorRoute;
 
 }  // namespace ui::radar

@@ -1,0 +1,230 @@
+#include "services/route_lookup.h"
+
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+
+#include <ArduinoJson.h>
+
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+
+#include <cctype>
+#include <cstring>
+
+#include "services/adsb_client.h"
+
+namespace services::routes {
+
+namespace {
+
+constexpr char kApiBase[] = "https://api.adsbdb.com/v0/callsign/";
+constexpr int kTimeoutMs = 5000;
+constexpr size_t kCacheSize = 48;
+/** Retry an unknown/failed callsign after this long. */
+constexpr unsigned long kRetryUnknownMs = 30UL * 60UL * 1000UL;
+/** Back off after a network/server error before trying any lookup again. */
+constexpr unsigned long kErrorBackoffMs = 60UL * 1000UL;
+
+enum class State : uint8_t { kEmpty, kFound, kUnknown };
+
+struct Entry {
+  char callsign[9];
+  char route[12];
+  State state;
+  unsigned long looked_up_ms;
+  unsigned long last_used_ms;
+};
+
+Entry s_cache[kCacheSize] = {};
+SemaphoreHandle_t s_mutex = nullptr;
+unsigned long s_backoff_until_ms = 0;
+
+void lock() {
+  if (s_mutex != nullptr) xSemaphoreTake(s_mutex, portMAX_DELAY);
+}
+void unlock() {
+  if (s_mutex != nullptr) xSemaphoreGive(s_mutex);
+}
+
+/** Index of callsign in cache, or -1. Caller holds the lock. */
+int findLocked(const char* callsign) {
+  for (size_t i = 0; i < kCacheSize; ++i) {
+    if (s_cache[i].state != State::kEmpty &&
+        strncmp(s_cache[i].callsign, callsign, sizeof(s_cache[i].callsign)) == 0) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+/** Free slot, or the least recently used one. Caller holds the lock. */
+size_t slotForInsertLocked() {
+  size_t oldest = 0;
+  for (size_t i = 0; i < kCacheSize; ++i) {
+    if (s_cache[i].state == State::kEmpty) return i;
+    if (s_cache[i].last_used_ms < s_cache[oldest].last_used_ms) oldest = i;
+  }
+  return oldest;
+}
+
+void storeResult(const char* callsign, const char* route, bool found) {
+  lock();
+  int idx = findLocked(callsign);
+  if (idx < 0) idx = static_cast<int>(slotForInsertLocked());
+  Entry& e = s_cache[idx];
+  strncpy(e.callsign, callsign, sizeof(e.callsign) - 1);
+  e.callsign[sizeof(e.callsign) - 1] = '\0';
+  if (found) {
+    strncpy(e.route, route, sizeof(e.route) - 1);
+    e.route[sizeof(e.route) - 1] = '\0';
+  } else {
+    e.route[0] = '\0';
+  }
+  e.state = found ? State::kFound : State::kUnknown;
+  e.looked_up_ms = millis();
+  e.last_used_ms = millis();
+  unlock();
+}
+
+/** Airline-style callsign: 3 letters then a digit (e.g. BAW123, EZY45AB). */
+bool looksLikeAirlineFlight(const char* cs) {
+  if (strlen(cs) < 4) return false;
+  for (int i = 0; i < 3; ++i) {
+    if (!isalpha(static_cast<unsigned char>(cs[i]))) return false;
+  }
+  return isdigit(static_cast<unsigned char>(cs[3])) != 0;
+}
+
+bool needsLookup(const char* callsign) {
+  lock();
+  const int idx = findLocked(callsign);
+  bool needed = true;
+  if (idx >= 0) {
+    const Entry& e = s_cache[idx];
+    needed = (e.state == State::kUnknown &&
+              millis() - e.looked_up_ms >= kRetryUnknownMs);
+  }
+  unlock();
+  return needed;
+}
+
+void pickCode(JsonObjectConst airport, char* out, size_t out_len) {
+  out[0] = '\0';
+  const char* code = airport["iata_code"] | "";
+  if (code[0] == '\0') code = airport["icao_code"] | "";
+  strncpy(out, code, out_len - 1);
+  out[out_len - 1] = '\0';
+}
+
+/** Returns true if the server answered (found or not); false on errors. */
+bool fetchRoute(const char* callsign) {
+  String url = kApiBase;
+  url += callsign;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  if (!http.begin(client, url)) {
+    return false;
+  }
+  http.setConnectTimeout(kTimeoutMs);
+  http.setTimeout(kTimeoutMs);
+  const int code = http.GET();
+
+  if (code == HTTP_CODE_NOT_FOUND) {
+    http.end();
+    storeResult(callsign, "", false);
+    return true;
+  }
+  if (code != HTTP_CODE_OK) {
+    Serial.printf("route: %s HTTP %d\n", callsign, code);
+    http.end();
+    return false;
+  }
+
+  JsonDocument filter;
+  filter["response"]["flightroute"]["origin"]["iata_code"] = true;
+  filter["response"]["flightroute"]["origin"]["icao_code"] = true;
+  filter["response"]["flightroute"]["destination"]["iata_code"] = true;
+  filter["response"]["flightroute"]["destination"]["icao_code"] = true;
+
+  JsonDocument doc;
+  const DeserializationError err = deserializeJson(
+      doc, http.getString(), DeserializationOption::Filter(filter));
+  http.end();
+  if (err) {
+    Serial.printf("route: %s JSON %s\n", callsign, err.c_str());
+    return false;
+  }
+
+  JsonObjectConst fr = doc["response"]["flightroute"].as<JsonObjectConst>();
+  if (fr.isNull()) {
+    storeResult(callsign, "", false);
+    return true;
+  }
+  char from[5];
+  char to[5];
+  pickCode(fr["origin"].as<JsonObjectConst>(), from, sizeof(from));
+  pickCode(fr["destination"].as<JsonObjectConst>(), to, sizeof(to));
+  if (from[0] == '\0' || to[0] == '\0') {
+    storeResult(callsign, "", false);
+    return true;
+  }
+  char route[12];
+  snprintf(route, sizeof(route), "%s>%s", from, to);
+  storeResult(callsign, route, true);
+  Serial.printf("route: %s %s\n", callsign, route);
+  return true;
+}
+
+}  // namespace
+
+void init() {
+  if (s_mutex == nullptr) {
+    s_mutex = xSemaphoreCreateMutex();
+  }
+}
+
+bool cachedRoute(const char* callsign, char* out, size_t out_len) {
+  if (out_len == 0) return false;
+  out[0] = '\0';
+  if (callsign == nullptr || callsign[0] == '\0') return false;
+  lock();
+  const int idx = findLocked(callsign);
+  bool found = false;
+  if (idx >= 0 && s_cache[idx].state == State::kFound) {
+    strncpy(out, s_cache[idx].route, out_len - 1);
+    out[out_len - 1] = '\0';
+    s_cache[idx].last_used_ms = millis();
+    found = true;
+  }
+  unlock();
+  return found;
+}
+
+void lookupMissing(size_t max_lookups) {
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (s_backoff_until_ms != 0 &&
+      static_cast<long>(millis() - s_backoff_until_ms) < 0) {
+    return;
+  }
+  s_backoff_until_ms = 0;
+
+  static adsb::Aircraft planes[adsb::kMaxAircraft];
+  const size_t n = adsb::snapshotAircraft(planes, adsb::kMaxAircraft, nullptr);
+
+  size_t done = 0;
+  for (size_t i = 0; i < n && done < max_lookups; ++i) {
+    const char* cs = planes[i].callsign;
+    if (!planes[i].has_flight || !looksLikeAirlineFlight(cs)) continue;
+    if (!needsLookup(cs)) continue;
+    ++done;
+    if (!fetchRoute(cs)) {
+      s_backoff_until_ms = millis() + kErrorBackoffMs;
+      return;
+    }
+  }
+}
+
+}  // namespace services::routes

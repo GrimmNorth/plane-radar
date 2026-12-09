@@ -9,8 +9,10 @@
 #include "hardware/display.h"
 #include "services/adsb_client.h"
 #include "services/radar_location.h"
+#include "services/route_lookup.h"
 #include "services/wifi_setup.h"
 #include "ui/radar_display.h"
+#include "ui/radar_options.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
 
@@ -56,9 +58,13 @@ void handleBootButton() {
 void adsbFetchTask(void*) {
   for (;;) {
     if (WiFi.status() == WL_CONNECTED) {
-      services::adsb::fetchUpdate(services::location::lat(),
-                                  services::location::lon(),
-                                  ui::radar::fetchRadiusKm());
+      const bool ok = services::adsb::fetchUpdate(
+          services::location::lat(), services::location::lon(),
+          ui::radar::fetchRadiusKm());
+      // Routes change rarely: look up a couple of new callsigns per cycle.
+      if (ok && ui::radar::showRoutes()) {
+        services::routes::lookupMissing(2);
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
   }
@@ -79,7 +85,9 @@ void setup() {
   }
   services::location::init();
   ui::radar::rangeInit();
+  ui::radar::optionsInit();
   services::adsb::init();
+  services::routes::init();
 
   if (wifiSetupConnect()) {
     showRadarIfConnected();
