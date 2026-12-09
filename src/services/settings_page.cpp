@@ -33,14 +33,14 @@ class Page {
     server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server_.send(200, "text/html", "");
   }
-  void raw(const char* text) { server_.sendContent(text, strlen(text)); }
+  void raw(const char* text) { send(text, strlen(text)); }
   void printf(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
     char buf[384];
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    server_.sendContent(buf, strlen(buf));
+    send(buf, strlen(buf));
   }
   /** HTML-escape user text (host names, time zone strings). */
   void text(const char* s) {
@@ -65,7 +65,7 @@ class Page {
       }
     }
     buf[o] = '\0';
-    server_.sendContent(buf, o);
+    send(buf, o);
   }
   void end() { server_.sendContent("", 0); }
 
@@ -102,6 +102,14 @@ class Page {
   }
 
  private:
+  /**
+   * A zero-length chunk ends a chunked HTTP response, so never send an empty
+   * piece (an empty field value would otherwise cut the page off).
+   */
+  void send(const char* data, size_t len) {
+    if (len > 0) server_.sendContent(data, len);
+  }
+
   WebServer& server_;
 };
 
