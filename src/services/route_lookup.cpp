@@ -301,7 +301,7 @@ bool cachedDetails(const char* callsign, RouteDetails* out) {
 
 void lookupMissing(size_t max_lookups) {
   if (WiFi.status() != WL_CONNECTED) return;
-  if (ESP.getMaxAllocHeap() < 45000) return;  // keep memory for the radar feed
+  if (ESP.getMaxAllocHeap() < 30000) return;  // keep memory for the radar feed
   if (s_backoff_until_ms != 0 &&
       static_cast<long>(millis() - s_backoff_until_ms) < 0) {
     return;

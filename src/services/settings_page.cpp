@@ -190,9 +190,9 @@ void hourOptions(Page& p, int selected) {
 
 void renderStatus(Page& p) {
   p.sectionStart("Status");
-  // Below ~45 KB in one piece, secure (HTTPS) connections start failing.
+  // Below ~30 KB in one piece, secure (HTTPS) connections start failing.
   const uint32_t block = ESP.getMaxAllocHeap();
-  const bool tight = block < 45000;
+  const bool tight = block < 30000;
   const unsigned long up_s = millis() / 1000UL;
   char clock[24] = "not synced yet";
   struct tm t;

@@ -142,7 +142,7 @@ void adsbFetchTask(void*) {
       // (nearest first; results are cached).
       // Fewer lookups (each is a secure connection) when memory is tight.
       if (ok && ui::radar::showRoutes()) {
-        services::routes::lookupMissing(ESP.getMaxAllocHeap() < 60000 ? 1 : 4);
+        services::routes::lookupMissing(ESP.getMaxAllocHeap() < 34000 ? 1 : 4);
       }
       if (ok) {
         services::stats::update();
