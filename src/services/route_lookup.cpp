@@ -35,6 +35,9 @@ enum class State : uint8_t { kEmpty, kFound, kUnknown };
 struct Entry {
   char callsign[9];
   char route[12];
+  char airline[24];
+  char from_city[18];
+  char to_city[18];
   State state;
   unsigned long looked_up_ms;
   unsigned long last_used_ms;
@@ -72,7 +75,14 @@ size_t slotForInsertLocked() {
   return oldest;
 }
 
-void storeResult(const char* callsign, const char* route, bool found) {
+void copyTrunc(char* out, size_t len, const char* in) {
+  strncpy(out, in != nullptr ? in : "", len - 1);
+  out[len - 1] = '\0';
+}
+
+void storeResult(const char* callsign, const char* route, bool found,
+                 const char* airline = "", const char* from_city = "",
+                 const char* to_city = "") {
   lock();
   int idx = findLocked(callsign);
   if (idx < 0) idx = static_cast<int>(slotForInsertLocked());
@@ -85,6 +95,9 @@ void storeResult(const char* callsign, const char* route, bool found) {
   } else {
     e.route[0] = '\0';
   }
+  copyTrunc(e.airline, sizeof(e.airline), found ? airline : "");
+  copyTrunc(e.from_city, sizeof(e.from_city), found ? from_city : "");
+  copyTrunc(e.to_city, sizeof(e.to_city), found ? to_city : "");
   e.state = found ? State::kFound : State::kUnknown;
   e.looked_up_ms = millis();
   e.last_used_ms = millis();
@@ -211,6 +224,9 @@ bool fetchRoute(const char* callsign) {
   filter["response"]["flightroute"]["origin"]["icao_code"] = true;
   filter["response"]["flightroute"]["destination"]["iata_code"] = true;
   filter["response"]["flightroute"]["destination"]["icao_code"] = true;
+  filter["response"]["flightroute"]["origin"]["municipality"] = true;
+  filter["response"]["flightroute"]["destination"]["municipality"] = true;
+  filter["response"]["flightroute"]["airline"]["name"] = true;
 
   JsonDocument doc;
   const DeserializationError err = deserializeJson(
@@ -234,7 +250,9 @@ bool fetchRoute(const char* callsign) {
   }
   char route[12];
   snprintf(route, sizeof(route), "%s>%s", from, to);
-  storeResult(callsign, route, true);
+  storeResult(callsign, route, true, fr["airline"]["name"] | "",
+              fr["origin"]["municipality"] | "",
+              fr["destination"]["municipality"] | "");
   Serial.printf("route: %s %s\n", callsign, route);
   return true;
 }
@@ -264,6 +282,23 @@ bool cachedRoute(const char* callsign, char* out, size_t out_len) {
   return found;
 }
 
+bool cachedDetails(const char* callsign, RouteDetails* out) {
+  memset(out, 0, sizeof(*out));
+  if (callsign == nullptr || callsign[0] == '\0') return false;
+  lock();
+  const int idx = findLocked(callsign);
+  const bool found = idx >= 0 && s_cache[idx].state == State::kFound;
+  if (found) {
+    const Entry& e = s_cache[idx];
+    copyTrunc(out->route, sizeof(out->route), e.route);
+    copyTrunc(out->airline, sizeof(out->airline), e.airline);
+    copyTrunc(out->from_city, sizeof(out->from_city), e.from_city);
+    copyTrunc(out->to_city, sizeof(out->to_city), e.to_city);
+  }
+  unlock();
+  return found;
+}
+
 void lookupMissing(size_t max_lookups) {
   if (WiFi.status() != WL_CONNECTED) return;
   if (s_backoff_until_ms != 0 &&
@@ -272,7 +307,7 @@ void lookupMissing(size_t max_lookups) {
   }
   s_backoff_until_ms = 0;
 
-  static adsb::Aircraft planes[adsb::kMaxAircraft];
+  adsb::Aircraft* planes = adsb::fetchScratch();
   const size_t n = adsb::snapshotAircraft(planes, adsb::kMaxAircraft, nullptr);
 
   // Nearest first: those are the tags you are most likely looking at.

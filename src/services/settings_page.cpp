@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <WiFi.h>
 
+#include <climits>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +14,10 @@
 #include "services/clock.h"
 #include "services/mqtt_publisher.h"
 #include "services/radar_location.h"
+#include "services/remote.h"
+#include "services/route_lookup.h"
+#include "services/sky_extras.h"
+#include "services/sky_stats.h"
 #include "ui/radar_options.h"
 #include "ui/radar_range.h"
 
@@ -28,10 +34,10 @@ class Page {
  public:
   explicit Page(WebServer& server) : server_(server) {}
 
-  void begin() {
+  void begin(const char* type = "text/html") {
     server_.sendHeader("Cache-Control", "no-store");
     server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
-    server_.send(200, "text/html", "");
+    server_.send(200, type, "");
   }
   void raw(const char* text) { send(text, strlen(text)); }
   void printf(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
@@ -139,7 +145,11 @@ button,.btn{flex:1;padding:13px;border:0;border-radius:11px;background:var(--acc
 .ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:500}
 .ok{background:rgba(50,210,106,.15);border:1px solid var(--acc);border-radius:11px;padding:10px 12px;margin:10px 0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}dt{color:var(--dim)}dd{margin:0}
-a{color:var(--acc)}
+a{color:var(--acc)}code{color:var(--fg)}
+.bar2{display:flex;gap:10px;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 4px;border-top:1px solid rgba(255,255,255,.06)}
+th{color:var(--dim);font-weight:500}.tag{font-size:11px;padding:1px 5px;border-radius:5px;margin-left:4px}
+.mil{background:#fff;color:#000}.wat{background:#ff3cff;color:#000}
 </style></head><body><main>
 <header><div class=scope></div><div><h1>Plane Radar</h1><p>Settings apply straight away &mdash; no restart needed.</p></div></header>
 )HTML";
@@ -187,13 +197,41 @@ void renderStatus(Page& p) {
   p.printf(
       "<dl><dt>Aircraft</dt><dd>%u in view</dd>"
       "<dt>Network</dt><dd>%s &middot; %s &middot; %d dBm</dd>"
-      "<dt>Time</dt><dd>%s</dd><dt>Home Assistant</dt><dd>%s</dd>"
+      "<dt>Time</dt><dd>%s</dd><dt>Data feed</dt><dd>%s</dd>"
+      "<dt>Home Assistant</dt><dd>%s</dd>"
       "<dt>Up</dt><dd>%lud %luh %lum &middot; %u KB free</dd></dl>",
       static_cast<unsigned>(services::adsb::aircraftCount()),
       WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
-      static_cast<int>(WiFi.RSSI()), clock, services::mqtt::status(),
+      static_cast<int>(WiFi.RSSI()), clock, services::adsb::activeSourceName(),
+      services::mqtt::status(),
       up_s / 86400UL, (up_s / 3600UL) % 24UL, (up_s / 60UL) % 60UL,
       static_cast<unsigned>(ESP.getFreeHeap() / 1024U));
+  p.sectionEnd();
+
+  const services::stats::DayStats d = services::stats::today();
+  const bool miles = ui::radar::useMiles();
+  p.sectionStart("Today");
+  p.printf("<dl><dt>Planes seen</dt><dd>%u (%u military)</dd>",
+           static_cast<unsigned>(d.planes), static_cast<unsigned>(d.military));
+  if (d.highest_ft > 0) {
+    p.printf("<dt>Highest</dt><dd>%s &middot; %ld ft</dd>", d.highest_cs,
+             static_cast<long>(d.highest_ft));
+  }
+  if (d.lowest_ft > 0) {
+    p.printf("<dt>Lowest</dt><dd>%s &middot; %ld ft</dd>", d.lowest_cs,
+             static_cast<long>(d.lowest_ft));
+  }
+  if (d.fastest_kt > 0) {
+    p.printf("<dt>Fastest</dt><dd>%s &middot; %d kt</dd>", d.fastest_cs,
+             d.fastest_kt);
+  }
+  if (d.closest_km >= 0.0f) {
+    p.printf("<dt>Closest</dt><dd>%s &middot; %.1f %s</dd>", d.closest_cs,
+             miles ? d.closest_km / 1.609344f : d.closest_km,
+             miles ? "mi" : "km");
+  }
+  p.raw("</dl><div class=bar2><a class='btn ghost' href=/radar/live>Live view</a>"
+        "<a class='btn ghost' href=/radar/log>Spotted log</a></div>");
   p.sectionEnd();
 }
 
@@ -266,7 +304,18 @@ void handleGet() {
   p.checkbox("focus", "Highlight the nearest aircraft", s.focus,
              "Brackets plus its speed. Double-tap the button to step "
              "through others");
+  p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
+             "Green up or orange down arrow next to the altitude");
+  p.checkbox("detail", "Detail card", s.detail_card,
+             "Hold the button about a second for a full-screen card on the "
+             "highlighted plane: airline, route cities, model, registration, "
+             "climb rate. Tap to close");
+  p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
   p.checkbox("clock", "Clock when the sky is empty", s.idle_clock);
+  p.checkbox("weather", "Weather under the clock", s.weather,
+             "Temperature and wind from Open-Meteo");
+  p.checkbox("idle_stats", "&ldquo;Planes today&rdquo; under the clock",
+             s.idle_stats);
   p.sectionEnd();
 
   // --- Alerts ---
@@ -285,6 +334,16 @@ void handleGet() {
   p.option(3, "3 km", s.overhead_km);
   p.option(5, "5 km", s.overhead_km);
   p.selectEnd();
+  p.checkbox("watch", "Watchlist alerts", s.watch,
+             "Pink ring, pink callsign and a screen-edge flash for matches");
+  p.input("watchlist", "Watchlist (comma separated)", "text", s.watchlist,
+          "maxlength=95 autocapitalize=characters "
+          "placeholder=\"A388, RRR, G-EUPT, 43c6f2\"");
+  p.raw("<p class=hint>Aircraft types (A388, H47), callsign starts (RRR = RAF, "
+        "EXS = Jet2), registrations or hex codes.</p>");
+  p.checkbox("iss", "Show the ISS", s.iss,
+             "Marker on the edge pointing at the space station while it is "
+             "above your horizon");
   p.sectionEnd();
 
   // --- Routes ---
@@ -334,6 +393,22 @@ void handleGet() {
           s.mqtt_pass[0] != '\0' ? "placeholder=\"(unchanged)\""
                                  : "placeholder=\"(none)\"");
   p.raw("</div>");
+  p.checkbox("mqtt_control", "Let Home Assistant control the radar",
+             s.mqtt_control, "Range, screen on/off and night mode as "
+                             "Home Assistant controls");
+  p.checkbox("messages", "Show messages on the screen", s.messages,
+             "From the Home Assistant &ldquo;Message&rdquo; box or "
+             "<code>/radar/message?text=Hello</code>");
+  p.sectionEnd();
+
+  // --- System ---
+  p.sectionStart("System");
+  p.checkbox("backup_sources", "Use backup data feeds", s.backup_sources,
+             "Switch to airplanes.live / adsb.lol if adsb.fi stops "
+             "answering, back after 10 minutes");
+  p.checkbox("ota", "Allow firmware updates from the browser", s.ota,
+             "Upload <code>firmware.bin</code> on the <a href=/update>update "
+             "page</a> instead of plugging in USB");
   p.sectionEnd();
 
   p.raw("<div class=bar><div><button type=submit>Save</button>"
@@ -411,6 +486,19 @@ void handlePost() {
     strncpy(s.tz, kTimeZones[tz].posix, sizeof(s.tz) - 1);
   }
 
+  s.climb_arrows = srv.hasArg("climb");
+  s.detail_card = srv.hasArg("detail");
+  s.sweep = srv.hasArg("sweep");
+  s.weather = srv.hasArg("weather");
+  s.idle_stats = srv.hasArg("idle_stats");
+  s.watch = srv.hasArg("watch");
+  copyArg(srv, "watchlist", s.watchlist, sizeof(s.watchlist));
+  s.iss = srv.hasArg("iss");
+  s.mqtt_control = srv.hasArg("mqtt_control");
+  s.messages = srv.hasArg("messages");
+  s.backup_sources = srv.hasArg("backup_sources");
+  s.ota = srv.hasArg("ota");
+
   s.mqtt = srv.hasArg("mqtt");
   copyArg(srv, "mqtt_host", s.mqtt_host, sizeof(s.mqtt_host));
   s.mqtt_port = static_cast<uint16_t>(argLong(srv, "mqtt_port", 1883));
@@ -439,6 +527,181 @@ void handleReboot() {
   ESP.restart();
 }
 
+// ------------------------------------------------------------ spotted log ---
+
+void handleLog() {
+  static services::stats::LogEntry rows[services::stats::kLogSize];
+  const size_t n = services::stats::copyLog(rows, services::stats::kLogSize);
+  const bool miles = ui::radar::useMiles();
+  Page p(*s_server);
+  p.begin();
+  p.raw(kHead);
+  p.raw("<section><h2>Spotted log</h2><p class=hint>The last 50 aircraft, "
+        "newest first, with their closest point to you. Cleared on restart."
+        "</p><table><tr><th>Time</th><th>Flight</th><th>Type</th><th>Route</th>"
+        "<th>Closest</th></tr>");
+  for (size_t i = 0; i < n; ++i) {
+    const services::stats::LogEntry& e = rows[i];
+    char when[8] = "&ndash;";
+    if (e.first_seen != 0) {
+      struct tm t;
+      localtime_r(&e.first_seen, &t);
+      strftime(when, sizeof(when), "%H:%M", &t);
+    }
+    char alt[16] = "";
+    if (e.alt_at_closest_ft != INT32_MIN) {
+      snprintf(alt, sizeof(alt), "<br><small>%ld ft</small>",
+               static_cast<long>(e.alt_at_closest_ft));
+    }
+    p.printf("<tr><td>%s</td><td>", when);
+    p.text(e.callsign);
+    if (e.military) p.raw("<span class='tag mil'>MIL</span>");
+    if (e.watched) p.raw("<span class='tag wat'>WATCH</span>");
+    p.raw("</td><td>");
+    p.text(e.type);
+    p.raw("</td><td>");
+    p.text(e.route);
+    p.printf("</td><td>%.1f %s%s</td></tr>",
+             miles ? e.closest_km / 1.609344f : e.closest_km,
+             miles ? "mi" : "km", alt);
+  }
+  if (n == 0) p.raw("<tr><td colspan=5>Nothing yet.</td></tr>");
+  p.raw("</table></section><div class=bar2><a class='btn ghost' href=/radar>"
+        "Back to settings</a></div></main></body></html>");
+  p.end();
+}
+
+// -------------------------------------------------------------- live view ---
+
+constexpr char kLivePage[] = R"HTML(
+<section><h2>Live view</h2><p class=hint id=info>Loading&hellip;</p>
+<canvas id=c width=600 height=600 style="width:100%;aspect-ratio:1;display:block"></canvas></section>
+<div class=bar2><a class='btn ghost' href=/radar>Back to settings</a></div></main>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),info=document.getElementById('info');
+const col={n:'#ff4040',m:'#ffffff',e:'#ff0000',w:'#ff3cff'};
+function altCol(a){if(a==null)return'#ff4040';const b=[[1000,'#ff6e00'],[5000,'#ffbe00'],[10000,'#ebf500'],[20000,'#3cff50'],[30000,'#00d2ff']];for(const[t,k]of b)if(a<t)return k;return'#c878ff'}
+function draw(d){
+ const W=c.width,R=W/2-30,cx=W/2,cy=W/2,s=R/d.outer_km;
+ g.fillStyle='#040a1c';g.fillRect(0,0,W,W);
+ g.strokeStyle='#106420';g.lineWidth=2;
+ for(let i=1;i<=4;i++){g.beginPath();g.arc(cx,cy,R*i/4,0,7);g.stroke()}
+ g.beginPath();g.moveTo(cx-R,cy);g.lineTo(cx+R,cy);g.moveTo(cx,cy-R);g.lineTo(cx,cy+R);g.stroke();
+ g.fillStyle='#fff';g.font='bold 22px system-ui';g.textAlign='center';g.textBaseline='middle';
+ g.fillText('N',cx,14);g.fillText('S',cx,W-14);g.fillText('E',W-14,cy);g.fillText('W',14,cy);
+ g.fillStyle='#106420';g.font='16px system-ui';g.fillText(d.ring_label,cx+R*0.75,cy-12);
+ g.fillStyle='#fff';g.beginPath();g.arc(cx,cy,4,0,7);g.fill();
+ for(const a of d.ac){
+  const x=cx+a.e*s,y=cy-a.n*s;
+  if(Math.hypot(x-cx,y-cy)>R+20)continue;
+  const k=a.f=='n'?(d.alt_colours?altCol(a.alt):col.n):col[a.f];
+  g.save();g.translate(x,y);g.rotate(a.trk*Math.PI/180);
+  g.fillStyle=k;g.beginPath();g.moveTo(0,-11);g.lineTo(7,7);g.lineTo(-7,7);g.closePath();g.fill();g.restore();
+  g.textAlign=x<cx?'left':'right';const tx=x<cx?x+14:x-14;
+  g.fillStyle=a.f=='n'?'#fff':k;g.font='bold 15px system-ui';g.fillText(a.cs,tx,y-9);
+  g.fillStyle='#9fd0ff';g.font='13px system-ui';
+  g.fillText((a.alt!=null?a.alt+' ft':'')+(a.rt?'  '+a.rt:''),tx,y+8);
+ }
+ info.textContent=d.ac.length+' aircraft · updates every 2 s · north at the top';
+}
+async function tick(){try{const r=await fetch('/radar/data.json',{cache:'no-store'});draw(await r.json())}catch(e){info.textContent='Waiting for the radar…'}setTimeout(tick,2000)}
+tick();
+</script></body></html>)HTML";
+
+void handleLive() {
+  Page p(*s_server);
+  p.begin();
+  p.raw(kHead);
+  p.raw(kLivePage);
+  p.end();
+}
+
+void handleData() {
+  services::adsb::Aircraft* planes = services::adsb::loopScratch();
+  unsigned long base_ms = 0;
+  const size_t n = services::adsb::snapshotAircraft(
+      planes, services::adsb::kMaxAircraft, &base_ms);
+  const ui::radar::Settings& opts = ui::radar::settings();
+  const float clat = static_cast<float>(services::location::lat());
+  const float clon = static_cast<float>(services::location::lon());
+  const float lon_scale = 111.0f * cosf(clat * 0.01745329f);
+  const float since_h =
+      base_ms == 0 ? 0.0f : static_cast<float>(millis() - base_ms) / 3600000.0f;
+
+  char ring[12];
+  ui::radar::formatCurrentRing3Label(ring, sizeof(ring));
+  Page p(*s_server);
+  p.begin("application/json");
+  p.printf("{\"outer_km\":%.2f,\"ring_label\":\"%s\",\"alt_colours\":%s,\"ac\":[",
+           ui::radar::rangeCurrent().outer_km, ring,
+           opts.alt_colours ? "true" : "false");
+  for (size_t i = 0; i < n; ++i) {
+    const services::adsb::Aircraft& a = planes[i];
+    // Dead-reckon to "now" like the screen does.
+    const float d_km = a.gs_knots * 1.852f * (since_h + a.pos_age_ms / 3600000.0f);
+    const float trk = a.track_deg * 0.01745329f;
+    const float n_km = (a.lat - clat) * 111.0f + d_km * cosf(trk);
+    const float e_km = (a.lon - clon) * lon_scale + d_km * sinf(trk);
+    const char flag = (a.emergency && opts.emergency) ? 'e'
+                      : ui::radar::watchlistMatches(a.type, a.callsign, a.reg, a.hex)
+                          ? 'w'
+                      : (a.military && opts.mil) ? 'm'
+                                                 : 'n';
+    char route[12] = "";
+    if (opts.routes && a.has_flight) {
+      services::routes::cachedRoute(a.callsign, route, sizeof(route));
+    }
+    char alt[16] = "null";
+    if (a.alt_known) snprintf(alt, sizeof(alt), "%ld", static_cast<long>(a.alt_ft));
+    p.printf("%s{\"cs\":\"%s\",\"e\":%.2f,\"n\":%.2f,\"trk\":%d,\"alt\":%s,"
+             "\"rt\":\"%s\",\"f\":\"%c\"}",
+             i == 0 ? "" : ",", a.callsign, e_km, n_km,
+             static_cast<int>(lroundf(a.track_deg)), alt, route, flag);
+  }
+  p.raw("]}");
+  p.end();
+}
+
+// ---------------------------------------------------------------- message ---
+
+void handleMessage() {
+  WebServer& srv = *s_server;
+  if (!srv.hasArg("text")) {
+    srv.send(400, "application/json", "{\"ok\":false,\"error\":\"text missing\"}");
+    return;
+  }
+  if (!ui::radar::settings().messages) {
+    srv.send(403, "application/json",
+             "{\"ok\":false,\"error\":\"messages are turned off\"}");
+    return;
+  }
+  const long secs = argLong(srv, "seconds", 20);
+  services::remote::showMessage(srv.arg("text").c_str(),
+                                static_cast<unsigned>(secs > 0 ? secs : 20));
+  srv.send(200, "application/json", "{\"ok\":true}");
+}
+
+// ------------------------------------------------------------- OTA guard ---
+
+/**
+ * Sits in front of WiFiManager's /update and /u handlers and refuses them
+ * while browser updates are switched off in settings.
+ */
+class OtaGuard : public RequestHandler {
+ public:
+  bool canHandle(HTTPMethod, String uri) override {
+    return !ui::radar::settings().ota && (uri == "/update" || uri == "/u");
+  }
+  bool canUpload(String) override { return false; }
+  bool handle(WebServer& server, HTTPMethod, String) override {
+    server.send(403, "text/html",
+                "<body style='font-family:sans-serif'>Firmware updates from the "
+                "browser are turned off. Turn them on under System on the "
+                "<a href=/radar>radar settings page</a>.</body>");
+    return true;
+  }
+};
+
 }  // namespace
 
 void registerRoutes(WebServer& server) {
@@ -446,6 +709,11 @@ void registerRoutes(WebServer& server) {
   server.on("/radar", HTTP_GET, handleGet);
   server.on("/radar", HTTP_POST, handlePost);
   server.on("/radar/reboot", HTTP_POST, handleReboot);
+  server.on("/radar/log", HTTP_GET, handleLog);
+  server.on("/radar/live", HTTP_GET, handleLive);
+  server.on("/radar/data.json", HTTP_GET, handleData);
+  server.on("/radar/message", handleMessage);  // GET or POST
+  server.addHandler(new OtaGuard());  // WebServer frees it with the server
 }
 
 }  // namespace services::settings_page

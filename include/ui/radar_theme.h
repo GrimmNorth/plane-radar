@@ -114,6 +114,8 @@ extern uint16_t kColorTrail;
 extern uint16_t kColorFocus;
 extern uint16_t kColorEmergency;
 extern uint16_t kColorClock;
+extern uint16_t kColorWatch;
+extern uint16_t kColorSweep;
 
 /** Altitude bands (ft, upper bounds) and their colours, low to high. */
 constexpr int32_t kAltBandTopFt[] = {1000, 5000, 10000, 20000, 30000};

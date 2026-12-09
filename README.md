@@ -19,6 +19,7 @@ After Wi‑Fi is saved, the device reconnects automatically; the radar runs in t
 |--------|--------|
 | **Short tap** | Cycle range preset (5 → 10 → 15 → 25 km); saved to flash |
 | **Double tap** | Move the highlight brackets to the next-nearest aircraft (back to the nearest after 30 s) |
+| **Hold ~1 s** | Detail card for the highlighted aircraft (airline, route cities, model, registration, climb rate); tap to close |
 | **Tap at night** | Wake the screen for a minute while night mode has it off |
 | **Hold 3 s** | Clear Wi‑Fi, location, and all settings; reboot into setup portal |
 
@@ -48,13 +49,21 @@ Open **`http://plane-radar.local/radar`** (or **`http://<device-ip>/radar`**, or
 | Section | Options |
 |---------|---------|
 | **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay |
-| **Display** | Which direction is at the top of the screen, altitude ceiling, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, clock when no aircraft are inside the rings |
-| **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km |
+| **Display** | Which direction is at the top of the screen, altitude ceiling, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, detail card, radar sweep, clock when no aircraft are inside the rings (with weather from [Open-Meteo](https://open-meteo.com/) and a “planes today” count) |
+| **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes), ISS marker while it is above the horizon ([wheretheiss.at](https://wheretheiss.at/)) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
 | **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
-| **Home Assistant** | MQTT broker, port and login; see below |
+| **Home Assistant** | MQTT broker, port and login, remote control, on-screen messages; see below |
+| **System** | Backup data feeds ([airplanes.live](https://airplanes.live/), [adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser |
 
-A status panel shows aircraft count, network, time, Home Assistant connection and free memory, with a restart button.
+Below the form: status (aircraft, network, time, data feed, Home Assistant, memory), today's stats (planes seen, highest, lowest, fastest, closest) and links to:
+
+- **Live view** (`/radar/live`) — a north-up mirror of the radar in the browser, refreshed every 2 s (JSON at `/radar/data.json`)
+- **Spotted log** (`/radar/log`) — the last 50 aircraft with time, type, route and closest approach
+
+**Messages:** `http://plane-radar.local/radar/message?text=Hello&seconds=20` shows a banner on the screen (GET or POST).
+
+**Browser updates (esp32dev):** this environment uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash with it, upload `.pio/build/esp32dev/firmware.bin` on the portal's **Update** page.
 
 ### Home Assistant (MQTT)
 
@@ -62,7 +71,9 @@ With an MQTT broker (for example the Mosquitto add-on) and the MQTT integration 
 
 - `Aircraft` and `Military aircraft` counts
 - `Nearest aircraft` (callsign, with type, route, distance, altitude, speed, squawk and position as attributes), `Nearest distance`, `Nearest altitude`, `Nearest route`
-- `Emergency squawk` and `Aircraft overhead` binary sensors
+- `Emergency squawk`, `Aircraft overhead` and `Watchlist aircraft` binary sensors
+- `Planes today`, `ISS distance` and `Data feed`
+- Controls (optional): `Range` select, `Screen` and `Night mode` switches, and a `Message` text box that shows its text on the screen
 
 State is published to `planeradar/<id>/state` after every ADS-B fetch (~5 s).
 

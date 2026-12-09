@@ -30,6 +30,8 @@ constexpr gpio_num_t kBootPin = GPIO_NUM_0;   // classic ESP32 DevKit BOOT butto
 constexpr gpio_num_t kBootPin = GPIO_NUM_9;   // ESP32-C3 Super Mini
 #endif
 constexpr unsigned long kBootResetHoldMs = 3000UL;
+/** Press held at least this long (but under the reset hold) = "hold" gesture. */
+constexpr unsigned long kBootHoldMs = 700UL;
 /** Ignore BOOT taps shorter than this (debounce). */
 constexpr unsigned long kBootTapMinMs = 40UL;
 

@@ -12,8 +12,12 @@
 
 #include "services/adsb_client.h"
 #include "services/radar_location.h"
+#include "services/remote.h"
 #include "services/route_lookup.h"
+#include "services/sky_extras.h"
+#include "services/sky_stats.h"
 #include "ui/radar_options.h"
+#include "ui/radar_range.h"
 
 namespace services::mqtt {
 
@@ -54,6 +58,36 @@ void addDevice(JsonDocument& doc) {
   snprintf(url, sizeof(url), "http://%s/radar",
            WiFi.localIP().toString().c_str());
   dev["configuration_url"] = url;
+}
+
+void configTopic(char* out, size_t len, const char* component,
+                 const char* object) {
+  snprintf(out, len, "homeassistant/%s/planeradar_%s/%s/config", component,
+           s_id, object);
+}
+
+void sendConfig(const char* component, const char* object, JsonDocument& doc) {
+  char uid[40];
+  snprintf(uid, sizeof(uid), "planeradar_%s_%s", s_id, object);
+  doc["unique_id"] = uid;
+  doc["availability_topic"] = s_avail;
+  addDevice(doc);
+  char topic[96];
+  configTopic(topic, sizeof(topic), component, object);
+  static char payload[kBufferSize - 128];
+  const size_t len = serializeJson(doc, payload, sizeof(payload));
+  s_client.publish(topic, reinterpret_cast<const uint8_t*>(payload), len, true);
+}
+
+/** Empty retained config removes an entity from Home Assistant. */
+void removeConfig(const char* component, const char* object) {
+  char topic[96];
+  configTopic(topic, sizeof(topic), component, object);
+  s_client.publish(topic, "", true);
+}
+
+void topicFor(char* out, size_t len, const char* leaf) {
+  snprintf(out, len, "%s/%s", s_base, leaf);
 }
 
 void publishConfig(const char* component, const char* object,
@@ -110,6 +144,148 @@ void publishDiscovery() {
   publishConfig("binary_sensor", "overhead", "Aircraft overhead",
                 "{{ 'ON' if value_json.overhead else 'OFF' }}",
                 "mdi:airplane-alert", nullptr, "occupancy");
+  publishConfig("binary_sensor", "watchlist", "Watchlist aircraft",
+                "{{ 'ON' if value_json.watch else 'OFF' }}", "mdi:binoculars");
+  publishConfig("sensor", "planes_today", "Planes today",
+                "{{ value_json.planes_today }}", "mdi:counter");
+  publishConfig("sensor", "iss_distance", "ISS distance",
+                "{{ value_json.iss_km }}", "mdi:space-station", "km",
+                "distance");
+  publishConfig("sensor", "data_feed", "Data feed", "{{ value_json.feed }}",
+                "mdi:cloud-download");
+
+  const ui::radar::Settings s = ui::radar::settingsCopy();
+  char cmd[48];
+  char st[48];
+  if (s.mqtt_control) {
+    {
+      JsonDocument doc;
+      doc["name"] = "Range";
+      doc["icon"] = "mdi:radar";
+      topicFor(cmd, sizeof(cmd), "range/set");
+      topicFor(st, sizeof(st), "range");
+      doc["command_topic"] = cmd;
+      doc["state_topic"] = st;
+      JsonArray opts = doc["options"].to<JsonArray>();
+      for (size_t i = 0; i < ui::radar::kRangePresetCount; ++i) {
+        char label[12];
+        ui::radar::formatRing3Label(label, sizeof(label),
+                                    ui::radar::kRangePresets[i].ring3_km,
+                                    ui::radar::useMiles());
+        opts.add(label);
+      }
+      sendConfig("select", "range", doc);
+    }
+    {
+      JsonDocument doc;
+      doc["name"] = "Screen";
+      doc["icon"] = "mdi:monitor";
+      topicFor(cmd, sizeof(cmd), "screen/set");
+      topicFor(st, sizeof(st), "screen");
+      doc["command_topic"] = cmd;
+      doc["state_topic"] = st;
+      sendConfig("switch", "screen", doc);
+    }
+    {
+      JsonDocument doc;
+      doc["name"] = "Night mode";
+      doc["icon"] = "mdi:weather-night";
+      topicFor(cmd, sizeof(cmd), "night/set");
+      topicFor(st, sizeof(st), "night");
+      doc["command_topic"] = cmd;
+      doc["state_topic"] = st;
+      sendConfig("switch", "night_mode", doc);
+    }
+  } else {
+    removeConfig("select", "range");
+    removeConfig("switch", "screen");
+    removeConfig("switch", "night_mode");
+  }
+  if (s.messages) {
+    JsonDocument doc;
+    doc["name"] = "Message";
+    doc["icon"] = "mdi:message-text";
+    topicFor(cmd, sizeof(cmd), "message/set");
+    doc["command_topic"] = cmd;
+    doc["max"] = 63;
+    doc["mode"] = "text";
+    sendConfig("text", "message", doc);
+  } else {
+    removeConfig("text", "message");
+  }
+}
+
+// Last control states sent, so they're only republished on change.
+int s_pub_range = -1;
+int s_pub_screen = -1;
+int s_pub_night = -1;
+bool s_disc_miles = false;  // units the range options were announced in
+
+void publishControlStates(bool force) {
+  char topic[48];
+  const int range = ui::radar::rangeIndex();
+  if (force || range != s_pub_range) {
+    char label[12];
+    ui::radar::formatCurrentRing3Label(label, sizeof(label));
+    topicFor(topic, sizeof(topic), "range");
+    s_client.publish(topic, label, true);
+    s_pub_range = range;
+  }
+  const int screen = services::remote::screenOn() ? 1 : 0;
+  if (force || screen != s_pub_screen) {
+    topicFor(topic, sizeof(topic), "screen");
+    s_client.publish(topic, screen ? "ON" : "OFF", true);
+    s_pub_screen = screen;
+  }
+  const int night = ui::radar::settings().night ? 1 : 0;
+  if (force || night != s_pub_night) {
+    topicFor(topic, sizeof(topic), "night");
+    s_client.publish(topic, night ? "ON" : "OFF", true);
+    s_pub_night = night;
+  }
+}
+
+void onMessage(char* topic, uint8_t* payload, unsigned int len) {
+  char value[64];
+  const size_t n = len < sizeof(value) - 1 ? len : sizeof(value) - 1;
+  memcpy(value, payload, n);
+  value[n] = '\0';
+  const char* leaf = topic + strlen(s_base) + 1;  // after "planeradar/<id>/"
+  const ui::radar::Settings& cur = ui::radar::settings();
+
+  if (strcmp(leaf, "message/set") == 0) {
+    services::remote::showMessage(value, 20);
+    return;
+  }
+  if (!cur.mqtt_control) return;
+  if (strcmp(leaf, "range/set") == 0) {
+    for (size_t i = 0; i < ui::radar::kRangePresetCount; ++i) {
+      char label[12];
+      ui::radar::formatRing3Label(label, sizeof(label),
+                                  ui::radar::kRangePresets[i].ring3_km,
+                                  ui::radar::useMiles());
+      if (strcmp(label, value) == 0) {
+        ui::radar::rangeSet(static_cast<uint8_t>(i));
+        Serial.printf("mqtt: range %s\n", label);
+      }
+    }
+  } else if (strcmp(leaf, "screen/set") == 0) {
+    services::remote::setScreenOn(strcmp(value, "ON") == 0);
+  } else if (strcmp(leaf, "night/set") == 0) {
+    ui::radar::Settings s = ui::radar::settingsCopy();
+    s.night = strcmp(value, "ON") == 0;
+    ui::radar::saveSettings(s);
+  }
+}
+
+/** Only these settings need a reconnect / new discovery when they change. */
+bool mqttSettingsDiffer(const ui::radar::Settings& a,
+                        const ui::radar::Settings& b) {
+  return a.mqtt != b.mqtt || a.mqtt_port != b.mqtt_port ||
+         strcmp(a.mqtt_host, b.mqtt_host) != 0 ||
+         strcmp(a.mqtt_user, b.mqtt_user) != 0 ||
+         strcmp(a.mqtt_pass, b.mqtt_pass) != 0 ||
+         a.mqtt_control != b.mqtt_control || a.messages != b.messages;
 }
 
 void publishState() {
@@ -141,6 +317,23 @@ void publishState() {
   }
   doc["overhead"] = overhead_km > 0 && nearest >= 0 &&
                     nearest_km <= static_cast<float>(overhead_km);
+  int watched = -1;
+  for (size_t i = 0; i < n && watched < 0; ++i) {
+    if (ui::radar::watchlistMatches(planes[i].type, planes[i].callsign,
+                                    planes[i].reg, planes[i].hex)) {
+      watched = static_cast<int>(i);
+    }
+  }
+  doc["watch"] = watched >= 0;
+  if (watched >= 0) doc["watch_callsign"] = planes[watched].callsign;
+  doc["planes_today"] = services::stats::today().planes;
+  const services::extras::Iss iss = services::extras::iss();
+  if (iss.valid) {
+    doc["iss_km"] = static_cast<int>(lroundf(iss.distance_km));
+  } else {
+    doc["iss_km"] = nullptr;
+  }
+  doc["feed"] = adsb::activeSourceName();
 
   JsonDocument near;
   if (nearest >= 0) {
@@ -219,12 +412,14 @@ void task(void*) {
     const uint32_t gen = ui::radar::settingsGeneration();
     if (gen != seen_generation) {
       seen_generation = gen;
-      s = ui::radar::settingsCopy();
-      if (s_client.connected()) {
+      const ui::radar::Settings fresh = ui::radar::settingsCopy();
+      const bool reconnect = mqttSettingsDiffer(s, fresh);
+      s = fresh;
+      if (reconnect && s_client.connected()) {
         s_client.publish(s_avail, "offline", true);
         s_client.disconnect();  // reconnect with the new settings
+        last_attempt_ms = 0;
       }
-      last_attempt_ms = 0;
     }
 
     if (!s.mqtt || s.mqtt_host[0] == '\0') {
@@ -266,13 +461,23 @@ void task(void*) {
       }
       Serial.printf("mqtt: connected to %s\n", s_host);
       s_client.publish(s_avail, "online", true);
+      char sub[48];
+      snprintf(sub, sizeof(sub), "%s/+/set", s_base);
+      s_client.subscribe(sub);
       need_discovery = true;
       last_published_update = 0;
     }
 
+    if (ui::radar::useMiles() != s_disc_miles) {
+      need_discovery = true;  // range labels changed (km <-> mi)
+    }
     if (need_discovery) {
+      s_disc_miles = ui::radar::useMiles();
       publishDiscovery();
+      publishControlStates(true);
       need_discovery = false;
+    } else {
+      publishControlStates(false);
     }
     s_status = "Connected";
     s_client.loop();
@@ -297,6 +502,7 @@ void start() {
   snprintf(s_state, sizeof(s_state), "%s/state", s_base);
   snprintf(s_nearest, sizeof(s_nearest), "%s/nearest", s_base);
   s_client.setBufferSize(kBufferSize);
+  s_client.setCallback(onMessage);
   s_client.setSocketTimeout(5);
   xTaskCreatePinnedToCore(task, "mqtt", 8192, nullptr, 1, nullptr, 0);
 }

@@ -10,6 +10,9 @@
 #include "services/adsb_client.h"
 #include "services/clock.h"
 #include "services/mqtt_publisher.h"
+#include "services/remote.h"
+#include "services/sky_extras.h"
+#include "services/sky_stats.h"
 #include "services/radar_location.h"
 #include "services/route_lookup.h"
 #include "services/wifi_setup.h"
@@ -67,7 +70,19 @@ void onDoubleTap() {
 
 void handleBootButton() {
   bootButtonPollLongPress();
+  if (bootButtonConsumeHold() && !g_asleep && ui::radar::settings().detail_card) {
+    g_pending_tap_ms = 0;
+    if (ui::radarDisplayShowDetail() && g_radar_visible) {
+      ui::radarDisplayRefreshAircraft();
+    }
+  }
   if (bootButtonConsumeTap()) {
+    if (!g_asleep && ui::radarDisplayDetailActive()) {
+      ui::radarDisplayCloseDetail();  // tap closes the card
+      g_pending_tap_ms = 0;
+      if (g_radar_visible) ui::radarDisplayRefreshAircraft();
+      return;
+    }
     if (g_asleep) {
       // Night mode: wake for a minute instead of changing anything.
       g_peek_until_ms = millis() + kNightPeekMs;
@@ -96,13 +111,16 @@ void updateNightMode() {
   }
   g_last_night_check_ms = millis();
   const bool peeking = static_cast<long>(millis() - g_peek_until_ms) < 0;
-  const bool night = services::clock::inNightWindow() && !peeking;
+  // Off for night mode, or switched off from Home Assistant.
+  const bool night =
+      (services::clock::inNightWindow() || !services::remote::screenOn()) &&
+      !peeking;
   if (night && !g_asleep) {
-    Serial.println("Night mode: screen off");
+    Serial.println("Screen off (night mode / Home Assistant)");
     ui::radarDisplaySleep();
     g_asleep = true;
   } else if (!night && g_asleep) {
-    Serial.println("Night mode: screen on");
+    Serial.println("Screen on");
     ui::radarDisplayWake();
     g_asleep = false;
     g_radar_visible = false;  // forces a full redraw
@@ -124,6 +142,10 @@ void adsbFetchTask(void*) {
       if (ok && ui::radar::showRoutes()) {
         services::routes::lookupMissing(4);
       }
+      if (ok) {
+        services::stats::update();
+      }
+      services::extras::tick();  // weather / ISS when due
     }
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
   }
@@ -147,6 +169,8 @@ void setup() {
   ui::radar::optionsInit();
   services::adsb::init();
   services::routes::init();
+  services::stats::init();
+  services::extras::init();
 
   if (wifiSetupConnect()) {
     services::clock::begin();

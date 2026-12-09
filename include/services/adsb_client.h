@@ -33,9 +33,26 @@ struct Aircraft {
   char squawk[5];
   /** Squawking 7500/7600/7700 or a declared emergency. */
   bool emergency;
+  /** Vertical rate (ft/min, + climbing); valid when rate_known. */
+  int16_t baro_rate;
+  bool rate_known;
+  /** Registration, e.g. "G-EUPT" (empty when unknown). */
+  char reg[9];
+  /** Aircraft description from the feed's database, e.g. "AIRBUS A-320". */
+  char desc[24];
 };
 
 constexpr size_t kMaxAircraft = 64;
+
+/**
+ * Shared scratch buffers for snapshots (kMaxAircraft entries each), so every
+ * module doesn't keep its own copy. Each is used by one task only, and never
+ * by two callers at once:
+ *   loopScratch()  - main loop: screen drawing, detail card, web pages
+ *   fetchScratch() - fetch task: route lookups, daily stats
+ */
+Aircraft* loopScratch();
+Aircraft* fetchScratch();
 
 /** Create the internal lock. Call once before any fetch/snapshot. */
 void init();
@@ -62,7 +79,13 @@ unsigned long lastUpdateMs();
 using PollFn = void (*)();
 void setPollFn(PollFn fn);
 
-/** Fetch aircraft within fetch_radius_km of center_lat/lon from adsb.fi. */
+/**
+ * Fetch aircraft within fetch_radius_km of center_lat/lon. Uses adsb.fi, and
+ * (if enabled in settings) airplanes.live / adsb.lol while adsb.fi is failing.
+ */
 bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km);
+
+/** Name of the feed used for the last successful fetch. */
+const char* activeSourceName();
 
 }  // namespace services::adsb

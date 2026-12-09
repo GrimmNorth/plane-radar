@@ -4,6 +4,7 @@
 #include <lgfx/v1/lgfx_fonts.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -13,6 +14,9 @@
 #include "hardware/display_font.h"
 #include "services/adsb_client.h"
 #include "services/clock.h"
+#include "services/remote.h"
+#include "services/sky_extras.h"
+#include "services/sky_stats.h"
 #include "services/radar_location.h"
 #include "services/route_lookup.h"
 #include "ui/radar_options.h"
@@ -39,6 +43,8 @@ uint16_t kColorTrail = 0x4AF0;
 uint16_t kColorFocus = 0xFF80;
 uint16_t kColorEmergency = 0xF800;
 uint16_t kColorClock = 0x3EED;
+uint16_t kColorWatch = 0xF81F;
+uint16_t kColorSweep = 0x07E0;
 
 }  // namespace radar
 
@@ -220,6 +226,8 @@ void initPalette() {
   radar::kColorFocus = panelColor(radar::kFocusR, radar::kFocusG, radar::kFocusB);
   radar::kColorEmergency = panelColor(255, 0, 0);
   radar::kColorClock = panelColor(radar::kClockR, radar::kClockG, radar::kClockB);
+  radar::kColorWatch = panelColor(255, 60, 255);
+  radar::kColorSweep = panelColor(70, 255, 130);
   for (int i = 0; i < radar::kAltBandCount; ++i) {
     s_alt_colors[i] = panelColor(radar::kAltBandRgb[i][0],
                                  radar::kAltBandRgb[i][1],
@@ -329,6 +337,11 @@ bool beyondRingEdgeDotFromLatLon(float lat, float lon, int* out_x, int* out_y) {
 
 void drawBeyondRingDot(int x, int y, uint16_t color) {
   s_draw->fillSmoothCircle(x, y, radar::kBeyondRingDotRadiusPx, color);
+}
+
+bool isWatched(const services::adsb::Aircraft& plane) {
+  return radar::watchlistMatches(plane.type, plane.callsign, plane.reg,
+                                 plane.hex);
 }
 
 bool showAsMilitary(const services::adsb::Aircraft& plane) {
@@ -510,6 +523,7 @@ void applyTagStyle() {
 struct TagLine {
   char text[14];
   uint16_t color;
+  int8_t arrow;  // +1 climbing, -1 descending, 0 none
 };
 
 void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
@@ -525,11 +539,13 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
     strncpy(lines[count].text, text, sizeof(lines[count].text) - 1);
     lines[count].text[sizeof(lines[count].text) - 1] = '\0';
     lines[count].color = color;
+    lines[count].arrow = 0;
     ++count;
   };
 
   const bool emergency = plane.emergency && radar::settings().emergency;
-  add(plane.callsign, emergency ? radar::kColorEmergency
+  add(plane.callsign, emergency          ? radar::kColorEmergency
+                      : isWatched(plane)     ? radar::kColorWatch
                       : showAsMilitary(plane) ? radar::kColorMilitary
                                               : radar::kColorLabel);
   if (radar::showRoutes() && plane.has_flight) {
@@ -539,6 +555,10 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   }
   add(plane.type, radar::kColorTagType);
   add(plane.alt, radar::kColorTagAltitude);
+  if (plane.alt[0] != '\0' && radar::settings().climb_arrows &&
+      plane.rate_known && std::abs(plane.baro_rate) >= 300) {
+    lines[count - 1].arrow = plane.baro_rate > 0 ? 1 : -1;
+  }
   if (focused && plane.gs_knots > 0.0f) {
     char speed[12];
     snprintf(speed, sizeof(speed), "%d kt",
@@ -554,8 +574,11 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
 
   const int line_h = s_draw->fontHeight();
   int block_w = 0;
+  constexpr int kArrowW = 9;  // arrow + gap
   for (int i = 0; i < count; ++i) {
-    block_w = std::max(block_w, static_cast<int>(s_draw->textWidth(lines[i].text)));
+    const int w = static_cast<int>(s_draw->textWidth(lines[i].text)) +
+                  (lines[i].arrow != 0 ? kArrowW : 0);
+    block_w = std::max(block_w, w);
   }
   const int block_h = line_h * count;
   int ly = y - block_h / 2;
@@ -579,6 +602,19 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   for (int i = 0; i < count; ++i) {
     s_draw->setTextColor(lines[i].color, radar::kColorBackground);
     s_draw->drawString(lines[i].text, anchor_x, ly);
+    if (lines[i].arrow != 0) {
+      // Small up/down triangle on the outer side of the text.
+      const int tw = s_draw->textWidth(lines[i].text);
+      const int ax = tag_on_right ? anchor_x + tw + 2 : anchor_x - tw - kArrowW;
+      const int my = ly + line_h / 2;
+      if (lines[i].arrow > 0) {
+        s_draw->fillTriangle(ax + 3, my - 4, ax, my + 3, ax + 6, my + 3,
+                             radar::kColorRoute);
+      } else {
+        s_draw->fillTriangle(ax + 3, my + 4, ax, my - 3, ax + 6, my - 3,
+                             s_alt_colors[0]);
+      }
+    }
     ly += line_h;
   }
 }
@@ -636,6 +672,7 @@ struct SeenList {
 SeenList s_mil_seen;
 SeenList s_emergency_seen;
 SeenList s_overhead_seen;
+SeenList s_watch_seen;
 
 // Screen-edge flash: military (aircraft red) or emergency (red, longer).
 unsigned long s_edge_flash_until_ms = 0;
@@ -654,6 +691,10 @@ void checkAlerts(const services::adsb::Aircraft* planes, size_t n) {
       if (radar::flashOnMilitary()) {
         startEdgeFlash(radar::kColorAircraft, 4000UL);
       }
+    }
+    if (isWatched(p) && s_watch_seen.note(p.hex)) {
+      Serial.printf("Watchlist: %s (%s %s)\n", p.callsign, p.type, p.reg);
+      startEdgeFlash(radar::kColorWatch, 6000UL);
     }
     if (p.emergency && s_emergency_seen.note(p.hex)) {
       Serial.printf("EMERGENCY: %s squawk %s\n", p.callsign, p.squawk);
@@ -819,6 +860,127 @@ void drawIdleClock() {
   s_draw->setTextDatum(textdatum_t::top_center);
   s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
   s_draw->drawString(date, cx, cy + 18);
+
+  int y = cy + 18 + s_draw->fontHeight() + 1;
+  const radar::Settings& opts = radar::settings();
+  if (opts.weather) {
+    const services::extras::Weather w = services::extras::weather();
+    if (w.valid) {
+      static const char* const kDir[] = {"N", "NE", "E", "SE",
+                                         "S", "SW", "W", "NW"};
+      const char* dir = kDir[static_cast<int>((w.wind_dir_deg + 22.5f) / 45.0f) % 8];
+      char line[32];
+      if (radar::useMiles()) {
+        snprintf(line, sizeof(line), "%d\xC2\xB0 %s %d mph",
+                 static_cast<int>(lroundf(w.temp_c)), dir,
+                 static_cast<int>(lroundf(w.wind_kmh / 1.609f)));
+      } else {
+        snprintf(line, sizeof(line), "%d\xC2\xB0 %s %d km/h",
+                 static_cast<int>(lroundf(w.temp_c)), dir,
+                 static_cast<int>(lroundf(w.wind_kmh)));
+      }
+      const int lw = s_draw->textWidth(line);
+      s_draw->fillRect(cx - lw / 2 - 4, y - 1, lw + 8, s_draw->fontHeight() + 2,
+                       radar::kColorBackground);
+      s_draw->setTextColor(radar::kColorTagAltitude, radar::kColorBackground);
+      s_draw->drawString(line, cx, y);
+      y += s_draw->fontHeight() + 1;
+    }
+  }
+  if (opts.idle_stats) {
+    const services::stats::DayStats d = services::stats::today();
+    char line[24];
+    snprintf(line, sizeof(line), "%u planes today", static_cast<unsigned>(d.planes));
+    const int lw = s_draw->textWidth(line);
+    s_draw->fillRect(cx - lw / 2 - 4, y - 1, lw + 8, s_draw->fontHeight() + 2,
+                     radar::kColorBackground);
+    s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
+    s_draw->drawString(line, cx, y);
+  }
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
+// --- Radar sweep (cosmetic) ---
+void drawSweep() {
+  constexpr float kDegToRad = 0.01745329252f;
+  constexpr unsigned long kPeriodMs = 4000;
+  const float a0 = 360.0f * static_cast<float>(millis() % kPeriodMs) / kPeriodMs;
+  const int cx = radar::kCenterX;
+  const int cy = radar::kCenterY;
+  const int r = radar::kGridOuterRadius - 1;
+  // Fading tail behind the leading edge.
+  for (int k = 5; k >= 0; --k) {
+    const float a = (a0 - k * 4.0f) * kDegToRad;
+    const int ex = cx + static_cast<int>(lroundf(sinf(a) * r));
+    const int ey = cy - static_cast<int>(lroundf(cosf(a) * r));
+    s_draw->drawLine(cx, cy, ex, ey, k == 0 ? radar::kColorSweep : radar::kColorGrid);
+  }
+}
+
+// --- ISS marker on the rim ---
+void drawIss() {
+  const services::extras::Iss iss = services::extras::iss();
+  if (!iss.valid || !iss.above_horizon) return;
+  constexpr float kDegToRad = 0.01745329252f;
+  float right = 0.0f;
+  float up = 0.0f;
+  radar::rotateForFacing(sinf(iss.bearing_deg * kDegToRad),
+                         cosf(iss.bearing_deg * kDegToRad), &right, &up);
+  const int rim = radar::kGridOuterRadius - 14;
+  const int x = radar::kCenterX + static_cast<int>(lroundf(right * rim));
+  const int y = radar::kCenterY - static_cast<int>(lroundf(up * rim));
+  initTagLabelMetrics();
+  applyTagStyle();
+  const int w = s_draw->textWidth("ISS") + 6;
+  const int h = s_draw->fontHeight() + 2;
+  s_draw->fillRoundRect(x - w / 2, y - h / 2, w, h, 3, radar::kColorBackground);
+  s_draw->drawRoundRect(x - w / 2, y - h / 2, w, h, 3, radar::kColorLabel);
+  s_draw->setTextDatum(textdatum_t::middle_center);
+  s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
+  s_draw->drawString("ISS", x, y + 1);
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
+// --- Message banner (Home Assistant / web) ---
+void drawMessage() {
+  char msg[64];
+  if (!services::remote::currentMessage(msg, sizeof(msg))) return;
+  initTagLabelMetrics();
+  applyTagStyle();
+  constexpr int kMaxW = 190;
+  const int line_h = s_draw->fontHeight();
+  // Split into two lines at a space near the middle if it's too wide.
+  char line1[64];
+  char line2[64] = "";
+  strncpy(line1, msg, sizeof(line1));
+  if (s_draw->textWidth(msg) > kMaxW) {
+    const int len = static_cast<int>(strlen(msg));
+    int best = -1;
+    for (int i = 0; i < len; ++i) {
+      if (msg[i] == ' ' && (best < 0 || abs(i - len / 2) < abs(best - len / 2))) {
+        best = i;
+      }
+    }
+    if (best > 0) {
+      memcpy(line1, msg, best);
+      line1[best] = '\0';
+      strncpy(line2, msg + best + 1, sizeof(line2) - 1);
+    }
+  }
+  const int lines = line2[0] != '\0' ? 2 : 1;
+  int w = s_draw->textWidth(line1);
+  if (lines == 2) w = std::max(w, static_cast<int>(s_draw->textWidth(line2)));
+  w = std::min(w, 214);
+  const int h = line_h * lines + 10;
+  const int top = radar::kCenterY + 34;
+  s_draw->fillRoundRect(radar::kCenterX - w / 2 - 8, top, w + 16, h, 8,
+                        radar::kColorBackground);
+  s_draw->drawRoundRect(radar::kCenterX - w / 2 - 8, top, w + 16, h, 8,
+                        radar::kColorFocus);
+  s_draw->setTextDatum(textdatum_t::top_center);
+  s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
+  s_draw->drawString(line1, radar::kCenterX, top + 5);
+  if (lines == 2) s_draw->drawString(line2, radar::kCenterX, top + 5 + line_h);
   s_draw->setTextDatum(textdatum_t::top_left);
 }
 
@@ -851,7 +1013,7 @@ void drawAircraft() {
   const radar::Settings& opts = radar::settings();
 
   // Snapshot under the adsb lock (the fetch may run on another thread).
-  static services::adsb::Aircraft planes[services::adsb::kMaxAircraft];
+  services::adsb::Aircraft* planes = services::adsb::loopScratch();
   unsigned long base_ms = 0;
   const size_t n = services::adsb::snapshotAircraft(
       planes, services::adsb::kMaxAircraft, &base_ms);
@@ -905,6 +1067,13 @@ void drawAircraft() {
     dots[dot_count].dist_sq = distSqFromCenter(dot_x, dot_y);
     dots[dot_count].color = aircraftColor(planes[i]);
     ++dot_count;
+  }
+
+  if (opts.sweep) {
+    drawSweep();
+  }
+  if (opts.iss) {
+    drawIss();
   }
 
   sortBeyondDotsFarFirst(dots, dot_count);
@@ -971,6 +1140,11 @@ void drawAircraft() {
                          radar::kColorEmergency);
       s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + 3,
                          radar::kColorEmergency);
+    } else if (isWatched(planes[i])) {
+      s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx,
+                         radar::kColorWatch);
+      s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + 1,
+                         radar::kColorWatch);
     } else if (showAsMilitary(planes[i])) {
       s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx,
                          radar::kColorMilitary);
@@ -1103,6 +1277,144 @@ void drawStaticGrid(Gfx& gfx) {
   gfx.setTextDatum(textdatum_t::top_left);
 }
 
+// --- Detail card: full screen about one aircraft (hold the button) ---
+constexpr unsigned long kDetailShowMs = 15000;
+char s_detail_hex[7] = "";
+unsigned long s_detail_until_ms = 0;
+
+bool detailActive() {
+  if (s_detail_hex[0] == '\0') return false;
+  if (static_cast<long>(millis() - s_detail_until_ms) >= 0) {
+    s_detail_hex[0] = '\0';
+    return false;
+  }
+  return true;
+}
+
+void cardLine(const char* text, int y, uint16_t color) {
+  if (text[0] == '\0') return;
+  s_draw->setTextColor(color, radar::kColorBackground);
+  s_draw->drawString(text, radar::kCenterX, y);
+}
+
+/** Draws the card into the current target; false if the aircraft is gone. */
+bool drawDetailCard() {
+  services::adsb::Aircraft* planes = services::adsb::loopScratch();
+  unsigned long base_ms = 0;
+  const size_t n = services::adsb::snapshotAircraft(
+      planes, services::adsb::kMaxAircraft, &base_ms);
+  const services::adsb::Aircraft* p = nullptr;
+  for (size_t i = 0; i < n; ++i) {
+    if (strncmp(planes[i].hex, s_detail_hex, 7) == 0) {
+      p = &planes[i];
+      break;
+    }
+  }
+  if (p == nullptr) {
+    s_detail_hex[0] = '\0';
+    return false;
+  }
+
+  const int cx = radar::kCenterX;
+  s_draw->fillScreen(radar::kColorBackground);
+  const uint16_t accent = aircraftColor(*p);
+  s_draw->drawCircle(cx, radar::kCenterY, radar::kCenterX - 2, accent);
+  s_draw->drawCircle(cx, radar::kCenterY, radar::kCenterX - 3, accent);
+
+  services::routes::RouteDetails rd;
+  if (p->has_flight) services::routes::cachedDetails(p->callsign, &rd);
+  else memset(&rd, 0, sizeof(rd));
+
+  // Callsign: crisp bitmap font.
+  displayFontSetBitmap(*s_draw, &fonts::FreeSansBold18pt7b);
+  s_draw->setTextDatum(textdatum_t::top_center);
+  s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
+  s_draw->drawString(p->callsign, cx, 28);
+
+  displayFontEnsureLoaded(*s_draw);
+  initTagLabelMetrics();
+  applyTagStyle();
+  s_draw->setTextDatum(textdatum_t::top_center);
+  const int lh = s_draw->fontHeight() + 3;
+  int y = 66;
+
+  cardLine(rd.airline, y, radar::kColorTagType);
+  y += lh;
+  if (rd.route[0] != '\0') {
+    char spaced[24];
+    const char* gt = strchr(rd.route, '>');
+    if (gt != nullptr) {
+      snprintf(spaced, sizeof(spaced), "%.*s  >  %s",
+               static_cast<int>(gt - rd.route), rd.route, gt + 1);
+    } else {
+      snprintf(spaced, sizeof(spaced), "%s", rd.route);
+    }
+    cardLine(spaced, y, radar::kColorRoute);
+    y += lh;
+    if (rd.from_city[0] != '\0' && rd.to_city[0] != '\0') {
+      char cities[40];
+      snprintf(cities, sizeof(cities), "%.13s > %.13s", rd.from_city, rd.to_city);
+      cardLine(cities, y, radar::kColorLabel);
+      y += lh;
+    }
+  }
+  y += 2;
+  cardLine(p->desc[0] != '\0' ? p->desc : p->type, y, radar::kColorTagType);
+  y += lh;
+  char reg[24];
+  snprintf(reg, sizeof(reg), "%s%s%s", p->reg, p->reg[0] ? "  " : "", p->hex);
+  for (char* c = reg; *c; ++c) *c = static_cast<char>(toupper(*c));
+  cardLine(reg, y, radar::kColorRunwayLabel);
+  y += lh;
+
+  char alt[32] = "";
+  if (p->alt_known) {
+    if (p->rate_known && abs(p->baro_rate) >= 300) {
+      snprintf(alt, sizeof(alt), "%s  %s%d fpm", p->alt,
+               p->baro_rate > 0 ? "+" : "", static_cast<int>(p->baro_rate));
+    } else {
+      snprintf(alt, sizeof(alt), "%s  level", p->alt);
+    }
+  }
+  cardLine(alt, y, radar::kColorTagAltitude);
+  y += lh;
+
+  float lat = 0.0f;
+  float lon = 0.0f;
+  extrapolatedLatLon(*p, base_ms, &lat, &lon);
+  float dx = 0.0f;
+  float dy = 0.0f;
+  float dist = 0.0f;
+  offsetKmFromCenter(lat, lon, &dx, &dy, &dist);
+  // True bearing for the compass word (offsetKm is screen-rotated).
+  const float east = static_cast<float>(lon - services::location::lon()) *
+                     cosf(static_cast<float>(services::location::lat()) * kDegToRad);
+  const float north = static_cast<float>(lat - services::location::lat());
+  float brg = atan2f(east, north) / kDegToRad;
+  if (brg < 0.0f) brg += 360.0f;
+  static const char* const kDir[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+  char spd[40];
+  const bool miles = radar::useMiles();
+  snprintf(spd, sizeof(spd), "%d kt   %.1f %s %s",
+           static_cast<int>(lroundf(p->gs_knots)),
+           miles ? dist / 1.609344f : dist, miles ? "mi" : "km",
+           kDir[static_cast<int>((brg + 22.5f) / 45.0f) % 8]);
+  cardLine(spd, y, radar::kColorFocus);
+  y += lh;
+
+  if (p->emergency) {
+    char sq[16];
+    snprintf(sq, sizeof(sq), "SQUAWK %s", p->squawk);
+    cardLine(sq, y, radar::kColorEmergency);
+  } else if (p->military) {
+    cardLine("MILITARY", y, radar::kColorMilitary);
+  } else if (isWatched(*p)) {
+    cardLine("WATCHLIST", y, radar::kColorWatch);
+  }
+  s_draw->setTextDatum(textdatum_t::top_left);
+  return true;
+}
+
 bool ensureFrameSprite() {
   if (s_frame_ready) {
     return true;
@@ -1120,11 +1432,24 @@ bool ensureFrameSprite() {
 // sprite, then blit it to the panel in a single pushSprite. Because the panel
 // is updated in one pass, labels never show an erase/redraw gap — no flicker.
 void renderFrame() {
+  if (detailActive()) {
+    bool drawn = false;
+    {
+      const DrawScope scope(s_frame);
+      displayFontEnsureLoaded(s_frame);
+      drawn = drawDetailCard();
+    }
+    if (drawn) {
+      s_frame.pushSprite(0, 0);
+      return;
+    }
+  }
   drawStaticGrid(s_frame);  // opens its own DrawScope(s_frame)
   {
     const DrawScope scope(s_frame);
     drawAircraft();
     drawEdgeFlash();
+    drawMessage();
   }
   s_frame.pushSprite(0, 0);
   tft.setTextDatum(textdatum_t::top_left);
@@ -1179,6 +1504,26 @@ void radarDisplayCycleFocus() {
                 static_cast<unsigned>(next + 1),
                 static_cast<unsigned>(s_near_count));
 }
+
+bool radarDisplayShowDetail() {
+  const char* hex = nullptr;
+  if (s_focus_hex[0] != '\0' && static_cast<long>(millis() - s_focus_until_ms) < 0) {
+    hex = s_focus_hex;
+  } else if (s_near_count > 0) {
+    hex = s_near_order[0];
+  }
+  if (hex == nullptr) return false;
+  memcpy(s_detail_hex, hex, sizeof(s_detail_hex));
+  s_detail_until_ms = millis() + kDetailShowMs;
+  // Keep the brackets on the same aircraft once the card closes.
+  memcpy(s_focus_hex, hex, sizeof(s_focus_hex));
+  s_focus_until_ms = millis() + kDetailShowMs + kFocusHoldMs;
+  return true;
+}
+
+bool radarDisplayDetailActive() { return detailActive(); }
+
+void radarDisplayCloseDetail() { s_detail_hex[0] = '\0'; }
 
 void radarDisplaySleep() {
   tft.fillScreen(TFT_BLACK);

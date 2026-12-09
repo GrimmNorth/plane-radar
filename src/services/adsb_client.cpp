@@ -19,7 +19,28 @@ namespace services::adsb {
 
 namespace {
 
-constexpr char kApiBase[] = "https://opendata.adsb.fi/api/v3/lat/";
+// All three serve readsb-style JSON ({"ac":[...]}); only the URL differs.
+struct Source {
+  const char* name;
+  const char* prefix;  // + lat
+  const char* mid1;    // + lon
+  const char* mid2;    // + radius (nm)
+};
+constexpr Source kSources[] = {
+    {"adsb.fi", "https://opendata.adsb.fi/api/v3/lat/", "/lon/", "/dist/"},
+    {"airplanes.live", "https://api.airplanes.live/v2/point/", "/", "/"},
+    {"adsb.lol", "https://api.adsb.lol/v2/point/", "/", "/"},
+};
+constexpr size_t kSourceCount = sizeof(kSources) / sizeof(kSources[0]);
+/** After this many failures in a row, try the next source. */
+constexpr int kFailuresBeforeSwitch = 2;
+/** Go back to the primary source after this long on a backup. */
+constexpr unsigned long kBackupHoldMs = 10UL * 60UL * 1000UL;
+
+size_t s_source = 0;
+int s_failures = 0;
+unsigned long s_on_backup_since_ms = 0;
+const char* s_active_name = "adsb.fi";
 constexpr float kKmPerNm = 1.852f;
 constexpr int kConnectTimeoutMs = 5000;  // TLS handshake needs room
 constexpr unsigned long kRequestTimeoutMs = 6000;
@@ -259,6 +280,15 @@ void fillTagFields(Aircraft* ac, const JsonObject& plane) {
     ac->alt_ft = 0;
   }
 
+  copyJsonStringTrimmed(plane, "r", ac->reg, sizeof(ac->reg));
+  copyJsonStringTrimmed(plane, "desc", ac->desc, sizeof(ac->desc));
+  float rate = 0.0f;
+  ac->rate_known = readJsonFloat(plane, "baro_rate", &rate) ||
+                   readJsonFloat(plane, "geom_rate", &rate);
+  if (rate > 32000.0f) rate = 32000.0f;
+  if (rate < -32000.0f) rate = -32000.0f;
+  ac->baro_rate = static_cast<int16_t>(lroundf(rate));
+
   copyJsonStringTrimmed(plane, "category", ac->category, sizeof(ac->category));
   copyJsonStringTrimmed(plane, "squawk", ac->squawk, sizeof(ac->squawk));
   const char* emergency = plane["emergency"] | "none";
@@ -269,6 +299,16 @@ void fillTagFields(Aircraft* ac, const JsonObject& plane) {
 }
 
 }  // namespace
+
+Aircraft* loopScratch() {
+  static Aircraft buf[kMaxAircraft];
+  return buf;
+}
+
+Aircraft* fetchScratch() {
+  static Aircraft buf[kMaxAircraft];
+  return buf;
+}
 
 void init() {
   if (s_mutex == nullptr) {
@@ -303,14 +343,20 @@ size_t snapshotAircraft(Aircraft* out, size_t max_out,
   return count;
 }
 
-bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
-  const float dist_nm = kmToNauticalMiles(fetch_radius_km);
+const char* activeSourceName() { return s_active_name; }
 
-  String url = kApiBase;
+namespace {
+
+bool fetchFrom(const Source& src, double center_lat, double center_lon,
+               float fetch_radius_km) {
+  float dist_nm = kmToNauticalMiles(fetch_radius_km);
+  if (dist_nm > 250.0f) dist_nm = 250.0f;
+
+  String url = src.prefix;
   url += String(center_lat, 6);
-  url += "/lon/";
+  url += src.mid1;
   url += String(center_lon, 6);
-  url += "/dist/";
+  url += src.mid2;
   url += String(dist_nm, 1);
 
   // Keep only the fields we render; the rest never reaches RAM.
@@ -319,7 +365,8 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
   for (const char* key :
        {"lat", "lon", "true_heading", "mag_heading", "track", "dir", "gs",
         "tas", "ias", "alt_baro", "alt_geom", "seen_pos", "flight", "hex", "t",
-        "category", "dbFlags", "squawk", "emergency"}) {
+        "category", "dbFlags", "squawk", "emergency", "r", "desc", "baro_rate",
+        "geom_rate"}) {
     f[key] = true;
   }
 
@@ -381,9 +428,9 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
     return false;
   }
 
-  // Parse into a local buffer, then publish atomically so a reader on another
-  // thread never sees a half-updated list.
-  Aircraft parsed[kMaxAircraft];
+  // Parse into a scratch buffer, then publish atomically so a reader on another
+  // thread never sees a half-updated list. (Static: too big for the stack.)
+  static Aircraft parsed[kMaxAircraft];
   size_t n = 0;
   JsonArray ac = doc["ac"].as<JsonArray>();
   if (!ac.isNull()) {
@@ -425,8 +472,31 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
   }
 
   publish(parsed, n);
-  Serial.printf("adsb: %u aircraft\n", static_cast<unsigned>(n));
+  Serial.printf("adsb: %u aircraft (%s)\n", static_cast<unsigned>(n), src.name);
   return true;
+}
+
+}  // namespace
+
+bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
+  const bool backups = ui::radar::settings().backup_sources;
+  if (!backups || (s_source != 0 && millis() - s_on_backup_since_ms >= kBackupHoldMs)) {
+    s_source = 0;  // (back) to the primary feed
+    s_failures = 0;
+  }
+  const Source& src = kSources[s_source];
+  if (fetchFrom(src, center_lat, center_lon, fetch_radius_km)) {
+    s_failures = 0;
+    s_active_name = src.name;
+    return true;
+  }
+  if (backups && ++s_failures >= kFailuresBeforeSwitch) {
+    s_failures = 0;
+    s_source = (s_source + 1) % kSourceCount;
+    s_on_backup_since_ms = millis();
+    Serial.printf("adsb: switching to %s\n", kSources[s_source].name);
+  }
+  return false;
 }
 
 }  // namespace services::adsb

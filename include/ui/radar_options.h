@@ -26,6 +26,16 @@ struct Settings {
   bool focus = true;
   /** Show a clock when nothing is inside the rings. */
   bool idle_clock = true;
+  /** Weather (Open-Meteo) under the idle clock. */
+  bool weather = true;
+  /** "Planes today" count under the idle clock. */
+  bool idle_stats = true;
+  /** Up/down arrow by the altitude of climbing/descending aircraft. */
+  bool climb_arrows = true;
+  /** Rotating radar sweep line (looks only). */
+  bool sweep = false;
+  /** Hold the button ~1 s for a full-screen card about the highlighted plane. */
+  bool detail_card = true;
 
   // --- Military and alerts ---
   bool mil = true;
@@ -34,6 +44,12 @@ struct Settings {
   bool emergency = true;
   /** Pulse the centre when an aircraft is within this many km. 0 = off. */
   uint8_t overhead_km = 0;
+  /** Alert for aircraft matching the watchlist. */
+  bool watch = true;
+  /** Comma-separated: types (A388), callsign prefixes (RRR), regs, hex codes. */
+  char watchlist[96] = "A388,B748,RRR,H47,EC35";
+  /** Show the ISS on the rim when it is above the horizon. */
+  bool iss = true;
 
   // --- Routes ---
   bool routes = true;
@@ -51,6 +67,16 @@ struct Settings {
   uint16_t mqtt_port = 1883;
   char mqtt_user[33] = "";
   char mqtt_pass[65] = "";
+  /** Let Home Assistant change range, screen and night mode. */
+  bool mqtt_control = true;
+
+  // --- Messages, updates, data ---
+  /** Show messages sent from Home Assistant or the web endpoint. */
+  bool messages = true;
+  /** Allow firmware updates from the browser (/update). */
+  bool ota = true;
+  /** Switch to airplanes.live / adsb.lol if adsb.fi stops answering. */
+  bool backup_sources = true;
 };
 
 /** Load saved settings from flash. Call once after boot. */
@@ -70,6 +96,10 @@ uint32_t settingsGeneration();
 
 /** Restore defaults (with the WiFi credential wipe). */
 void optionsReset();
+
+/** True if the aircraft matches an entry in the watchlist. */
+bool watchlistMatches(const char* type, const char* callsign, const char* reg,
+                      const char* hex);
 
 // Convenience accessors used across the UI.
 inline int32_t maxAltitudeFt() { return settings().max_alt_ft; }

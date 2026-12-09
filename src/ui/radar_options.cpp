@@ -7,6 +7,7 @@
 #include <freertos/semphr.h>
 
 #include <cstring>
+#include <strings.h>
 
 namespace ui::radar {
 
@@ -51,6 +52,7 @@ void sanitize(Settings& s) {
   s.mqtt_host[sizeof(s.mqtt_host) - 1] = '\0';
   s.mqtt_user[sizeof(s.mqtt_user) - 1] = '\0';
   s.mqtt_pass[sizeof(s.mqtt_pass) - 1] = '\0';
+  s.watchlist[sizeof(s.watchlist) - 1] = '\0';
   if (s.tz[0] == '\0') strcpy(s.tz, "UTC0");
 }
 
@@ -82,6 +84,18 @@ void optionsInit() {
     s.mqtt_port = p.getUShort("mqPort", s.mqtt_port);
     readString(p, "mqUser", s.mqtt_user, sizeof(s.mqtt_user));
     readString(p, "mqPass", s.mqtt_pass, sizeof(s.mqtt_pass));
+    s.weather = p.getBool("weather", s.weather);
+    s.idle_stats = p.getBool("idleStats", s.idle_stats);
+    s.climb_arrows = p.getBool("climb", s.climb_arrows);
+    s.sweep = p.getBool("sweep", s.sweep);
+    s.detail_card = p.getBool("detail", s.detail_card);
+    s.watch = p.getBool("watch", s.watch);
+    readString(p, "watchlist", s.watchlist, sizeof(s.watchlist));
+    s.iss = p.getBool("iss", s.iss);
+    s.mqtt_control = p.getBool("mqCtl", s.mqtt_control);
+    s.messages = p.getBool("messages", s.messages);
+    s.ota = p.getBool("ota", s.ota);
+    s.backup_sources = p.getBool("backupSrc", s.backup_sources);
   });
   sanitize(s);
   lock();
@@ -131,8 +145,41 @@ void saveSettings(const Settings& in) {
     p.putUShort("mqPort", s.mqtt_port);
     p.putString("mqUser", s.mqtt_user);
     p.putString("mqPass", s.mqtt_pass);
+    p.putBool("weather", s.weather);
+    p.putBool("idleStats", s.idle_stats);
+    p.putBool("climb", s.climb_arrows);
+    p.putBool("sweep", s.sweep);
+    p.putBool("detail", s.detail_card);
+    p.putBool("watch", s.watch);
+    p.putString("watchlist", s.watchlist);
+    p.putBool("iss", s.iss);
+    p.putBool("mqCtl", s.mqtt_control);
+    p.putBool("messages", s.messages);
+    p.putBool("ota", s.ota);
+    p.putBool("backupSrc", s.backup_sources);
   });
   Serial.println("Settings saved");
+}
+
+bool watchlistMatches(const char* type, const char* callsign, const char* reg,
+                      const char* hex) {
+  if (!s_settings.watch) return false;
+  char list[sizeof(s_settings.watchlist)];
+  strncpy(list, s_settings.watchlist, sizeof(list));
+  list[sizeof(list) - 1] = '\0';
+  char* save = nullptr;
+  for (char* tok = strtok_r(list, ", ", &save); tok != nullptr;
+       tok = strtok_r(nullptr, ", ", &save)) {
+    const size_t n = strlen(tok);
+    if (n == 0) continue;
+    // Types, registrations and hex codes must match whole; callsigns by prefix
+    // (so "RRR" catches every Red Arrows / RAF tanker flight).
+    if (strcasecmp(tok, type) == 0 || strcasecmp(tok, reg) == 0 ||
+        strcasecmp(tok, hex) == 0 || strncasecmp(tok, callsign, n) == 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void optionsReset() {
