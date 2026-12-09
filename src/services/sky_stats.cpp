@@ -22,7 +22,7 @@ namespace {
 /** A new log row is started if the aircraft was gone this long. */
 constexpr unsigned long kLogRevisitMs = 15UL * 60UL * 1000UL;
 /** Open-addressing set of ICAO addresses seen today. */
-constexpr size_t kSeenSlots = 1536;
+constexpr size_t kSeenSlots = 1024;
 
 SemaphoreHandle_t s_mutex = nullptr;
 DayStats s_day = {};

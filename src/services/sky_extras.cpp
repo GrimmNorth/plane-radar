@@ -140,6 +140,8 @@ void init() {
 
 void tick() {
   if (WiFi.status() != WL_CONNECTED) return;
+  // A TLS connection needs a large free block; leave it for the radar feed.
+  if (ESP.getMaxAllocHeap() < 45000) return;
   const ui::radar::Settings& s = ui::radar::settings();
   if (s.iss && due(s_iss_next_ms)) {
     fetchIss();

@@ -288,44 +288,62 @@ bool mqttSettingsDiffer(const ui::radar::Settings& a,
          a.mqtt_control != b.mqtt_control || a.messages != b.messages;
 }
 
-void publishState() {
-  static adsb::Aircraft planes[adsb::kMaxAircraft];
-  const size_t n = adsb::snapshotAircraft(planes, adsb::kMaxAircraft, nullptr);
+/** What the state message needs, gathered under the adsb lock (no list copy). */
+struct Summary {
+  size_t count;
+  int military;
+  bool has_nearest;
+  float nearest_km;
+  adsb::Aircraft nearest;
+  bool has_emergency;
+  adsb::Aircraft emergency;
+  bool has_watch;
+  adsb::Aircraft watch;
+};
 
-  int nearest = -1;
-  float nearest_km = 0.0f;
-  int military = 0;
-  int emergency = -1;
-  for (size_t i = 0; i < n; ++i) {
-    const float d = distanceKm(planes[i].lat, planes[i].lon);
-    if (nearest < 0 || d < nearest_km) {
-      nearest = static_cast<int>(i);
-      nearest_km = d;
-    }
-    if (planes[i].military) ++military;
-    if (planes[i].emergency && emergency < 0) emergency = static_cast<int>(i);
+void summarize(const adsb::Aircraft& p, void* ctx) {
+  Summary& s = *static_cast<Summary*>(ctx);
+  ++s.count;
+  const float d = distanceKm(p.lat, p.lon);
+  if (!s.has_nearest || d < s.nearest_km) {
+    s.has_nearest = true;
+    s.nearest_km = d;
+    s.nearest = p;
   }
+  if (p.military) ++s.military;
+  if (p.emergency && !s.has_emergency) {
+    s.has_emergency = true;
+    s.emergency = p;
+  }
+  if (!s.has_watch &&
+      ui::radar::watchlistMatches(p.type, p.callsign, p.reg, p.hex)) {
+    s.has_watch = true;
+    s.watch = p;
+  }
+}
+
+void publishState() {
+  static Summary sum;
+  memset(&sum, 0, sizeof(sum));
+  adsb::visitAircraft(summarize, &sum);
+
+  const size_t n = sum.count;
+  const int military = sum.military;
+  const float nearest_km = sum.nearest_km;
   const uint8_t overhead_km = ui::radar::settings().overhead_km;
 
   JsonDocument doc;
   doc["count"] = n;
   doc["military"] = military;
-  doc["emergency"] = emergency >= 0;
-  if (emergency >= 0) {
-    doc["emergency_callsign"] = planes[emergency].callsign;
-    doc["emergency_squawk"] = planes[emergency].squawk;
+  doc["emergency"] = sum.has_emergency;
+  if (sum.has_emergency) {
+    doc["emergency_callsign"] = sum.emergency.callsign;
+    doc["emergency_squawk"] = sum.emergency.squawk;
   }
-  doc["overhead"] = overhead_km > 0 && nearest >= 0 &&
+  doc["overhead"] = overhead_km > 0 && sum.has_nearest &&
                     nearest_km <= static_cast<float>(overhead_km);
-  int watched = -1;
-  for (size_t i = 0; i < n && watched < 0; ++i) {
-    if (ui::radar::watchlistMatches(planes[i].type, planes[i].callsign,
-                                    planes[i].reg, planes[i].hex)) {
-      watched = static_cast<int>(i);
-    }
-  }
-  doc["watch"] = watched >= 0;
-  if (watched >= 0) doc["watch_callsign"] = planes[watched].callsign;
+  doc["watch"] = sum.has_watch;
+  if (sum.has_watch) doc["watch_callsign"] = sum.watch.callsign;
   doc["planes_today"] = services::stats::today().planes;
   const services::extras::Iss iss = services::extras::iss();
   if (iss.valid) {
@@ -336,8 +354,8 @@ void publishState() {
   doc["feed"] = adsb::activeSourceName();
 
   JsonDocument near;
-  if (nearest >= 0) {
-    const adsb::Aircraft& p = planes[nearest];
+  if (sum.has_nearest) {
+    const adsb::Aircraft& p = sum.nearest;
     char route[12] = "";
     if (p.has_flight) routes::cachedRoute(p.callsign, route, sizeof(route));
     doc["nearest_callsign"] = p.callsign;
@@ -504,7 +522,7 @@ void start() {
   s_client.setBufferSize(kBufferSize);
   s_client.setCallback(onMessage);
   s_client.setSocketTimeout(5);
-  xTaskCreatePinnedToCore(task, "mqtt", 8192, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(task, "mqtt", 6144, nullptr, 1, nullptr, 0);
 }
 
 const char* status() { return const_cast<const char*>(s_status); }

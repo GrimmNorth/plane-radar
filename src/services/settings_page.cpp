@@ -199,13 +199,15 @@ void renderStatus(Page& p) {
       "<dt>Network</dt><dd>%s &middot; %s &middot; %d dBm</dd>"
       "<dt>Time</dt><dd>%s</dd><dt>Data feed</dt><dd>%s</dd>"
       "<dt>Home Assistant</dt><dd>%s</dd>"
-      "<dt>Up</dt><dd>%lud %luh %lum &middot; %u KB free</dd></dl>",
+      "<dt>Up</dt><dd>%lud %luh %lum</dd>"
+      "<dt>Memory</dt><dd>%u KB free, largest block %u KB</dd></dl>",
       static_cast<unsigned>(services::adsb::aircraftCount()),
       WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
       static_cast<int>(WiFi.RSSI()), clock, services::adsb::activeSourceName(),
       services::mqtt::status(),
       up_s / 86400UL, (up_s / 3600UL) % 24UL, (up_s / 60UL) % 60UL,
-      static_cast<unsigned>(ESP.getFreeHeap() / 1024U));
+      static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
+      static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
   p.sectionEnd();
 
   const services::stats::DayStats d = services::stats::today();

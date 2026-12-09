@@ -832,6 +832,44 @@ void drawOverheadPulse() {
   s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r + 1, radar::kColorFocus);
 }
 
+// --- Big crisp text ---
+// Drawn with a bitmap font in a small 1-bit sprite, then stamped onto the
+// frame. Switching the frame itself to a bitmap font would free the smooth
+// font and reload it every frame, which fragments the heap that HTTPS needs.
+LGFX_Sprite s_text_sprite;
+bool s_text_sprite_ready = false;
+constexpr int kTextSpriteW = 220;
+constexpr int kTextSpriteH = 46;
+
+void drawCrispText(const char* text, const lgfx::GFXfont* font, uint16_t color,
+                   int cx, int cy) {
+  if (!s_text_sprite_ready) {
+    s_text_sprite.setColorDepth(1);
+    if (s_text_sprite.createSprite(kTextSpriteW, kTextSpriteH) == nullptr) {
+      return;
+    }
+    s_text_sprite.createPalette();
+    s_text_sprite_ready = true;
+  }
+  s_text_sprite.setFont(font);
+  s_text_sprite.setTextSize(1);
+  s_text_sprite.setPaletteColor(0, radar::kColorBackground);
+  s_text_sprite.setPaletteColor(1, color);
+  s_text_sprite.fillSprite(0);
+  s_text_sprite.setTextColor(1);
+  s_text_sprite.setTextDatum(textdatum_t::middle_center);
+  s_text_sprite.drawString(text, kTextSpriteW / 2, kTextSpriteH / 2);
+  s_text_sprite.pushSprite(s_draw, cx - kTextSpriteW / 2, cy - kTextSpriteH / 2,
+                           0);
+}
+
+int crispTextWidth(const char* text, const lgfx::GFXfont* font) {
+  if (!s_text_sprite_ready) return 120;
+  s_text_sprite.setFont(font);
+  s_text_sprite.setTextSize(1);
+  return s_text_sprite.textWidth(text);
+}
+
 // --- Idle clock ---
 void drawIdleClock() {
   struct tm t;
@@ -843,18 +881,13 @@ void drawIdleClock() {
 
   // A native-size bitmap font keeps the digits sharp; scaling the small
   // smooth font up (and the 256-colour frame) made them blurry.
-  displayFontSetBitmap(*s_draw, &fonts::FreeSansBold24pt7b);
-  const int w = s_draw->textWidth(hm);
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
+  const int w = crispTextWidth(hm, &fonts::FreeSansBold24pt7b);
   s_draw->fillRoundRect(cx - w / 2 - 8, cy - 30, w + 16, 66, 8,
                         radar::kColorBackground);
-  s_draw->setTextDatum(textdatum_t::middle_center);
-  s_draw->setTextColor(radar::kColorClock, radar::kColorBackground);
-  s_draw->drawString(hm, cx, cy - 8);
+  drawCrispText(hm, &fonts::FreeSansBold24pt7b, radar::kColorClock, cx, cy - 6);
 
-  // Back to the smooth UI font for the date (and the rest of the frame).
-  displayFontEnsureLoaded(*s_draw);
   initTagLabelMetrics();
   applyTagStyle();
   s_draw->setTextDatum(textdatum_t::top_center);
@@ -1326,12 +1359,9 @@ bool drawDetailCard() {
   else memset(&rd, 0, sizeof(rd));
 
   // Callsign: crisp bitmap font.
-  displayFontSetBitmap(*s_draw, &fonts::FreeSansBold18pt7b);
-  s_draw->setTextDatum(textdatum_t::top_center);
-  s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-  s_draw->drawString(p->callsign, cx, 28);
+  drawCrispText(p->callsign, &fonts::FreeSansBold18pt7b, radar::kColorLabel, cx,
+                44);
 
-  displayFontEnsureLoaded(*s_draw);
   initTagLabelMetrics();
   applyTagStyle();
   s_draw->setTextDatum(textdatum_t::top_center);

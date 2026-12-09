@@ -75,7 +75,9 @@ void pollNetwork() {
 int performGetWithPoll(HTTPClient& http) {
   http.setConnectTimeout(kConnectTimeoutMs);
   const unsigned long deadline = millis() + kRequestTimeoutMs;
-  while (millis() < deadline) {
+  // A failed TLS connect (e.g. no memory) also reports "refused"; retrying
+  // in a tight loop just churns the heap, so try a few times, spaced out.
+  for (int attempt = 0; attempt < 3 && millis() < deadline; ++attempt) {
     pollNetwork();
     const int code = http.GET();
     if (code > 0) {
@@ -85,7 +87,7 @@ int performGetWithPoll(HTTPClient& http) {
         code != HTTPC_ERROR_NOT_CONNECTED) {
       return code;
     }
-    delay(5);
+    delay(300);
   }
   return HTTPC_ERROR_READ_TIMEOUT;
 }
@@ -320,6 +322,12 @@ void setPollFn(PollFn fn) { s_poll_fn = fn; }
 
 size_t aircraftCount() { return s_aircraft_count; }
 
+void visitAircraft(VisitFn fn, void* ctx) {
+  if (s_mutex != nullptr) xSemaphoreTake(s_mutex, portMAX_DELAY);
+  for (size_t i = 0; i < s_aircraft_count; ++i) fn(s_aircraft[i], ctx);
+  if (s_mutex != nullptr) xSemaphoreGive(s_mutex);
+}
+
 const Aircraft* aircraftList() { return s_aircraft; }
 
 unsigned long lastUpdateMs() { return s_last_update_ms; }
@@ -387,7 +395,9 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
   http.setTimeout(kRequestTimeoutMs);
   const int code = performGetWithPoll(http);
   if (code != HTTP_CODE_OK) {
-    Serial.printf("adsb: HTTP %d\n", code);
+    Serial.printf("adsb: HTTP %d (heap %u KB, block %u KB)\n", code,
+                  static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
+                  static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
     http.end();
     return false;
   }
@@ -428,9 +438,9 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
     return false;
   }
 
-  // Parse into a scratch buffer, then publish atomically so a reader on another
-  // thread never sees a half-updated list. (Static: too big for the stack.)
-  static Aircraft parsed[kMaxAircraft];
+  // Parse into the fetch task's scratch buffer, then publish atomically so a
+  // reader on another thread never sees a half-updated list.
+  Aircraft* parsed = fetchScratch();
   size_t n = 0;
   JsonArray ac = doc["ac"].as<JsonArray>();
   if (!ac.isNull()) {
@@ -472,7 +482,10 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
   }
 
   publish(parsed, n);
-  Serial.printf("adsb: %u aircraft (%s)\n", static_cast<unsigned>(n), src.name);
+  Serial.printf("adsb: %u aircraft (%s) heap %u KB, block %u KB\n",
+                static_cast<unsigned>(n), src.name,
+                static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
+                static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
   return true;
 }
 

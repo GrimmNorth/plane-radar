@@ -39,7 +39,7 @@ struct Aircraft {
   /** Registration, e.g. "G-EUPT" (empty when unknown). */
   char reg[9];
   /** Aircraft description from the feed's database, e.g. "AIRBUS A-320". */
-  char desc[24];
+  char desc[20];
 };
 
 constexpr size_t kMaxAircraft = 64;
@@ -66,6 +66,13 @@ size_t snapshotAircraft(Aircraft* out, size_t max_out,
                         unsigned long* out_last_update_ms);
 
 size_t aircraftCount();
+
+/**
+ * Call fn for each current aircraft while holding the lock (no copy). Keep fn
+ * short and don't call other adsb functions from it.
+ */
+using VisitFn = void (*)(const Aircraft& plane, void* ctx);
+void visitAircraft(VisitFn fn, void* ctx);
 const Aircraft* aircraftList();
 
 /**
