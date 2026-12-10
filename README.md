@@ -19,7 +19,6 @@ After Wi‑Fi is saved, the device reconnects automatically; the radar runs in t
 |--------|--------|
 | **Short tap** | Cycle range preset (5 → 10 → 15 → 25 km); saved to flash |
 | **Double tap** | Move the highlight brackets to the next-nearest aircraft (back to the nearest after 30 s) |
-| **Hold ~1 s** | Detail card for the highlighted aircraft (airline, route cities, model, registration, climb rate); tap to close |
 | **Tap at night** | Wake the screen for a minute while night mode has it off |
 | **Hold 3 s** | Clear Wi‑Fi, location, and all settings; reboot into setup portal |
 
@@ -51,14 +50,13 @@ The page shows the basics first; the extras sit under **More settings**. Out of 
 | Section | Options |
 |---------|---------|
 | **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay |
-| **Display** | Which direction is at the top of the screen, altitude ceiling, how many aircraft to label, short labels, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, detail card, radar sweep, clock when no aircraft are inside the rings (with weather from [Open-Meteo](https://open-meteo.com/) and a “planes today” count) |
+| **Display** | Which direction is at the top of the screen, altitude ceiling, how many aircraft to label, short labels, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, radar sweep, clock when no aircraft are inside the rings (with a “planes today” count) |
 | **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
 | **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
-| **Home Assistant** | MQTT broker, port and login, remote control, on-screen messages; see below |
-| **System** | Backup data feed ([adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser; optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low, and the status panel shows why it last restarted and turns the memory line amber when it's tight. Home Assistant only starts once you turn it on |
+| **System** | Backup data feed ([adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser; optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low, and the status panel shows why it last restarted and turns the memory line amber when it's tight. On-screen messages (see below) |
 
-Below the form: status (aircraft, network, time, data feed, Home Assistant, memory), today's stats (planes seen, highest, lowest, fastest, closest) and links to:
+Below the form: status (aircraft, network, time, data feed, uptime, last restart, memory), today's stats (planes seen, highest, lowest, fastest, closest) and links to:
 
 - **Live view** (`/radar/live`) — a north-up mirror of the radar in the browser, refreshed every 2 s (JSON at `/radar/data.json`)
 - **Spotted log** (`/radar/log`) — the last 50 aircraft with time, type, route and closest approach
@@ -66,18 +64,6 @@ Below the form: status (aircraft, network, time, data feed, Home Assistant, memo
 **Messages:** `http://plane-radar.local/radar/message?text=Hello&seconds=20` shows a banner on the screen (GET or POST).
 
 **Browser updates (esp32dev):** this environment uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash with it, upload `.pio/build/esp32dev/firmware.bin` on the portal's **Update** page.
-
-### Home Assistant (MQTT)
-
-With an MQTT broker (for example the Mosquitto add-on) and the MQTT integration set up, enable **Send data to Home Assistant** and enter the broker address (`homeassistant.local` and plain IPs both work). The device appears automatically via MQTT discovery as **Plane Radar** with:
-
-- `Aircraft` and `Military aircraft` counts
-- `Nearest aircraft` (callsign, with type, route, distance, altitude, speed, squawk and position as attributes), `Nearest distance`, `Nearest altitude`, `Nearest route`
-- `Emergency squawk`, `Aircraft overhead` and `Watchlist aircraft` binary sensors
-- `Planes today` and `Data feed`
-- Controls (optional): `Range` select, `Screen` and `Night mode` switches, and a `Message` text box that shows its text on the screen
-
-State is published to `planeradar/<id>/state` after every ADS-B fetch (~5 s).
 
 After a reset, the device reboots and shows the setup screen immediately (no “Connecting” loop on stale credentials).
 

@@ -26,16 +26,12 @@ struct Settings {
   bool focus = true;
   /** Show a clock when nothing is inside the rings. */
   bool idle_clock = true;
-  /** Weather (Open-Meteo) under the idle clock. */
-  bool weather = true;
   /** "Planes today" count under the idle clock. */
   bool idle_stats = true;
   /** Up/down arrow by the altitude of climbing/descending aircraft. */
   bool climb_arrows = false;
   /** Rotating radar sweep line (looks only). */
   bool sweep = false;
-  /** Hold the button ~1 s for a full-screen card about the highlighted plane. */
-  bool detail_card = true;
   /** Label only this many of the nearest aircraft. 0 = label all. */
   uint8_t label_count = 4;
   /** Callsign and route only; the highlighted plane still gets the full label. */
@@ -63,17 +59,8 @@ struct Settings {
   /** POSIX TZ string used for the clock and night mode. */
   char tz[48] = "GMT0BST,M3.5.0/1,M10.5.0";
 
-  // --- Home Assistant (MQTT) ---
-  bool mqtt = false;
-  char mqtt_host[64] = "";
-  uint16_t mqtt_port = 1883;
-  char mqtt_user[33] = "";
-  char mqtt_pass[65] = "";
-  /** Let Home Assistant change range, screen and night mode. */
-  bool mqtt_control = true;
-
   // --- Messages, updates, data ---
-  /** Show messages sent from Home Assistant or the web endpoint. */
+  /** Show messages sent to the /radar/message web endpoint. */
   bool messages = true;
   /** Allow firmware updates from the browser (/update). */
   bool ota = true;

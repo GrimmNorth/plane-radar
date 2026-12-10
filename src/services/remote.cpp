@@ -13,7 +13,6 @@ namespace {
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 char s_message[64] = "";
 unsigned long s_message_until_ms = 0;
-volatile bool s_screen_on = true;
 
 }  // namespace
 
@@ -44,8 +43,5 @@ bool currentMessage(char* out, size_t len) {
   portEXIT_CRITICAL(&s_mux);
   return showing;
 }
-
-void setScreenOn(bool on) { s_screen_on = on; }
-bool screenOn() { return s_screen_on; }
 
 }  // namespace services::remote

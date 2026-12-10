@@ -9,9 +9,7 @@
 #include "hardware/display.h"
 #include "services/adsb_client.h"
 #include "services/clock.h"
-#include "services/mqtt_publisher.h"
 #include "services/remote.h"
-#include "services/sky_extras.h"
 #include "services/sky_stats.h"
 #include "services/radar_location.h"
 #include "services/route_lookup.h"
@@ -71,19 +69,7 @@ void onDoubleTap() {
 
 void handleBootButton() {
   bootButtonPollLongPress();
-  if (bootButtonConsumeHold() && !g_asleep && ui::radar::settings().detail_card) {
-    g_pending_tap_ms = 0;
-    if (ui::radarDisplayShowDetail() && g_radar_visible) {
-      ui::radarDisplayRefreshAircraft();
-    }
-  }
   if (bootButtonConsumeTap()) {
-    if (!g_asleep && ui::radarDisplayDetailActive()) {
-      ui::radarDisplayCloseDetail();  // tap closes the card
-      g_pending_tap_ms = 0;
-      if (g_radar_visible) ui::radarDisplayRefreshAircraft();
-      return;
-    }
     if (g_asleep) {
       // Night mode: wake for a minute instead of changing anything.
       g_peek_until_ms = millis() + kNightPeekMs;
@@ -112,12 +98,9 @@ void updateNightMode() {
   }
   g_last_night_check_ms = millis();
   const bool peeking = static_cast<long>(millis() - g_peek_until_ms) < 0;
-  // Off for night mode, or switched off from Home Assistant.
-  const bool night =
-      (services::clock::inNightWindow() || !services::remote::screenOn()) &&
-      !peeking;
+  const bool night = services::clock::inNightWindow() && !peeking;
   if (night && !g_asleep) {
-    Serial.println("Screen off (night mode / Home Assistant)");
+    Serial.println("Screen off (night mode)");
     ui::radarDisplaySleep();
     g_asleep = true;
   } else if (!night && g_asleep) {
@@ -147,7 +130,6 @@ void adsbFetchTask(void*) {
       if (ok) {
         services::stats::update();
       }
-      services::extras::tick();  // weather when due
     }
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
   }
@@ -173,13 +155,11 @@ void setup() {
   services::adsb::init();
   services::routes::init();
   services::stats::init();
-  services::extras::init();
 
   if (wifiSetupConnect()) {
     services::clock::begin();
     showRadarIfConnected();
   }
-  services::mqtt::start();
 
   // Start the background ADS-B fetch (pinned to core 0, away from the render
   // loop on core 1). It checks Wi-Fi state each cycle.
@@ -190,7 +170,6 @@ void loop() {
   handleBootButton();
   wifiLoop();
   services::watchdog::loop();
-  services::mqtt::loop();
 
   if (WiFi.status() != WL_CONNECTED) {
     if (g_radar_visible) {
@@ -216,7 +195,7 @@ void loop() {
     services::clock::begin();  // no-op once started
     updateNightMode();
     if (g_asleep) {
-      // Screen off: keep fetching (for Home Assistant) but don't draw.
+      // Screen off: keep fetching (stats, alerts) but don't draw.
     } else if (!g_radar_visible) {
       showRadarIfConnected();
     } else if (millis() - g_last_redraw_ms >= config::kRadarRedrawIntervalMs) {

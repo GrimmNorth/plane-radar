@@ -14,10 +14,6 @@ void radarDisplayRefreshAircraft();
  */
 void radarDisplayCycleFocus();
 
-/** Full-screen card for the highlighted aircraft. False if none in range. */
-bool radarDisplayShowDetail();
-bool radarDisplayDetailActive();
-void radarDisplayCloseDetail();
 
 /** Blank the panel (night mode) / bring it back. */
 void radarDisplaySleep();

@@ -20,17 +20,6 @@ void init();
  */
 bool cachedRoute(const char* callsign, char* out, size_t out_len);
 
-/** Extra detail from adsbdb (empty strings when unknown / from hexdb). */
-struct RouteDetails {
-  char route[12];
-  char airline[24];
-  char from_city[18];
-  char to_city[18];
-};
-
-/** Full cached details for the detail card. Returns false if none. */
-bool cachedDetails(const char* callsign, RouteDetails* out);
-
 /**
  * Queue-free lookup step, called from the fetch task: looks up at most
  * `max_lookups` callsigns from the current aircraft list that aren't cached.

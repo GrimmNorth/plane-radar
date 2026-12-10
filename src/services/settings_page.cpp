@@ -12,11 +12,9 @@
 
 #include "services/adsb_client.h"
 #include "services/clock.h"
-#include "services/mqtt_publisher.h"
 #include "services/radar_location.h"
 #include "services/remote.h"
 #include "services/route_lookup.h"
-#include "services/sky_extras.h"
 #include "services/sky_stats.h"
 #include "services/watchdog.h"
 #include "ui/radar_options.h"
@@ -204,14 +202,12 @@ void renderStatus(Page& p) {
       "<dl><dt>Aircraft</dt><dd>%u in view</dd>"
       "<dt>Network</dt><dd>%s &middot; %s &middot; %d dBm</dd>"
       "<dt>Time</dt><dd>%s</dd><dt>Data feed</dt><dd>%s</dd>"
-      "<dt>Home Assistant</dt><dd>%s</dd>"
       "<dt>Up</dt><dd>%lud %luh %lum</dd>"
       "<dt>Last restart</dt><dd>%s</dd>"
       "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd></dl>",
       static_cast<unsigned>(services::adsb::aircraftCount()),
       WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
       static_cast<int>(WiFi.RSSI()), clock, services::adsb::activeSourceName(),
-      services::mqtt::status(),
       up_s / 86400UL, (up_s / 3600UL) % 24UL, (up_s / 60UL) % 60UL,
       services::watchdog::lastRestartReason(),
       tight ? " class=warn" : "",
@@ -380,13 +376,7 @@ void handleGet() {
              "through others");
   p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
              "Green up or orange down arrow next to the altitude");
-  p.checkbox("detail", "Detail card", s.detail_card,
-             "Hold the button about a second for a full-screen card on the "
-             "highlighted plane: airline, route cities, model, registration, "
-             "climb rate. Tap to close");
   p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
-  p.checkbox("weather", "Weather under the clock", s.weather,
-             "Temperature and wind from Open-Meteo");
   p.checkbox("idle_stats", "&ldquo;Planes today&rdquo; under the clock",
              s.idle_stats);
   p.sectionEnd();
@@ -404,31 +394,6 @@ void handleGet() {
   p.selectEnd();
   p.sectionEnd();
 
-  // --- Home Assistant ---
-  p.sectionStart("Home Assistant",
-                 "Publishes sensors over MQTT with auto-discovery (aircraft "
-                 "count, nearest flight, military, emergency, overhead). Needs "
-                 "an MQTT broker such as the Mosquitto add-on.");
-  p.checkbox("mqtt", "Send data to Home Assistant", s.mqtt);
-  p.raw("<div class=grid>");
-  p.input("mqtt_host", "Broker address", "text", s.mqtt_host,
-          "placeholder=\"homeassistant.local\" autocapitalize=off");
-  char port[8];
-  snprintf(port, sizeof(port), "%u", s.mqtt_port);
-  p.input("mqtt_port", "Port", "number", port, "min=1 max=65535");
-  p.input("mqtt_user", "Username", "text", s.mqtt_user, "autocapitalize=off");
-  p.input("mqtt_pass", "Password", "password", "",
-          s.mqtt_pass[0] != '\0' ? "placeholder=\"(unchanged)\""
-                                 : "placeholder=\"(none)\"");
-  p.raw("</div>");
-  p.checkbox("mqtt_control", "Let Home Assistant control the radar",
-             s.mqtt_control, "Range, screen on/off and night mode as "
-                             "Home Assistant controls");
-  p.checkbox("messages", "Show messages on the screen", s.messages,
-             "From the Home Assistant &ldquo;Message&rdquo; box or "
-             "<code>/radar/message?text=Hello</code>");
-  p.sectionEnd();
-
   // --- System ---
   p.sectionStart("System");
   p.checkbox("backup_sources", "Use backup data feeds", s.backup_sources,
@@ -439,6 +404,8 @@ void handleGet() {
              "page</a> instead of plugging in USB");
   p.checkbox("nightly_restart", "Restart every night", s.nightly_restart,
              "A quick, quiet reboot to start each day with fresh memory");
+  p.checkbox("messages", "Show messages on the screen", s.messages,
+             "Sent with <code>/radar/message?text=Hello</code>");
   p.selectStart("restart_hour", "Restart at");
   hourOptions(p, s.restart_hour);
   p.selectEnd();
@@ -523,29 +490,16 @@ void handlePost() {
   }
 
   s.climb_arrows = srv.hasArg("climb");
-  s.detail_card = srv.hasArg("detail");
   s.sweep = srv.hasArg("sweep");
-  s.weather = srv.hasArg("weather");
   s.idle_stats = srv.hasArg("idle_stats");
   s.watch = srv.hasArg("watch");
   copyArg(srv, "watchlist", s.watchlist, sizeof(s.watchlist));
-  s.mqtt_control = srv.hasArg("mqtt_control");
   s.messages = srv.hasArg("messages");
   s.backup_sources = srv.hasArg("backup_sources");
   s.ota = srv.hasArg("ota");
   s.nightly_restart = srv.hasArg("nightly_restart");
   s.restart_hour = static_cast<uint8_t>(argLong(srv, "restart_hour", s.restart_hour));
 
-  s.mqtt = srv.hasArg("mqtt");
-  copyArg(srv, "mqtt_host", s.mqtt_host, sizeof(s.mqtt_host));
-  s.mqtt_port = static_cast<uint16_t>(argLong(srv, "mqtt_port", 1883));
-  copyArg(srv, "mqtt_user", s.mqtt_user, sizeof(s.mqtt_user));
-  if (srv.hasArg("mqtt_pass") && srv.arg("mqtt_pass").length() > 0) {
-    copyArg(srv, "mqtt_pass", s.mqtt_pass, sizeof(s.mqtt_pass));
-  }
-  if (s.mqtt_user[0] == '\0') {
-    s.mqtt_pass[0] = '\0';  // no user: no password either
-  }
 
   ui::radar::saveSettings(s);
   services::clock::applyTimezone();
