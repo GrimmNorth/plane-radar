@@ -501,7 +501,7 @@ void handleGet() {
   p.option(2, "Install new versions automatically", s.updates);
   p.option(0, "Off", s.updates);
   p.selectEnd();
-  p.raw("<p class=hint>Checks once a day for a new signed release. Anything "
+  p.raw("<p class=hint>Checks once a day for a new signed version. Anything "
         "not signed with the project's key is ignored, and a version that "
         "doesn't work rolls back by itself.</p>");
   p.checkbox("ota", "Allow firmware updates from the browser", s.ota,

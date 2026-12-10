@@ -67,9 +67,9 @@ Below the form: status (aircraft, network, time, data feed, uptime, last restart
 
 **Messages** (off by default — turn on under System): `http://plane-radar.local/radar/message?text=Hello&seconds=20` shows a banner on the screen (GET or POST).
 
-**Updates from GitHub:** once a day (and when you press **Check for updates** in the status panel) the radar looks for a newer release of this repository. By default it tells you in the status panel and installs when you click **Install**; it can also install by itself, or be turned off (**Updates from GitHub** under System). It shows its progress on the screen and restarts when done; settings and WiFi are kept.
+**Updates from GitHub:** once a day (and when you press **Check for updates** in the status panel) the radar looks for a newer version on this project's GitHub Pages site (`https://grimmnorth.github.io/plane-radar/`). By default it tells you in the status panel and installs when you click **Install**; it can also install by itself, or be turned off (**Updates from GitHub** under System). It shows its progress on the screen and restarts when done; settings and WiFi are kept.
 
-Each release carries `manifest.json` (version, file, size, SHA-256) and `manifest.sig`, an ECDSA P-256 signature made with the project's private key. The radar ignores anything that doesn't verify against the public key built into it (`keys/update_public_key.pem`, see [keys/README.md](keys/README.md)), and throws away a download that doesn't match the manifest. A new version has to fetch aircraft successfully before it's kept: if it restarts before then, the bootloader goes back to the previous version and the status panel says so.
+The site carries `manifest.json` (version, file, size, SHA-256) and `manifest.sig`, an ECDSA P-256 signature made with the project's private key. The radar ignores anything that doesn't verify against the public key built into it (`keys/update_public_key.pem`, see [keys/README.md](keys/README.md)), and throws away a download that doesn't match the manifest. A new version has to fetch aircraft successfully before it's kept: if it restarts before then, the bootloader goes back to the previous version and the status panel says so.
 
 **Browser updates:** the firmware uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash, tick **Allow firmware updates from the browser** in Radar settings, upload `.pio/build/esp32dev/firmware.bin` on the portal's **Update** page, then untick it again — while it's on, anyone on your WiFi can install firmware.
 
@@ -125,7 +125,7 @@ The radar only talks to these services, and sends:
 | --- | --- |
 | [adsb.fi](https://adsb.fi/) (and [adsb.lol](https://adsb.lol/) as backup) | Your radar's location and range, every few seconds |
 | [adsbdb](https://www.adsbdb.com/) and [hexdb.io](https://hexdb.io/) | Callsigns of nearby aircraft, to look up routes (only if routes are on) |
-| [GitHub](https://github.com/) | A daily request for this project's latest release, and the download when updating (only if updates are on) |
+| [GitHub](https://github.com/) | A daily request to this project's GitHub Pages site for the latest version, and the download when updating (only if updates are on) |
 | `pool.ntp.org` / `time.google.com` | Time requests |
 
 Nothing else leaves the radar: no accounts, analytics or cloud. Anyone on your WiFi can open the settings page, which shows the location you set.
@@ -224,19 +224,21 @@ pio run -e esp32dev
 pio run -t merge -e esp32dev
 ```
 
-### CI and releases (GitHub Actions)
+### CI and publishing (GitHub Actions)
 
 | Workflow | When | Output |
 |----------|------|--------|
 | [Build](.github/workflows/build.yml) | Push / PR to `main` | Artifact `plane-radar-esp32dev` (merged + split `.bin` files, ~90 days) |
-| [Release](.github/workflows/release.yml) | A release is published | Release assets `plane-radar-v4.0-full.bin`, `plane-radar-v4.0-ota.bin`, the signed `manifest.json` + `manifest.sig`, and `SHA256SUMS` |
+| [Publish update](.github/workflows/publish.yml) | `kFirmwareVersion` changes on `main` | Signed update on the GitHub Pages site: `manifest.json` + `manifest.sig`, `plane-radar-vX-ota.bin`, `plane-radar-vX-full.bin`, `SHA256SUMS` and a small download page |
 
-To publish a version, set `kFirmwareVersion` in `include/config.h` and push it to `main`. Then on GitHub go to **Releases → Draft a new release**, type a new tag such as `v4.0` (target `main`), and publish. The workflow builds the firmware, signs the update manifest with the `UPDATE_SIGNING_KEY` secret and attaches everything; it fails if the tag doesn't match the version in `config.h` or the secret doesn't match the public key. Radars running v4.0 or later pick the release up within a day.
+To publish a version, change `kFirmwareVersion` in `include/config.h` and push to `main`. The workflow builds the firmware, signs the manifest with the `UPDATE_SIGNING_KEY` secret and puts everything on the Pages site, which radars on v4.0 or later check daily. It refuses to publish if the secret doesn't match `keys/update_public_key.pem`. Pushes that don't change the version publish nothing.
 
-From a release:
+One-time setup: **Settings → Pages → Source: GitHub Actions**, and the `UPDATE_SIGNING_KEY` secret (see [keys/README.md](keys/README.md)).
+
+Downloads (latest version) are on the [Pages site](https://grimmnorth.github.io/plane-radar/):
 
 - **`-full.bin`**: first install, flashed over USB at **0x0**
-- **`-ota.bin`**: installed by the radar itself from v4.0 on; or upload it on the portal's **Update** page (turn on browser updates first, off again after)
+- **`-ota.bin`**: installed by the radar itself; or upload it on the portal's **Update** page (turn on browser updates first, off again after)
 
 ## Dependencies
 

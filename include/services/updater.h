@@ -5,9 +5,10 @@
 namespace services::updater {
 
 /**
- * Firmware updates from this project's GitHub releases.
+ * Firmware updates published on this project's GitHub Pages site
+ * (config::kUpdateBaseUrl) by the Publish workflow.
  *
- * Each release carries manifest.json (version, file name, size, SHA-256) and
+ * The site carries manifest.json (version, file name, size, SHA-256) and
  * manifest.sig, an ECDSA P-256 signature of it made with the project's private
  * key. The radar only installs firmware whose manifest verifies against the
  * public key built into it (keys/update_public_key.pem) and whose download

@@ -12,8 +12,9 @@ constexpr char kPortalIp[] = "192.168.4.1";
 /** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
 /** Shown in the boot log, the settings page status and the portal title. */
 constexpr char kFirmwareVersion[] = "4.0";
-/** GitHub repository whose signed releases the radar updates from. */
-constexpr char kUpdateRepo[] = "GrimmNorth/plane-radar";
+/** Where signed updates are published (this repository's GitHub Pages site,
+ *  by .github/workflows/publish.yml). Must end with a slash. */
+constexpr char kUpdateBaseUrl[] = "https://grimmnorth.github.io/plane-radar/";
 
 constexpr char kPortalHostname[] = "plane-radar";
 constexpr char kPortalHostUrl[] = "plane-radar.local";

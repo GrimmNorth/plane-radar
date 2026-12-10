@@ -141,20 +141,15 @@ bool parseHex32(const char* hex, uint8_t out[32]) {
   return true;
 }
 
-String releaseUrl(const char* tag_path, const char* file) {
-  String url = "https://github.com/";
-  url += config::kUpdateRepo;
-  url += "/releases/";
-  url += tag_path;
-  url += "/";
+String updateUrl(const char* file) {
+  String url = config::kUpdateBaseUrl;
   url += file;
   return url;
 }
 
 void beginHttp(HTTPClient& http, WiFiClientSecure& client) {
-  // GitHub sends release files from another host via a redirect. The
-  // connection isn't certificate-checked (like the aircraft feeds); the
-  // signature check below is what makes a download trustworthy.
+  // The connection isn't certificate-checked (like the aircraft feeds); the
+  // signature check is what makes a download trustworthy.
   client.setInsecure();
   http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
   http.setConnectTimeout(kTimeoutMs);
@@ -214,15 +209,15 @@ bool memoryOk() {
 void check() {
   if (!memoryOk()) return;
   setState(State::kChecking);
-  Serial.println("update: checking GitHub for a new version");
+  Serial.println("update: checking for a new version");
 
-  // The newest release's manifest (GitHub redirects "latest" to it).
+  // The published version's manifest.
   uint8_t manifest[384];
   size_t manifest_len = 0;
-  int code = fetchSmall(releaseUrl("latest/download", "manifest.json"),
-                        manifest, sizeof(manifest) - 1, &manifest_len);
+  int code = fetchSmall(updateUrl("manifest.json"), manifest,
+                        sizeof(manifest) - 1, &manifest_len);
   if (code == HTTP_CODE_NOT_FOUND) {
-    fail("No signed release on GitHub yet");
+    fail("No update published yet");
     return;
   }
   if (code != HTTP_CODE_OK) {
@@ -235,7 +230,7 @@ void check() {
 
   JsonDocument doc;
   if (deserializeJson(doc, manifest, manifest_len)) {
-    fail("The release's manifest is unreadable");
+    fail("The update's manifest is unreadable");
     return;
   }
   Manifest m = {};
@@ -245,24 +240,21 @@ void check() {
   const char* sha = doc["sha256"] | "";
   if (!validVersion(m.version) || !validFileName(m.file) || m.size == 0 ||
       !parseHex32(sha, m.sha256)) {
-    fail("The release's manifest is incomplete");
+    fail("The update's manifest is incomplete");
     return;
   }
 
-  // Its signature, from the same release (by tag, so a release published
-  // between the two downloads can't mix them up).
+  // Its signature. (If a new version is published between the two
+  // downloads they won't match; the next check gets a matching pair.)
   uint8_t sig[160];
   size_t sig_len = 0;
-  char tag_path[32];
-  snprintf(tag_path, sizeof(tag_path), "download/v%s", m.version);
-  code = fetchSmall(releaseUrl(tag_path, "manifest.sig"), sig, sizeof(sig),
-                    &sig_len);
+  code = fetchSmall(updateUrl("manifest.sig"), sig, sizeof(sig), &sig_len);
   if (code != HTTP_CODE_OK) {
-    fail("The release has no signature");
+    fail("The update has no signature");
     return;
   }
   if (!verifySignature(manifest, manifest_len, sig, sig_len)) {
-    fail("The release's signature doesn't match: ignored");
+    fail("The update's signature doesn't match: ignored");
     return;
   }
 
@@ -299,12 +291,10 @@ void install() {
   snprintf(msg, sizeof(msg), "Updating to v%s", m.version);
   remote::showSystemMessage(msg, 60);
 
-  char tag_path[32];
-  snprintf(tag_path, sizeof(tag_path), "download/v%s", m.version);
   WiFiClientSecure client;
   HTTPClient http;
   beginHttp(http, client);
-  if (!http.begin(client, releaseUrl(tag_path, m.file))) {
+  if (!http.begin(client, updateUrl(m.file))) {
     fail("Couldn't start the download");
     return;
   }
@@ -376,7 +366,7 @@ void install() {
   if (memcmp(hash, m.sha256, sizeof(hash)) != 0) {
     Update.abort();
     remote::showSystemMessage("Update failed", 10);
-    fail("The download doesn't match the signed release: discarded");
+    fail("The download doesn't match the signed update: discarded");
     return;
   }
   if (!Update.end()) {

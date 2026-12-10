@@ -1,0 +1,131 @@
+# Publishes a signed firmware update to this repository's GitHub Pages site
+# whenever kFirmwareVersion in include/config.h changes on main. Radars running
+# v4.0 or later find it within a day (or straight away with "Check for
+# updates"). Needs, once: Settings > Pages > Source = GitHub Actions, and the
+# UPDATE_SIGNING_KEY secret (see keys/README.md).
+name: Publish update
+
+on:
+  push:
+    branches: [main]
+    paths: ["include/config.h"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Read the version
+        id: version
+        run: |
+          FW=$(sed -n 's/.*kFirmwareVersion\[\] = "\(.*\)";.*/\1/p' include/config.h)
+          echo "version=${FW}" >> "$GITHUB_OUTPUT"
+          LIVE=$(curl -fsSL "${{ steps.pages.outputs.base_url }}/manifest.json" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || echo none)
+          echo "Firmware v${FW}, published: ${LIVE}"
+          if [[ "${LIVE}" == "${FW}" && "${{ github.event_name }}" == "push" ]]; then
+            echo "v${FW} is already published; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache PlatformIO
+        if: steps.version.outputs.skip != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+            .pio/libdeps
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-
+
+      - name: Set up Python
+        if: steps.version.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          pip install --upgrade platformio
+          pio run -e esp32dev
+          pio run -t merge -e esp32dev
+
+      # The radar installs an update only if manifest.json is signed with the
+      # key in this secret and matches keys/update_public_key.pem.
+      - name: Sign and assemble the site
+        if: steps.version.outputs.skip != 'true'
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! grep -q "BEGIN PUBLIC KEY" keys/update_public_key.pem; then
+            echo "::error::keys/update_public_key.pem has no key, so radars couldn't verify this update"
+            exit 1
+          fi
+          if [[ -z "${UPDATE_SIGNING_KEY}" ]]; then
+            echo "::error::The UPDATE_SIGNING_KEY secret isn't set"
+            exit 1
+          fi
+          mkdir -p site
+          OTA="plane-radar-v${VERSION}-ota.bin"
+          FULL="plane-radar-v${VERSION}-full.bin"
+          cp .pio/build/esp32dev/firmware.bin "site/${OTA}"
+          cp .pio/build/esp32dev/firmware-merged.bin "site/${FULL}"
+          SIZE=$(stat -c%s "site/${OTA}")
+          SHA=$(sha256sum "site/${OTA}" | cut -d' ' -f1)
+          printf '{"version":"%s","file":"%s","size":%s,"sha256":"%s"}\n' \
+            "${VERSION}" "${OTA}" "${SIZE}" "${SHA}" > site/manifest.json
+          umask 077
+          printf '%s\n' "${UPDATE_SIGNING_KEY}" > "${RUNNER_TEMP}/signing-key.pem"
+          openssl dgst -sha256 -sign "${RUNNER_TEMP}/signing-key.pem" \
+            -out site/manifest.sig site/manifest.json
+          rm -f "${RUNNER_TEMP}/signing-key.pem"
+          # Check with the public key the firmware was built with.
+          openssl dgst -sha256 -verify keys/update_public_key.pem \
+            -signature site/manifest.sig site/manifest.json
+          (cd site && sha256sum *.bin > SHA256SUMS)
+          cat > site/index.html <<HTML
+          <!doctype html><meta charset=utf-8><title>Plane Radar firmware</title>
+          <body style="font-family:sans-serif;max-width:40em;margin:2em auto">
+          <h1>Plane Radar v${VERSION}</h1>
+          <p>Radars on v4.0 or later update themselves from here.</p>
+          <ul><li><a href="${FULL}">${FULL}</a>: first install over USB, flashed at 0x0</li>
+          <li><a href="${OTA}">${OTA}</a>: the update image</li>
+          <li><a href="SHA256SUMS">SHA256SUMS</a></li></ul>
+          <p><a href="https://github.com/${{ github.repository }}">Source on GitHub</a></p>
+          HTML
+          cat site/manifest.json
+          echo "### Published v${VERSION}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the site
+        if: steps.version.outputs.skip != 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        if: steps.version.outputs.skip != 'true'
+        id: deploy
+        uses: actions/deploy-pages@v4
