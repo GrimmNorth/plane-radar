@@ -58,14 +58,14 @@ The page shows the basics first; the extras sit under **More settings**. Out of 
 
 Restarts the radar does itself (nightly or watchdog) keep today's stats and the spotted log; cutting the power clears them. With night mode on, those restarts also keep the screen dark until the clock is set and night mode has checked the time (pressing the button shows the radar straight away).
 
-The settings page refuses changes, restarts and messages sent from other websites (a request carrying another site's `Origin`/`Referer` header). Requests with neither header, like `curl` or Home Assistant, still work. The WiFi portal pages themselves aren't covered, so keep the radar on a network you trust.
+The settings page and the WiFi portal's save/restart/erase pages refuse requests sent from other websites (a request carrying another site's `Origin`/`Referer` header). Requests with neither header, like `curl` or Home Assistant, still work. The radar also only answers to its own names and addresses — its IP, `plane-radar`, `plane-radar.local` (or `.lan`, `.home`, `.home.arpa`, `.localdomain`) — which blocks DNS rebinding tricks. There's still no password, so anyone on your WiFi can change settings.
 
 Below the form: status (aircraft, network, time, data feed, uptime, last restart, memory), today's stats (planes seen, highest, lowest, fastest, closest) and links to:
 
 - **Live view** (`/radar/live`) — a north-up mirror of the radar in the browser, refreshed every 2 s (JSON at `/radar/data.json`)
 - **Spotted log** (`/radar/log`) — the last 50 aircraft with time, type, route and closest approach
 
-**Messages:** `http://plane-radar.local/radar/message?text=Hello&seconds=20` shows a banner on the screen (GET or POST).
+**Messages** (off by default — turn on under System): `http://plane-radar.local/radar/message?text=Hello&seconds=20` shows a banner on the screen (GET or POST).
 
 **Browser updates (esp32dev):** this environment uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash with it, tick **Allow firmware updates from the browser** in Radar settings, upload `.pio/build/esp32dev/firmware.bin` on the portal's **Update** page, then untick it again — while it's on, anyone on your WiFi can install firmware.
 

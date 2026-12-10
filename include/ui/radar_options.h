@@ -67,7 +67,7 @@ struct Settings {
 
   // --- Messages, updates, data ---
   /** Show messages sent to the /radar/message web endpoint. */
-  bool messages = true;
+  bool messages = false;
   /** Allow firmware updates from the browser (/update). */
   bool ota = false;
   /** Switch to adsb.lol if adsb.fi stops answering. */

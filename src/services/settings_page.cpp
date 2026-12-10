@@ -27,6 +27,8 @@ namespace {
 
 WebServer* s_server = nullptr;
 
+bool refuseBadHost(WebServer& srv);  // defined below with the other checks
+
 // ---------------------------------------------------------------- output ---
 
 /** Streams the page in small pieces so it never needs one big buffer. */
@@ -247,6 +249,7 @@ void renderStatus(Page& p) {
 }
 
 void handleGet() {
+  if (refuseBadHost(*s_server)) return;
   WebServer& srv = *s_server;
   const ui::radar::Settings s = ui::radar::settingsCopy();
   Page p(srv);
@@ -446,6 +449,35 @@ void copyArg(WebServer& srv, const char* name, char* out, size_t len) {
   out[len - 1] = '\0';
 }
 
+// DNS rebinding: a website can point its own name at the radar's address, so
+// the browser treats the radar as part of that site. Such requests still carry
+// the website's name in the Host header, so only answer to the radar's own
+// names and addresses.
+bool hostAllowed(const String& host_port) {
+  String host = host_port;
+  const int colon = host.indexOf(':');
+  if (colon >= 0) host = host.substring(0, colon);
+  host.toLowerCase();
+  if (host.isEmpty()) return true;  // very old clients send no Host
+  if (host == WiFi.localIP().toString() || host == WiFi.softAPIP().toString()) {
+    return true;
+  }
+  const String name = config::kPortalHostname;
+  static const char* kSuffixes[] = {"", ".local", ".lan", ".home",
+                                    ".home.arpa", ".localdomain"};
+  for (const char* suffix : kSuffixes) {
+    if (host == name + suffix) return true;
+  }
+  return false;
+}
+
+bool refuseBadHost(WebServer& srv) {
+  if (hostAllowed(srv.hostHeader())) return false;
+  Serial.printf("Web: refused request for host '%s'\n", srv.hostHeader().c_str());
+  srv.send(403, "text/plain", "Refused: unknown host name");
+  return true;
+}
+
 // Browsers add Origin (and usually Referer) to form posts and fetches. If
 // either names a different site than the one being asked, another page is
 // trying to change the radar behind the user's back: refuse. Requests with
@@ -467,6 +499,7 @@ bool sameSite(WebServer& srv) {
 }
 
 bool refuseCrossSite(WebServer& srv) {
+  if (refuseBadHost(srv)) return true;
   if (sameSite(srv)) return false;
   Serial.println("Settings: refused a request from another website");
   srv.send(403, "text/plain", "Refused: request came from another website");
@@ -558,6 +591,7 @@ void handleReboot() {
 // ------------------------------------------------------------ spotted log ---
 
 void handleLog() {
+  if (refuseBadHost(*s_server)) return;
   static services::stats::LogEntry rows[services::stats::kLogSize];
   const size_t n = services::stats::copyLog(rows, services::stats::kLogSize);
   const bool miles = ui::radar::useMiles();
@@ -637,6 +671,7 @@ tick();
 </script></body></html>)HTML";
 
 void handleLive() {
+  if (refuseBadHost(*s_server)) return;
   Page p(*s_server);
   p.begin();
   p.raw(kHead);
@@ -659,6 +694,7 @@ void cleanText(const char* in, char* out, size_t len) {
 }
 
 void handleData() {
+  if (refuseBadHost(*s_server)) return;
   services::adsb::Aircraft* planes = services::adsb::loopScratch();
   unsigned long base_ms = 0;
   const size_t n = services::adsb::snapshotAircraft(
@@ -749,6 +785,25 @@ class OtaGuard : public RequestHandler {
   }
 };
 
+// WiFiManager's own pages that change something (save WiFi, restart, erase)
+// get the same checks. Our handlers are registered before WiFiManager's, so
+// this sees those requests first; allowed ones are passed on to the next
+// handler that wants them.
+class PortalGuard : public RequestHandler {
+ public:
+  bool canHandle(HTTPMethod, String uri) override {
+    return uri == "/wifisave" || uri == "/paramsave" || uri == "/restart" ||
+           uri == "/exit" || uri == "/close" || uri == "/erase";
+  }
+  bool handle(WebServer& server, HTTPMethod method, String uri) override {
+    if (refuseCrossSite(server)) return true;
+    for (RequestHandler* h = next(); h != nullptr; h = h->next()) {
+      if (h->canHandle(method, uri)) return h->handle(server, method, uri);
+    }
+    return false;
+  }
+};
+
 }  // namespace
 
 void registerRoutes(WebServer& server) {
@@ -763,6 +818,7 @@ void registerRoutes(WebServer& server) {
   server.on("/radar/data.json", HTTP_GET, handleData);
   server.on("/radar/message", handleMessage);  // GET or POST
   server.addHandler(new OtaGuard());  // WebServer frees it with the server
+  server.addHandler(new PortalGuard());
 }
 
 }  // namespace services::settings_page
