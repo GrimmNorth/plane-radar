@@ -1,5 +1,7 @@
 #include "services/radar_location.h"
 
+#include <cmath>
+
 #include <Preferences.h>
 #include <cstdlib>
 #include <cstring>
@@ -63,6 +65,17 @@ void init() {
 double lat() { return s_lat; }
 
 double lon() { return s_lon; }
+
+float cosLat() {
+  static double cached_for = 1000.0;  // impossible latitude: forces first calc
+  static float value = 1.0f;
+  const double lat = s_lat;
+  if (lat != cached_for) {
+    value = static_cast<float>(cos(lat * 0.017453292519943295));
+    cached_for = lat;
+  }
+  return value;
+}
 
 bool saveFromStrings(const char* lat_str, const char* lon_str) {
   double lat = 0.0;

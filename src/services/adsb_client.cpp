@@ -282,7 +282,6 @@ void fillTagFields(Aircraft* ac, const JsonObject& plane) {
   }
 
   copyJsonStringTrimmed(plane, "r", ac->reg, sizeof(ac->reg));
-  copyJsonStringTrimmed(plane, "desc", ac->desc, sizeof(ac->desc));
   float rate = 0.0f;
   ac->rate_known = readJsonFloat(plane, "baro_rate", &rate) ||
                    readJsonFloat(plane, "geom_rate", &rate);
@@ -469,7 +468,7 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
   for (const char* key :
        {"lat", "lon", "true_heading", "mag_heading", "track", "dir", "gs",
         "tas", "ias", "alt_baro", "alt_geom", "seen_pos", "flight", "hex", "t",
-        "category", "dbFlags", "squawk", "emergency", "r", "desc", "baro_rate",
+        "category", "dbFlags", "squawk", "emergency", "r", "baro_rate",
         "geom_rate"}) {
     filter[key] = true;
   }
@@ -582,6 +581,12 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
     return false;
   }
 
+  // Watchlist matching tokenises the list: do it once here rather than for
+  // every plane on every frame.
+  for (size_t i = 0; i < n; ++i) {
+    Aircraft& a = parsed[i];
+    a.watched = ui::radar::watchlistMatches(a.type, a.callsign, a.reg, a.hex);
+  }
   publish(parsed, n);
   Serial.printf("adsb: %u aircraft (%s) heap %u KB, block %u KB\n",
                 static_cast<unsigned>(n), src.name,

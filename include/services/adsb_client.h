@@ -38,8 +38,8 @@ struct Aircraft {
   bool rate_known;
   /** Registration, e.g. "G-EUPT" (empty when unknown). */
   char reg[9];
-  /** Aircraft description from the feed's database, e.g. "AIRBUS A-320". */
-  char desc[20];
+  /** Matches the watchlist (worked out once per fetch, not every frame). */
+  bool watched;
 };
 
 constexpr size_t kMaxAircraft = 64;

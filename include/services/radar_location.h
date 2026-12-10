@@ -9,6 +9,9 @@ void init();
 double lat();
 double lon();
 
+/** cos(latitude): scales longitude degrees to km. Cached until lat changes. */
+float cosLat();
+
 /** Parse portal strings, validate, persist to NVS, update runtime values. */
 bool saveFromStrings(const char* lat_str, const char* lon_str);
 

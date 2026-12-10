@@ -142,7 +142,7 @@ void logAircraft(const adsb::Aircraft& p, float dist_km, unsigned long now) {
     routes::cachedRoute(p.callsign, e->route, sizeof(e->route));
   }
   e->military = p.military;
-  e->watched = ui::radar::watchlistMatches(p.type, p.callsign, p.reg, p.hex);
+  e->watched = p.watched;
   e->last_seen_ms = now;
   if (dist_km < e->closest_km) {
     e->closest_km = dist_km;

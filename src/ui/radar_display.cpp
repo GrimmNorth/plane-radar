@@ -246,10 +246,8 @@ void offsetKmFromCenter(float lat, float lon, float* dx_km, float* dy_km,
                         float* dist_km) {
   // Longitude degrees shrink toward the poles; scale by cos(latitude) so
   // east-west distance isn't overstated away from the equator.
-  const float center_lat_rad =
-      static_cast<float>(services::location::lat()) * kDegToRad;
   const float east_km = static_cast<float>(lon - services::location::lon()) *
-                        kKmPerDeg * cosf(center_lat_rad);
+                        kKmPerDeg * services::location::cosLat();
   const float north_km =
       static_cast<float>(lat - services::location::lat()) * kKmPerDeg;
   // Screen-space offset (right/up) for the chosen "top of screen" direction.
@@ -260,7 +258,8 @@ void offsetKmFromCenter(float lat, float lon, float* dx_km, float* dy_km,
 /**
  * Dead-reckon an aircraft's position from its last-fetched fix along its ground
  * track, so it moves smoothly between ADS-B updates. Uses the same flat
- * 1° ≈ 111 km projection as offsetKmFromCenter(), so it round-trips exactly.
+ * projection as offsetKmFromCenter() (111 km per degree, longitude scaled by
+ * cos(latitude)), so it round-trips exactly.
  */
 void extrapolatedLatLon(const services::adsb::Aircraft& plane,
                         unsigned long base_ms, float* lat, float* lon) {
@@ -279,7 +278,11 @@ void extrapolatedLatLon(const services::adsb::Aircraft& plane,
   constexpr float kDegToRad = 0.01745329252f;
   const float rad = plane.track_deg * kDegToRad;  // track: 0 = N, 90 = E
   *lat = plane.lat + (dist_km * cosf(rad)) / kKmPerDeg;
-  *lon = plane.lon + (dist_km * sinf(rad)) / kKmPerDeg;
+  // A degree of longitude is shorter away from the equator (cos(latitude)),
+  // matching offsetKmFromCenter(); without it east-west motion ran slow and
+  // planes jumped forward at each fetch.
+  *lon = plane.lon +
+         (dist_km * sinf(rad)) / (kKmPerDeg * services::location::cosLat());
 }
 
 float innerRingMaxKm() {
@@ -289,18 +292,20 @@ float innerRingMaxKm() {
                      static_cast<float>(radar::kGridOuterRadius));
 }
 
-/** Flat lat/lon as x/y: 1° ≈ 111 km, north = screen up. */
-void latLonToScreen(float lat, float lon, int* out_x, int* out_y) {
-  const float outer_km = radar::rangeCurrent().outer_km;
-  const float px_per_km = static_cast<float>(radar::kGridOuterRadius) / outer_km;
+/** Screen position for a right/up offset already worked out in km. */
+void kmToScreen(float dx_km, float dy_km, int* out_x, int* out_y) {
+  const float px_per_km = static_cast<float>(radar::kGridOuterRadius) /
+                          radar::rangeCurrent().outer_km;
+  *out_x = radar::kCenterX + static_cast<int>(lroundf(dx_km * px_per_km));
+  *out_y = radar::kCenterY - static_cast<int>(lroundf(dy_km * px_per_km));
+}
 
+void latLonToScreen(float lat, float lon, int* out_x, int* out_y) {
   float dx_km = 0.0f;
   float dy_km = 0.0f;
   float dist_km = 0.0f;
   offsetKmFromCenter(lat, lon, &dx_km, &dy_km, &dist_km);
-
-  *out_x = radar::kCenterX + static_cast<int>(lroundf(dx_km * px_per_km));
-  *out_y = radar::kCenterY - static_cast<int>(lroundf(dy_km * px_per_km));
+  kmToScreen(dx_km, dy_km, out_x, out_y);
 }
 
 bool isInsideOuterRingKm(float dist_km) { return dist_km <= innerRingMaxKm(); }
@@ -316,26 +321,18 @@ bool isInsideOuterRing(int x, int y) {
   return distSqFromCenter(x, y) <= max_r * max_r;
 }
 
-/** Rim dot from true bearing; always on screen edge (even if target is 50+ km away). */
-bool beyondRingEdgeDotFromLatLon(float lat, float lon, int* out_x, int* out_y) {
-  float dx_km = 0.0f;
-  float dy_km = 0.0f;
-  float dist_km = 0.0f;
-  offsetKmFromCenter(lat, lon, &dx_km, &dy_km, &dist_km);
-  if (dist_km < 0.01f) {
+/** Rim dot on the screen edge in the aircraft's direction (any distance). */
+bool beyondRingEdgeDot(float dx_km, float dy_km, float dist_km, int* out_x,
+                       int* out_y) {
+  if (dist_km < 0.01f || isInsideOuterRingKm(dist_km)) {
     return false;
   }
-  if (isInsideOuterRingKm(dist_km)) {
-    return false;
-  }
-
-  const int cx = radar::kCenterX;
-  const int cy = radar::kCenterY;
-  const int rim_r = radar::kCenterX - radar::kBeyondRingScreenMarginPx;
-  const float angle_rad = atan2f(dx_km, dy_km);
-
-  *out_x = cx + static_cast<int>(lroundf(sinf(angle_rad) * rim_r));
-  *out_y = cy - static_cast<int>(lroundf(cosf(angle_rad) * rim_r));
+  // Unit vector instead of atan2 + sin + cos: same point, no trig.
+  const float rim_r = static_cast<float>(radar::kCenterX -
+                                         radar::kBeyondRingScreenMarginPx);
+  const float k = rim_r / dist_km;
+  *out_x = radar::kCenterX + static_cast<int>(lroundf(dx_km * k));
+  *out_y = radar::kCenterY - static_cast<int>(lroundf(dy_km * k));
   return true;
 }
 
@@ -344,8 +341,7 @@ void drawBeyondRingDot(int x, int y, uint16_t color) {
 }
 
 bool isWatched(const services::adsb::Aircraft& plane) {
-  return radar::watchlistMatches(plane.type, plane.callsign, plane.reg,
-                                 plane.hex);
+  return plane.watched;
 }
 
 bool showAsMilitary(const services::adsb::Aircraft& plane) {
@@ -1113,7 +1109,7 @@ void drawAircraft() {
     if (isInsideOuterRingKm(dist_km)) {
       int x = 0;
       int y = 0;
-      latLonToScreen(lat, lon, &x, &y);
+      kmToScreen(dx_km, dy_km, &x, &y);
       items[draw_count].index = i;
       items[draw_count].x = x;
       items[draw_count].y = y;
@@ -1124,7 +1120,7 @@ void drawAircraft() {
 
     int dot_x = 0;
     int dot_y = 0;
-    if (!beyondRingEdgeDotFromLatLon(lat, lon, &dot_x, &dot_y)) {
+    if (!beyondRingEdgeDot(dx_km, dy_km, dist_km, &dot_x, &dot_y)) {
       continue;
     }
     dots[dot_count].x = dot_x;

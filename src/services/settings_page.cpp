@@ -729,7 +729,7 @@ void handleData() {
     const float n_km = (a.lat - clat) * 111.0f + d_km * cosf(trk);
     const float e_km = (a.lon - clon) * lon_scale + d_km * sinf(trk);
     const char flag = (a.emergency && opts.emergency) ? 'e'
-                      : ui::radar::watchlistMatches(a.type, a.callsign, a.reg, a.hex)
+                      : a.watched
                           ? 'w'
                       : (a.military && opts.mil) ? 'm'
                                                  : 'n';

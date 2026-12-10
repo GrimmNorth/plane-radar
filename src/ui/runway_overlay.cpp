@@ -16,7 +16,6 @@ namespace ui::runway {
 namespace {
 
 constexpr float kKmPerDeg = 111.0f;
-constexpr float kDegToRad = 3.14159265f / 180.0f;
 constexpr size_t kMaxAirportLabels = 32;
 
 bool s_runway_label_ready = false;
@@ -75,10 +74,8 @@ void offsetKmFromCenter(float lat, float lon, float* dx_km, float* dy_km,
                         float* dist_km) {
   // Longitude degrees shrink toward the poles; scale by cos(latitude) so
   // east-west distance isn't overstated away from the equator.
-  const float center_lat_rad =
-      static_cast<float>(services::location::lat()) * kDegToRad;
   const float east_km = static_cast<float>(lon - services::location::lon()) *
-                        kKmPerDeg * cosf(center_lat_rad);
+                        kKmPerDeg * services::location::cosLat();
   const float north_km =
       static_cast<float>(lat - services::location::lat()) * kKmPerDeg;
   radar::rotateForFacing(east_km, north_km, dx_km, dy_km);
@@ -247,6 +244,62 @@ void drawAirportLabel(lgfx::LGFXBase& gfx,
   drawBoldRunwayLabel(gfx, ap.ident, lx, ly);
 }
 
+// Runways near the radar. Checking all ~4,500 airports is only needed when
+// the location, range or medium-airport setting changes, not on every frame.
+constexpr size_t kMaxNearbyRunways = 160;
+uint16_t s_nearby[kMaxNearbyRunways];
+size_t s_nearby_count = 0;
+bool s_nearby_overflow = false;  // more than fit: fall back to a full scan
+bool s_nearby_valid = false;
+double s_nearby_lat = 0.0;
+double s_nearby_lon = 0.0;
+float s_nearby_radius_km = 0.0f;
+bool s_nearby_medium = false;
+
+bool airportInRange(uint16_t ap_idx, float radius_km, bool medium) {
+  const auto& ap = data::large_airports::kAirports[ap_idx];
+  if (ap.medium && !medium) return false;
+  float dx_km = 0.0f;
+  float dy_km = 0.0f;
+  float dist_km = 0.0f;
+  offsetKmFromCenter(e7ToDeg(ap.lat_e7), e7ToDeg(ap.lon_e7), &dx_km, &dy_km,
+                     &dist_km);
+  return dist_km <= radius_km;
+}
+
+void refreshNearbyRunways(float radius_km, bool medium) {
+  const double lat = services::location::lat();
+  const double lon = services::location::lon();
+  if (s_nearby_valid && lat == s_nearby_lat && lon == s_nearby_lon &&
+      radius_km == s_nearby_radius_km && medium == s_nearby_medium) {
+    return;
+  }
+  s_nearby_valid = true;
+  s_nearby_lat = lat;
+  s_nearby_lon = lon;
+  s_nearby_radius_km = radius_km;
+  s_nearby_medium = medium;
+  s_nearby_count = 0;
+  s_nearby_overflow = false;
+
+  // Runways are grouped by airport, so the range check runs once per airport.
+  int current = -1;
+  bool in_range = false;
+  for (size_t i = 0; i < data::large_airports::kRunwayCount; ++i) {
+    const uint16_t ap_idx = data::large_airports::kRunways[i].airport_idx;
+    if (static_cast<int>(ap_idx) != current) {
+      current = ap_idx;
+      in_range = airportInRange(ap_idx, radius_km, medium);
+    }
+    if (!in_range) continue;
+    if (s_nearby_count == kMaxNearbyRunways) {
+      s_nearby_overflow = true;
+      break;
+    }
+    s_nearby[s_nearby_count++] = static_cast<uint16_t>(i);
+  }
+}
+
 }  // namespace
 
 void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
@@ -255,34 +308,25 @@ void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
   }
   displayFontEnsureLoaded(gfx);
   const float radius_km = radar::fetchRadiusKm();
+  const bool medium = radar::settings().medium_airports;
+  refreshNearbyRunways(radius_km, medium);
 
   uint16_t label_airports[kMaxAirportLabels];
   size_t label_count = 0;
 
-  const bool medium = radar::settings().medium_airports;
-
-  // Runways are grouped by airport in the generated data, so the range check
-  // runs once per airport with no per-airport RAM.
+  const size_t total = s_nearby_overflow ? data::large_airports::kRunwayCount
+                                         : s_nearby_count;
   int current = -1;
-  bool in_range = false;
+  bool in_range = true;
   bool labelled = false;
-  for (size_t i = 0; i < data::large_airports::kRunwayCount; ++i) {
+  for (size_t k = 0; k < total; ++k) {
+    const size_t i = s_nearby_overflow ? k : s_nearby[k];
     const auto& rw = data::large_airports::kRunways[i];
     const uint16_t ap_idx = rw.airport_idx;
     if (static_cast<int>(ap_idx) != current) {
       current = ap_idx;
       labelled = false;
-      const auto& ap = data::large_airports::kAirports[ap_idx];
-      if (ap.medium && !medium) {
-        in_range = false;
-      } else {
-        float dx_km = 0.0f;
-        float dy_km = 0.0f;
-        float dist_km = 0.0f;
-        offsetKmFromCenter(e7ToDeg(ap.lat_e7), e7ToDeg(ap.lon_e7), &dx_km,
-                           &dy_km, &dist_km);
-        in_range = dist_km <= radius_km;
-      }
+      if (s_nearby_overflow) in_range = airportInRange(ap_idx, radius_km, medium);
     }
     if (!in_range) {
       continue;
