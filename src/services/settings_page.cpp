@@ -50,6 +50,25 @@ class Page {
     va_end(ap);
     send(buf, strlen(buf));
   }
+  /** A JSON string value, quoted and escaped. */
+  void jsonString(const char* s) {
+    char buf[200];
+    size_t o = 0;
+    buf[o++] = '"';
+    for (; *s != '\0' && o < sizeof(buf) - 8; ++s) {
+      const unsigned char c = static_cast<unsigned char>(*s);
+      if (c == '"' || c == '\\') {
+        buf[o++] = '\\';
+        buf[o++] = static_cast<char>(c);
+      } else if (c < 0x20) {
+        o += snprintf(buf + o, sizeof(buf) - o, "\\u%04x", c);
+      } else {
+        buf[o++] = static_cast<char>(c);
+      }
+    }
+    buf[o++] = '"';
+    send(buf, o);
+  }
   /** HTML-escape user text (host names, time zone strings). */
   void text(const char* s) {
     char buf[160];
@@ -433,6 +452,33 @@ void handleGet() {
         "<a class='btn ghost' href=/>WiFi &amp; tools</a></div></div></form>");
 
   renderStatus(p);
+  p.raw("<section><h2>Backup</h2>"
+        "<p class=hint>Save your settings to a file, or load them back after a "
+        "reset. The file includes your location, so keep it private. Browser "
+        "updates are never switched on by a restore.</p>"
+        "<div class=bar><div><a class='btn ghost' href=/radar/backup.json>"
+        "Download settings</a>"
+        "<label class='btn ghost'>Restore from file<input type=file "
+        "id=restore accept='.json,application/json' hidden></label></div></div>"
+        "<p class=hint id=restore_msg></p></section>"
+        "<script>"
+        "document.getElementById('restore').onchange=async e=>{"
+        "const m=document.getElementById('restore_msg'),f=e.target.files[0];"
+        "e.target.value='';if(!f)return;"
+        "try{const b=JSON.parse(await f.text());"
+        "if(b._format!=='plane-radar-settings')throw 0;"
+        "if(!confirm('Replace the current settings with this backup?'))return;"
+        // Start from the current settings so a backup from an older version
+        // keeps today's values for anything it doesn't mention.
+        "const cur=await(await fetch('/radar/backup.json',{cache:'no-store'}))"
+        ".json(),all=Object.assign(cur,b),q=new URLSearchParams();"
+        "for(const[k,v]of Object.entries(all)){if(k[0]==='_'||v===false)continue;"
+        "q.append(k,v===true?'on':String(v))}"
+        "const r=await fetch('/radar',{method:'POST',body:q});"
+        "if(!r.ok)throw 0;location='/radar?saved=1'}"
+        "catch(x){m.textContent='Couldn\\'t restore that file. Is it a Plane "
+        "Radar settings backup?'}}"
+        "</script>");
   p.raw("<form method=post action=/radar/reboot "
         "onsubmit=\"return confirm('Restart the radar?')\">"
         "<button class=ghost type=submit>Restart device</button></form>"
@@ -583,6 +629,51 @@ void handlePost() {
 
   srv.sendHeader("Location", "/radar?saved=1");
   srv.send(303, "text/plain", "Saved");
+}
+
+// ----------------------------------------------------------------- backup ---
+
+// Settings as JSON, using the settings form's own field names, so restoring is
+// just posting them back to /radar (the page's script does that). Browser
+// updates are left out on purpose: a restore never switches them on.
+void handleBackup() {
+  WebServer& srv = *s_server;
+  if (refuseBadHost(srv)) return;
+  const ui::radar::Settings s = ui::radar::settingsCopy();
+  auto b = [](bool v) { return v ? "true" : "false"; };
+  srv.sendHeader("Content-Disposition",
+                 "attachment; filename=\"plane-radar-settings.json\"");
+  Page p(srv);
+  p.begin("application/json");
+  p.printf("{\n\"_format\":\"plane-radar-settings\",\"_firmware\":\"%s\",\n",
+           config::kFirmwareVersion);
+  p.printf("\"lat\":\"%.6f\",\"lon\":\"%.6f\",\"range\":%u,\"units\":%d,"
+           "\"runways\":%s,\n",
+           services::location::lat(), services::location::lon(),
+           static_cast<unsigned>(ui::radar::rangeIndex()),
+           ui::radar::useMiles() ? 1 : 0, b(ui::radar::showRunways()));
+  p.printf("\"facing\":%u,\"max_alt\":%ld,\"alt_colours\":%s,\"trails\":%s,"
+           "\"symbols\":%s,\"focus\":%s,\"clock\":%s,\"idle_stats\":%s,"
+           "\"climb\":%s,\"sweep\":%s,\n",
+           s.facing, static_cast<long>(s.max_alt_ft), b(s.alt_colours),
+           b(s.trails), b(s.symbols), b(s.focus), b(s.idle_clock),
+           b(s.idle_stats), b(s.climb_arrows), b(s.sweep));
+  p.printf("\"label_count\":%u,\"short_labels\":%s,\"text_scale\":%u,"
+           "\"medium_airports\":%s,\"routes\":%s,\n",
+           s.label_count, b(s.short_labels), s.text_scale,
+           b(s.medium_airports), b(s.routes));
+  p.printf("\"mil\":%s,\"mil_flash\":%s,\"emergency\":%s,\"overhead\":%u,"
+           "\"watch\":%s,\"watchlist\":",
+           b(s.mil), b(s.mil_flash), b(s.emergency), s.overhead_km, b(s.watch));
+  p.jsonString(s.watchlist);
+  p.printf(",\n\"night\":%s,\"night_start\":%u,\"night_end\":%u,\"tz_custom\":",
+           b(s.night), s.night_start, s.night_end);
+  p.jsonString(s.tz);
+  p.printf(",\n\"messages\":%s,\"backup_sources\":%s,\"nightly_restart\":%s,"
+           "\"restart_hour\":%u\n}\n",
+           b(s.messages), b(s.backup_sources), b(s.nightly_restart),
+           s.restart_hour);
+  p.end();
 }
 
 void handleReboot() {
@@ -824,6 +915,7 @@ void registerRoutes(WebServer& server) {
   server.on("/radar/log", HTTP_GET, handleLog);
   server.on("/radar/live", HTTP_GET, handleLive);
   server.on("/radar/data.json", HTTP_GET, handleData);
+  server.on("/radar/backup.json", HTTP_GET, handleBackup);
   server.on("/radar/message", handleMessage);  // GET or POST
   server.addHandler(new OtaGuard());  // WebServer frees it with the server
   server.addHandler(new PortalGuard());

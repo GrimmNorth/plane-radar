@@ -1,4 +1,5 @@
-# Tag a release (v1.0.0) to attach firmware to GitHub Releases.
+# Tag a release (e.g. v3.9) to build the firmware and attach it to a GitHub
+# Release. The tag must match kFirmwareVersion in include/config.h.
 name: Release
 
 on:
@@ -36,10 +37,19 @@ jobs:
       - name: Install PlatformIO
         run: pip install --upgrade platformio
 
+      - name: Check tag matches firmware version
+        if: github.event_name == 'push'
+        run: |
+          FW=$(sed -n 's/.*kFirmwareVersion\[\] = "\(.*\)";.*/\1/p' include/config.h)
+          if [[ "${GITHUB_REF_NAME}" != "v${FW}" ]]; then
+            echo "Tag ${GITHUB_REF_NAME} doesn't match firmware version v${FW} in include/config.h"
+            exit 1
+          fi
+
       - name: Build and merge
         run: |
-          pio run -e supermini
-          pio run -t merge -e supermini
+          pio run -e esp32dev
+          pio run -t merge -e esp32dev
 
       - name: Package release files
         run: |
@@ -48,8 +58,11 @@ jobs:
             VERSION="manual-${GITHUB_SHA::7}"
           fi
           mkdir -p dist
-          cp .pio/build/supermini/firmware-merged.bin "dist/plane-radar-${VERSION}.bin"
-          sha256sum "dist/plane-radar-${VERSION}.bin" > "dist/plane-radar-${VERSION}.bin.sha256"
+          # Full image: first USB / web-serial flash, at offset 0x0.
+          cp .pio/build/esp32dev/firmware-merged.bin "dist/plane-radar-${VERSION}-full.bin"
+          # App only: browser (OTA) updates.
+          cp .pio/build/esp32dev/firmware.bin "dist/plane-radar-${VERSION}-ota.bin"
+          (cd dist && sha256sum *.bin > SHA256SUMS)
           echo "version=${VERSION}" >> "$GITHUB_ENV"
 
       - name: Publish GitHub Release

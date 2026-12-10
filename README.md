@@ -1,19 +1,17 @@
 # Plane Radar
 
-<img width="800" height="450" alt="plane-radar" src="https://github.com/user-attachments/assets/716d0992-dab8-47ba-8f1a-2aec7f607419" />
+Firmware for an **ESP32 DevKit V1** (classic ESP32, 4 MB flash) and a **1.28″ round GC9A01** display (240×240). It shows a sonar-style **ADS-B radar** of the aircraft around your location, with a WiFi setup portal and a settings page in the browser.
 
-**3D printed case (STL + assembly):** [MakerWorld](https://makerworld.com/en/models/2872376-esp32-plane-radar-live-ads-b-on-a-round-display#profileId-3207083) · **Firmware:** [Releases](https://github.com/MatixYo/ESP32-Plane-Radar/releases)
-
-Firmware for an **ESP32-C3 Super Mini** and a **1.28″ round GC9A01** display (240×240). Shows a circular **ADS-B radar** around your configured location, with **WiFiManager** for first-time setup.
+This is a fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar) (MIT licence), reworked for the ESP32 DevKit. For the original ESP32-C3 Super Mini build and its 3D-printed case, see that project.
 
 ## What it does
 
-1. **Wi‑Fi setup** (if needed) — captive portal on AP **`PlaneRadar-Setup`**
-2. **Radar** — live aircraft from [adsb.fi](https://opendata.adsb.fi/) on a sonar-style grid
+1. **WiFi setup** (if needed): captive portal on the access point **`PlaneRadar-Setup`**
+2. **Radar**: live aircraft from [adsb.fi](https://opendata.adsb.fi/) (backup: [adsb.lol](https://adsb.lol/)), with routes, alerts, runways, night mode and daily stats
 
-After Wi‑Fi is saved, the device reconnects automatically; the radar runs in the main loop with periodic ADS-B updates (~5 s).
+After WiFi is saved the radar reconnects by itself. Aircraft data is fetched every 5 s on a background task, and the screen redraws 4 times a second with positions dead-reckoned in between.
 
-## Controls (BOOT, GPIO 9, active LOW)
+## Controls (BOOT button, GPIO 0)
 
 | Action | Effect |
 |--------|--------|
@@ -22,7 +20,7 @@ After Wi‑Fi is saved, the device reconnects automatically; the radar runs in t
 | **Tap at night** | Wake the screen for a minute while night mode has it off |
 | **Hold 3 s** | Clear Wi‑Fi, location, and all settings; reboot into setup portal |
 
-During setup you can also hold BOOT at power-on to force a credential reset (same as the long press).
+Don't hold BOOT while plugging the radar in: on the ESP32 that starts the chip's USB flashing mode instead of the firmware. Hold it once the radar is running.
 
 ## Wi‑Fi setup portal
 
@@ -35,7 +33,7 @@ During setup you can also hold BOOT at power-on to force a credential reset (sam
 **Reconfigure anytime** (after the device is on your network):
 
 1. Open **`http://plane-radar.local`** or **`http://<device-ip>`** (e.g. from your router or serial log at boot)
-2. Change Wi‑Fi, location, units, or runway overlay; save
+2. Change WiFi or location; everything else is on the radar settings page
 
 The same portal runs on the setup AP and on the device’s LAN IP while connected to Wi‑Fi. mDNS hostname is `plane-radar` → **plane-radar.local** (`kPortalHostname` in `config.h`). Some clients resolve `.local` slowly; use the IP if needed.
 
@@ -65,9 +63,11 @@ Below the form: status (aircraft, network, time, data feed, uptime, last restart
 - **Live view** (`/radar/live`) — a north-up mirror of the radar in the browser, refreshed every 2 s (JSON at `/radar/data.json`)
 - **Spotted log** (`/radar/log`) — the last 50 aircraft with time, type, route and closest approach
 
+**Backup and restore:** **Download settings** saves every setting (including your location) to `plane-radar-settings.json`; **Restore from file** loads one back, for example after a reset. A restore never switches on browser updates. Settings a backup doesn't mention (from an older version) keep their current values.
+
 **Messages** (off by default — turn on under System): `http://plane-radar.local/radar/message?text=Hello&seconds=20` shows a banner on the screen (GET or POST).
 
-**Browser updates (esp32dev):** this environment uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash with it, tick **Allow firmware updates from the browser** in Radar settings, upload `.pio/build/esp32dev/firmware.bin` on the portal's **Update** page, then untick it again — while it's on, anyone on your WiFi can install firmware.
+**Browser updates:** the firmware uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash, tick **Allow firmware updates from the browser** in Radar settings, upload `.pio/build/esp32dev/firmware.bin` on the portal's **Update** page, then untick it again — while it's on, anyone on your WiFi can install firmware.
 
 After a reset, the device reboots and shows the setup screen immediately (no “Connecting” loop on stale credentials).
 
@@ -95,7 +95,7 @@ Preset and miles/km choice persist across reboot (`planeradar` NVS namespace).
 ### Runways
 
 - Airports from OurAirports (`large_airport`, plus `medium_airport` when **Include medium airports** is on); all open runway strips in range (helipads excluded)
-- Teal runway lines with one ICAO label per airport (e.g. `KJFK`); toggle in the Wi‑Fi setup portal
+- Teal runway lines with one ICAO label per airport (e.g. `EHAM`); toggle on the radar settings page
 - Update the embedded list: `python3 scripts/build_large_airports.py` (or pass local `airports.csv runways.csv`)
 
 ### Aircraft
@@ -164,7 +164,9 @@ include/
 data/
   ui_font.vlw              — embedded smooth UI font (Noto Sans Bold)
 scripts/
-  build_large_airports.py
+  build_large_airports.py  — regenerates the airport/runway data
+  merge_firmware.py        — PlatformIO "merge" target (single flashable image)
+  merge-firmware.sh
 src/
   main.cpp
   data/
@@ -174,69 +176,67 @@ src/
   services/
 ```
 
-## Wiring (GC9A01 ↔ ESP32-C3 Super Mini)
+## Wiring (GC9A01 ↔ ESP32 DevKit V1)
 
-| Display | ESP32-C3 |
-|---------|----------|
+| Display | ESP32 |
+|---------|-------|
 | VCC | 3V3 |
 | GND | GND |
-| RST | GPIO **0** |
-| CS | GPIO **1** |
-| DC | GPIO **10** |
-| SDA (MOSI) | GPIO **3** |
-| SCL (SCLK) | GPIO **4** |
-| BOOT (user) | GPIO **9** |
+| SCL (SCLK) | GPIO **18** |
+| SDA (MOSI) | GPIO **23** |
+| CS | GPIO **5** |
+| DC | GPIO **16** |
+| RST | GPIO **17** |
 
-## Build
+The on-board **BOOT** button (GPIO 0) is the only control. The backlight pin, if your module has one, goes to 3V3.
+
+## Build and flash
+
+With [PlatformIO](https://platformio.org/) and the board on USB:
 
 ```bash
-pio run -t upload
+pio run -e esp32dev -t upload
 pio device monitor
 ```
 
-- PlatformIO env: **`supermini`**
+- PlatformIO env: **`esp32dev`** (the only one)
 - Serial: **115200** baud
-- USB CDC on boot enabled in `platformio.ini` for the Super Mini
+- The first USB flash also writes the two-slot partition table; settings and WiFi live in NVS and survive later flashes
 
-### Web-flashable release image
+### Web-flashable image
 
-Single `.bin` for [esptool-js](https://espressif.github.io/esptool-js/) and similar tools (ESP32-C3, 4 MB, flash at **0x0**):
-
-```bash
-chmod +x scripts/merge-firmware.sh   # once
-./scripts/merge-firmware.sh
-```
-
-Writes `release/plane-radar-merged.bin`. Skip rebuild if firmware is already built:
+A single `.bin` for [esptool-js](https://espressif.github.io/esptool-js/) and similar browser flashers (ESP32, 4 MB, flash at **0x0**):
 
 ```bash
-./scripts/merge-firmware.sh --no-build
+./scripts/merge-firmware.sh            # writes release/plane-radar-merged.bin
+./scripts/merge-firmware.sh --no-build # merge only
 ```
 
-Or via PlatformIO only (output: `.pio/build/supermini/firmware-merged.bin`):
+Or with PlatformIO alone (output: `.pio/build/esp32dev/firmware-merged.bin`):
 
 ```bash
-pio run -e supermini
-pio run -t merge -e supermini
+pio run -e esp32dev
+pio run -t merge -e esp32dev
 ```
-
-Put the board in download mode (hold **BOOT**, tap **RESET**), then flash with Chrome/Edge over USB.
 
 ### CI and releases (GitHub Actions)
 
 | Workflow | When | Output |
 |----------|------|--------|
-| [Build](.github/workflows/build.yml) | Push / PR to `main` | Artifact `plane-radar-supermini` (merged + split `.bin` files, ~90 days) |
-| [Release](.github/workflows/release.yml) | Git tag `v*` (e.g. `v1.0.0`) | GitHub Release asset `plane-radar-v1.0.0.bin` + `.sha256` |
+| [Build](.github/workflows/build.yml) | Push / PR to `main` | Artifact `plane-radar-esp32dev` (merged + split `.bin` files, ~90 days) |
+| [Release](.github/workflows/release.yml) | Tag `v*` (e.g. `v3.9`) | Release assets `plane-radar-v3.9-full.bin`, `plane-radar-v3.9-ota.bin` and `SHA256SUMS` |
 
-To ship a version users can download:
+To publish a version, set `kFirmwareVersion` in `include/config.h`, commit, then tag it (the release fails if the tag and version don't match):
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v3.9
+git push origin v3.9
 ```
 
-The release workflow builds firmware in CI and attaches the merged image to the release. Download from **Releases** on GitHub, then flash at **0x0** (ESP32-C3, 4 MB).
+From a release:
+
+- **`-full.bin`**: first install, flashed over USB at **0x0**
+- **`-ota.bin`**: later updates, uploaded on the portal's **Update** page (turn on browser updates first, off again after)
 
 ## Dependencies
 
