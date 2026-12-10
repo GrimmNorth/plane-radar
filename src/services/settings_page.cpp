@@ -407,7 +407,8 @@ void handleGet() {
              "answering, back after 10 minutes");
   p.checkbox("ota", "Allow firmware updates from the browser", s.ota,
              "Upload <code>firmware.bin</code> on the <a href=/update>update "
-             "page</a> instead of plugging in USB");
+             "page</a> instead of plugging in USB. Leave off unless updating: "
+             "anyone on your WiFi could use it");
   p.checkbox("nightly_restart", "Restart every night", s.nightly_restart,
              "A quick, quiet reboot to start each day with fresh memory");
   p.checkbox("messages", "Show messages on the screen", s.messages,
@@ -445,8 +446,36 @@ void copyArg(WebServer& srv, const char* name, char* out, size_t len) {
   out[len - 1] = '\0';
 }
 
+// Browsers add Origin (and usually Referer) to form posts and fetches. If
+// either names a different site than the one being asked, another page is
+// trying to change the radar behind the user's back: refuse. Requests with
+// neither header (curl, Home Assistant, shortcuts) are let through.
+bool sameSite(WebServer& srv) {
+  const String host = srv.hostHeader();
+  for (const char* name : {"Origin", "Referer"}) {
+    if (!srv.hasHeader(name)) continue;
+    const String v = srv.header(name);
+    if (v.isEmpty()) continue;
+    const int scheme = v.indexOf("://");
+    if (scheme < 0) return false;  // includes "null" (sandboxed pages)
+    const int start = scheme + 3;
+    int end = v.indexOf('/', start);
+    if (end < 0) end = v.length();
+    if (!v.substring(start, end).equalsIgnoreCase(host)) return false;
+  }
+  return true;
+}
+
+bool refuseCrossSite(WebServer& srv) {
+  if (sameSite(srv)) return false;
+  Serial.println("Settings: refused a request from another website");
+  srv.send(403, "text/plain", "Refused: request came from another website");
+  return true;
+}
+
 void handlePost() {
   WebServer& srv = *s_server;
+  if (refuseCrossSite(srv)) return;
 
   // Location / range / units live in their own modules.
   if (srv.hasArg("lat") && srv.hasArg("lon")) {
@@ -516,6 +545,7 @@ void handlePost() {
 }
 
 void handleReboot() {
+  if (refuseCrossSite(*s_server)) return;
   s_server->send(200, "text/html",
                  "<meta http-equiv=refresh content='8;url=/radar'>"
                  "<body style='background:#04101c;color:#e6f1f8;font-family:"
@@ -535,7 +565,7 @@ void handleLog() {
   p.begin();
   p.raw(kHead);
   p.raw("<section><h2>Spotted log</h2><p class=hint>The last 50 aircraft, "
-        "newest first, with their closest point to you. Cleared on restart."
+        "newest first, with their closest point to you. Kept through restarts; cleared if the power is cut."
         "</p><table><tr><th>Time</th><th>Flight</th><th>Type</th><th>Route</th>"
         "<th>Closest</th></tr>");
   for (size_t i = 0; i < n; ++i) {
@@ -614,6 +644,20 @@ void handleLive() {
   p.end();
 }
 
+// Callsigns come from the internet: keep only characters that can't break
+// the JSON (or anything that reads it).
+void cleanText(const char* in, char* out, size_t len) {
+  size_t j = 0;
+  for (size_t i = 0; in[i] != '\0' && j + 1 < len; ++i) {
+    const char c = in[i];
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '>') {
+      out[j++] = c;
+    }
+  }
+  out[j] = '\0';
+}
+
 void handleData() {
   services::adsb::Aircraft* planes = services::adsb::loopScratch();
   unsigned long base_ms = 0;
@@ -649,12 +693,16 @@ void handleData() {
     if (opts.routes && a.has_flight) {
       services::routes::cachedRoute(a.callsign, route, sizeof(route));
     }
+    char cs[sizeof(a.callsign)];
+    cleanText(a.callsign, cs, sizeof(cs));
+    char rt[sizeof(route)];
+    cleanText(route, rt, sizeof(rt));
     char alt[16] = "null";
     if (a.alt_known) snprintf(alt, sizeof(alt), "%ld", static_cast<long>(a.alt_ft));
     p.printf("%s{\"cs\":\"%s\",\"e\":%.2f,\"n\":%.2f,\"trk\":%d,\"alt\":%s,"
              "\"rt\":\"%s\",\"f\":\"%c\"}",
-             i == 0 ? "" : ",", a.callsign, e_km, n_km,
-             static_cast<int>(lroundf(a.track_deg)), alt, route, flag);
+             i == 0 ? "" : ",", cs, e_km, n_km,
+             static_cast<int>(lroundf(a.track_deg)), alt, rt, flag);
   }
   p.raw("]}");
   p.end();
@@ -664,6 +712,7 @@ void handleData() {
 
 void handleMessage() {
   WebServer& srv = *s_server;
+  if (refuseCrossSite(srv)) return;
   if (!srv.hasArg("text")) {
     srv.send(400, "application/json", "{\"ok\":false,\"error\":\"text missing\"}");
     return;
@@ -704,6 +753,8 @@ class OtaGuard : public RequestHandler {
 
 void registerRoutes(WebServer& server) {
   s_server = &server;
+  static const char* kHeaders[] = {"Origin", "Referer"};
+  server.collectHeaders(kHeaders, 2);  // for refuseCrossSite
   server.on("/radar", HTTP_GET, handleGet);
   server.on("/radar", HTTP_POST, handlePost);
   server.on("/radar/reboot", HTTP_POST, handleReboot);

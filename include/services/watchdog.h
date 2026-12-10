@@ -15,4 +15,11 @@ void loop();
 /** Why the radar last restarted, for the settings page. */
 const char* lastRestartReason();
 
+/**
+ * True after a restart the watchdog made itself (nightly, no data, low
+ * memory). Those happen unattended, so boot keeps the screen dark until
+ * night mode has checked the time.
+ */
+bool quietBoot();
+
 }  // namespace services::watchdog

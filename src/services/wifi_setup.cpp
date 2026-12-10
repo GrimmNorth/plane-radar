@@ -17,6 +17,7 @@
 #include "config.h"
 #include "services/radar_location.h"
 #include "services/settings_page.h"
+#include "ui/radar_display.h"
 #include "ui/radar_options.h"
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
@@ -359,6 +360,7 @@ bool openConfigPortal() {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   delay(50);
+  ui::radarDisplayWake();  // a quiet (dark) boot must still show setup
   statusScreenPortal();
   s_wm.setConfigPortalBlocking(false);
   s_wm.startConfigPortal(config::kPortalApName);

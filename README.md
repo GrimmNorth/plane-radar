@@ -54,7 +54,11 @@ The page shows the basics first; the extras sit under **More settings**. Out of 
 | **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
 | **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
-| **System** | Backup data feed ([adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser; optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low, and the status panel shows why it last restarted and turns the memory line amber when it's tight. On-screen messages (see below) |
+| **System** | Backup data feed ([adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser (off by default); optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low; after 3 no-data restarts in a row it waits 30 minutes between tries, so a feed outage doesn't cause a restart loop. The status panel shows why it last restarted and turns the memory line amber when it's tight. On-screen messages (see below) |
+
+Restarts the radar does itself (nightly or watchdog) keep today's stats and the spotted log; cutting the power clears them. With night mode on, those restarts also keep the screen dark until the clock is set and night mode has checked the time (pressing the button shows the radar straight away).
+
+The settings page refuses changes, restarts and messages sent from other websites (a request carrying another site's `Origin`/`Referer` header). Requests with neither header, like `curl` or Home Assistant, still work. The WiFi portal pages themselves aren't covered, so keep the radar on a network you trust.
 
 Below the form: status (aircraft, network, time, data feed, uptime, last restart, memory), today's stats (planes seen, highest, lowest, fastest, closest) and links to:
 
@@ -63,7 +67,7 @@ Below the form: status (aircraft, network, time, data feed, uptime, last restart
 
 **Messages:** `http://plane-radar.local/radar/message?text=Hello&seconds=20` shows a banner on the screen (GET or POST).
 
-**Browser updates (esp32dev):** this environment uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash with it, upload `.pio/build/esp32dev/firmware.bin` on the portal's **Update** page.
+**Browser updates (esp32dev):** this environment uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash with it, tick **Allow firmware updates from the browser** in Radar settings, upload `.pio/build/esp32dev/firmware.bin` on the portal's **Update** page, then untick it again — while it's on, anyone on your WiFi can install firmware.
 
 After a reset, the device reboots and shows the setup screen immediately (no “Connecting” loop on stale credentials).
 

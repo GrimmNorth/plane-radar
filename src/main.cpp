@@ -38,6 +38,23 @@ constexpr unsigned long kNightPeekMs = 60000;
 bool g_asleep = false;
 unsigned long g_peek_until_ms = 0;
 unsigned long g_last_night_check_ms = 0;
+// Quiet boot: after an unattended restart (nightly, watchdog) with night mode
+// on, the screen stays dark until the clock is set and night mode has checked
+// the time, so a 4am restart doesn't light up the room.
+bool g_quiet_boot = false;
+unsigned long g_quiet_since_ms = 0;
+constexpr unsigned long kQuietBootMaxMs = 90UL * 1000UL;
+
+void endQuietBoot(bool wake) {
+  if (!g_quiet_boot) return;
+  g_quiet_boot = false;
+  g_last_night_check_ms = 0;  // check night mode straight away
+  if (wake && g_asleep) {
+    ui::radarDisplayWake();
+    g_asleep = false;
+    g_radar_visible = false;  // forces a full redraw
+  }
+}
 
 void showRadarIfConnected() {
   if (WiFi.status() != WL_CONNECTED) {
@@ -70,6 +87,10 @@ void onDoubleTap() {
 void handleBootButton() {
   bootButtonPollLongPress();
   if (bootButtonConsumeTap()) {
+    if (g_quiet_boot) {
+      endQuietBoot(true);  // someone's there: show the radar
+      return;
+    }
     if (g_asleep) {
       // Night mode: wake for a minute instead of changing anything.
       g_peek_until_ms = millis() + kNightPeekMs;
@@ -93,6 +114,18 @@ void handleBootButton() {
 }
 
 void updateNightMode() {
+  if (g_quiet_boot) {
+    struct tm now;
+    if (services::clock::localTime(&now)) {
+      endQuietBoot(false);  // clock set: let night mode decide below
+    } else if (millis() - g_quiet_since_ms >= kQuietBootMaxMs) {
+      Serial.println("Quiet boot: no time yet, screen on");
+      endQuietBoot(true);
+      return;
+    } else {
+      return;
+    }
+  }
   if (millis() - g_last_night_check_ms < 1000UL && g_last_night_check_ms != 0) {
     return;
   }
@@ -145,20 +178,36 @@ void setup() {
   services::watchdog::init();
 
   bootButtonInit();
+  ui::radar::optionsInit();  // before the display: night mode decides quiet boot
   displayInit();
+  if (services::watchdog::quietBoot() && ui::radar::settings().night) {
+    Serial.println("Quiet boot: screen stays dark until night mode has checked");
+    ui::radarDisplaySleep();
+    g_asleep = true;
+    g_quiet_boot = true;
+    g_quiet_since_ms = millis();
+  }
   if (wifiShowsSetupScreenOnBoot()) {
     statusScreenPortal();
   }
   services::location::init();
   ui::radar::rangeInit();
-  ui::radar::optionsInit();
   services::adsb::init();
   services::routes::init();
   services::stats::init();
 
-  if (wifiSetupConnect()) {
+  const bool online = wifiSetupConnect();
+  if (g_quiet_boot) {
+    if (online) {
+      ui::radarDisplaySleep();  // dark again if the setup portal woke it
+      g_quiet_since_ms = millis();
+    } else {
+      endQuietBoot(true);  // no WiFi: show the error screen
+    }
+  }
+  if (online) {
     services::clock::begin();
-    showRadarIfConnected();
+    if (!g_asleep) showRadarIfConnected();
   }
 
   // Start the background ADS-B fetch (pinned to core 0, away from the render
@@ -179,6 +228,9 @@ void loop() {
 
     if (g_wifi_down_since == 0) {
       g_wifi_down_since = millis();
+    }
+    if (g_quiet_boot && millis() - g_quiet_since_ms >= kQuietBootMaxMs) {
+      endQuietBoot(true);  // WiFi trouble: show it rather than stay dark
     }
 
     const unsigned long down_ms = millis() - g_wifi_down_since;

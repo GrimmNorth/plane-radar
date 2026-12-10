@@ -153,9 +153,14 @@ void saveSettings(const Settings& in) {
 
 bool watchlistMatches(const char* type, const char* callsign, const char* reg,
                       const char* hex) {
-  if (!s_settings.watch) return false;
+  // Called from the fetch task while the settings page may be saving: copy
+  // under the lock so we never read a half-written list.
   char list[sizeof(s_settings.watchlist)];
+  lock();
+  const bool on = s_settings.watch;
   strncpy(list, s_settings.watchlist, sizeof(list));
+  unlock();
+  if (!on) return false;
   list[sizeof(list) - 1] = '\0';
   char* save = nullptr;
   for (char* tok = strtok_r(list, ", ", &save); tok != nullptr;
