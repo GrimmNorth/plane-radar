@@ -10,6 +10,9 @@ namespace config {
 constexpr char kPortalApName[] = "PlaneRadar-Setup";
 constexpr char kPortalIp[] = "192.168.4.1";
 /** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
+/** Shown in the boot log, the settings page status and the portal title. */
+constexpr char kFirmwareVersion[] = "3.7";
+
 constexpr char kPortalHostname[] = "plane-radar";
 constexpr char kPortalHostUrl[] = "plane-radar.local";
 

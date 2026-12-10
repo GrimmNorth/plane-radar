@@ -8,21 +8,23 @@ namespace data::large_airports {
 
 struct Airport {
   char ident[5];
+  uint8_t medium;  // 1 = medium_airport, 0 = large_airport
   int32_t lat_e7;
   int32_t lon_e7;
 };
 
+// Grouped by airport_idx (all runways of one airport are adjacent).
 struct Runway {
-  uint16_t airport_idx;
   int32_t le_lat_e7;
   int32_t le_lon_e7;
   int32_t he_lat_e7;
   int32_t he_lon_e7;
+  uint16_t airport_idx;
   uint16_t length_m;
 };
 
-constexpr size_t kAirportCount = 1166;
-constexpr size_t kRunwayCount = 1706;
+constexpr size_t kAirportCount = 4452;
+constexpr size_t kRunwayCount = 6437;
 
 extern const Airport kAirports[];
 extern const Runway kRunways[];

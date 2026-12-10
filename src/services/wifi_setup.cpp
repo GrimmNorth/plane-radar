@@ -218,6 +218,7 @@ void ensureWifiManager() {
   s_wm.setAPStaticIPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
                            IPAddress(255, 255, 255, 0));
   s_wm.setHostname(config::kPortalHostname);
+  s_wm.setTitle(String("Plane Radar v") + config::kFirmwareVersion);
   s_wm.setAPCallback(onConfigPortalApStarted);
   // Radar settings live on their own page (/radar); the menu button links
   // to it and the route is added whenever WiFiManager (re)creates its server.

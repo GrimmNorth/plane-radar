@@ -45,11 +45,11 @@ The Wi‑Fi page only asks for **latitude / longitude** besides the network. Eve
 
 Open **`http://plane-radar.local/radar`** (or **`http://<device-ip>/radar`**, or the **Radar settings** button on the portal home page). Changes apply straight away — no restart. Settings are stored in NVS.
 
-The page shows the basics first; the extras sit under **More settings**. Out of the box the screen is kept simple: only the nearest 4 aircraft are labelled, labels show the callsign and route (the highlighted plane also gets type and altitude), and altitude colours, trails, climb arrows and the sweep are off. Military and watchlist aircraft share one pink highlight with `MIL` or `WATCH` under the callsign; emergencies are red.
+The page shows the basics first; the extras sit under **More settings**. Out of the box the screen is kept simple: only the nearest 4 aircraft are labelled, labels show the callsign and route (the highlighted plane also gets type and altitude), and altitude colours, trails, climb arrows and the sweep are off. Military and watchlist aircraft share one pink highlight with `MIL` or `WATCH` under the callsign; emergencies are red. Labels shift above, below or to the other side of a plane to avoid covering each other, nearest planes first. **No labels** shows symbols only (an emergency still gets its label). The firmware version is shown in the status panel, the portal title and the boot log.
 
 | Section | Options |
 |---------|---------|
-| **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay |
+| **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay (optionally including medium airports) |
 | **Display** | Which direction is at the top of the screen, altitude ceiling, how many aircraft to label, short labels, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, radar sweep, clock when no aircraft are inside the rings (with a “planes today” count) |
 | **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
@@ -90,9 +90,9 @@ Preset and miles/km choice persist across reboot (`planeradar` NVS namespace).
 
 ### Runways
 
-- Major airports from OurAirports (`large_airport`); all open runway strips in range (helipads excluded)
+- Airports from OurAirports (`large_airport`, plus `medium_airport` when **Include medium airports** is on); all open runway strips in range (helipads excluded)
 - Teal runway lines with one ICAO label per airport (e.g. `KJFK`); toggle in the Wi‑Fi setup portal
-- Update the embedded list: `python3 scripts/build_large_airports.py`
+- Update the embedded list: `python3 scripts/build_large_airports.py` (or pass local `airports.csv runways.csv`)
 
 ### Aircraft
 

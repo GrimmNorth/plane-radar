@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "config.h"
 #include "services/adsb_client.h"
 #include "services/clock.h"
 #include "services/radar_location.h"
@@ -199,12 +200,14 @@ void renderStatus(Page& p) {
     strftime(clock, sizeof(clock), "%H:%M %a %d %b", &t);
   }
   p.printf(
-      "<dl><dt>Aircraft</dt><dd>%u in view</dd>"
+      "<dl><dt>Firmware</dt><dd>v%s</dd>"
+      "<dt>Aircraft</dt><dd>%u in view</dd>"
       "<dt>Network</dt><dd>%s &middot; %s &middot; %d dBm</dd>"
       "<dt>Time</dt><dd>%s</dd><dt>Data feed</dt><dd>%s</dd>"
       "<dt>Up</dt><dd>%lud %luh %lum</dd>"
       "<dt>Last restart</dt><dd>%s</dd>"
       "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd></dl>",
+      config::kFirmwareVersion,
       static_cast<unsigned>(services::adsb::aircraftCount()),
       WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
       static_cast<int>(WiFi.RSSI()), clock, services::adsb::activeSourceName(),
@@ -281,6 +284,8 @@ void handleGet() {
   p.selectEnd();
   p.raw("</div>");
   p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
+  p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
+             "Regional airports too, not just the big ones");
   p.sectionEnd();
 
   // --- Display (the basics) ---
@@ -308,6 +313,7 @@ void handleGet() {
   p.option(6, "Nearest 6 aircraft", s.label_count);
   p.option(10, "Nearest 10 aircraft", s.label_count);
   p.option(0, "Every aircraft", s.label_count);
+  p.option(ui::radar::kNoLabels, "No labels (symbols only)", s.label_count);
   p.selectEnd();
   p.checkbox("short_labels", "Short labels", s.short_labels,
              "Callsign and route only. The highlighted plane also shows "
@@ -476,6 +482,7 @@ void handlePost() {
   s.routes = srv.hasArg("routes");
   s.label_count = static_cast<uint8_t>(argLong(srv, "label_count", s.label_count));
   s.short_labels = srv.hasArg("short_labels");
+  s.medium_airports = srv.hasArg("medium_airports");
   s.night = srv.hasArg("night");
   s.night_start = static_cast<uint8_t>(argLong(srv, "night_start", s.night_start));
   s.night_end = static_cast<uint8_t>(argLong(srv, "night_end", s.night_end));

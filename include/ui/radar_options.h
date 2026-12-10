@@ -10,6 +10,9 @@ namespace ui::radar {
  * Location, range, units and runways live in their own modules
  * (radar_location, radar_range); everything else lives here.
  */
+/** label_count value meaning "symbols only". */
+constexpr uint8_t kNoLabels = 255;
+
 struct Settings {
   // --- Display ---
   /** Hide aircraft above this altitude (feet). 0 = no limit. */
@@ -32,8 +35,11 @@ struct Settings {
   bool climb_arrows = false;
   /** Rotating radar sweep line (looks only). */
   bool sweep = false;
-  /** Label only this many of the nearest aircraft. 0 = label all. */
+  /** Label only this many of the nearest aircraft. 0 = label all,
+   *  kNoLabels = none (emergencies still get one). */
   uint8_t label_count = 4;
+  /** Also draw runways of medium airports (needs the runway overlay on). */
+  bool medium_airports = false;
   /** Callsign and route only; the highlighted plane still gets the full label. */
   bool short_labels = true;
 

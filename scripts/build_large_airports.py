@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Build runway dataset from OurAirports (large_airport only)."""
+"""Build runway dataset from OurAirports (large and medium airports).
+
+Usage: build_large_airports.py [airports.csv runways.csv]
+With no arguments the CSVs are downloaded from the ourairports-data repo.
+Medium airports carry a flag so the firmware can hide them (setting).
+"""
 
 from __future__ import annotations
 
 import csv
 import io
+import sys
 import urllib.request
 from pathlib import Path
 
@@ -21,9 +27,12 @@ RUNWAYS_URL = (
     "runways.csv"
 )
 
-def fetch_csv(url: str) -> list[dict[str, str]]:
-    with urllib.request.urlopen(url, timeout=60) as resp:
-        text = resp.read().decode("utf-8")
+def fetch_csv(url: str, local: str | None = None) -> list[dict[str, str]]:
+    if local:
+        text = Path(local).read_text(encoding="utf-8")
+    else:
+        with urllib.request.urlopen(url, timeout=60) as resp:
+            text = resp.read().decode("utf-8")
     return list(csv.DictReader(io.StringIO(text)))
 
 
@@ -58,16 +67,22 @@ def is_helipad(row: dict[str, str]) -> bool:
     return length_ft < 2500
 
 
-def build_dataset() -> tuple[
-    list[tuple[str, int, int]],
+KEEP_TYPES = {"large_airport": 0, "medium_airport": 1}
+
+
+def build_dataset(
+    airports_csv: str | None = None, runways_csv: str | None = None
+) -> tuple[
+    list[tuple[str, int, int, int]],
     list[tuple[int, int, int, int, int, int]],
 ]:
-    airports = fetch_csv(AIRPORTS_URL)
-    runways = fetch_csv(RUNWAYS_URL)
+    airports = fetch_csv(AIRPORTS_URL, airports_csv)
+    runways = fetch_csv(RUNWAYS_URL, runways_csv)
 
-    large_idents: dict[str, tuple[int, int]] = {}
+    large_idents: dict[str, tuple[int, int, int]] = {}
     for a in airports:
-        if a.get("type") != "large_airport":
+        kind = KEEP_TYPES.get(a.get("type") or "")
+        if kind is None:
             continue
         ident = (a.get("ident") or "").strip()
         if len(ident) != 4:
@@ -76,12 +91,15 @@ def build_dataset() -> tuple[
         lon = coord_e7(a.get("longitude_deg"))
         if lat is None or lon is None:
             continue
-        large_idents[ident] = (lat, lon)
+        large_idents[ident] = (lat, lon, kind)
 
     airport_rows = sorted(
-        (ident, lat, lon) for ident, (lat, lon) in large_idents.items()
+        (ident, lat, lon, medium)
+        for ident, (lat, lon, medium) in large_idents.items()
     )
-    airport_index = {ident: idx for idx, (ident, _, _) in enumerate(airport_rows)}
+    airport_index = {
+        ident: idx for idx, (ident, _, _, _) in enumerate(airport_rows)
+    }
 
     segments: list[tuple[int, int, int, int, int, int]] = []
     for r in runways:
@@ -116,7 +134,13 @@ def build_dataset() -> tuple[
             )
         )
 
+    # Firmware relies on runways being grouped by airport.
     segments.sort(key=lambda row: (row[0], -row[5]))
+    # Drop airports with no usable runway (keeps indices dense).
+    used = sorted({row[0] for row in segments})
+    remap = {old: new for new, old in enumerate(used)}
+    airport_rows = [airport_rows[i] for i in used]
+    segments = [(remap[r[0]],) + r[1:] for r in segments]
     return airport_rows, segments
 
 
@@ -133,16 +157,18 @@ def render_header(airport_count: int, segment_count: int) -> str:
             "",
             "struct Airport {",
             "  char ident[5];",
+            "  uint8_t medium;  // 1 = medium_airport, 0 = large_airport",
             "  int32_t lat_e7;",
             "  int32_t lon_e7;",
             "};",
             "",
+            "// Grouped by airport_idx (all runways of one airport are adjacent).",
             "struct Runway {",
-            "  uint16_t airport_idx;",
             "  int32_t le_lat_e7;",
             "  int32_t le_lon_e7;",
             "  int32_t he_lat_e7;",
             "  int32_t he_lon_e7;",
+            "  uint16_t airport_idx;",
             "  uint16_t length_m;",
             "};",
             "",
@@ -159,7 +185,7 @@ def render_header(airport_count: int, segment_count: int) -> str:
 
 
 def render_cpp(
-    airport_rows: list[tuple[str, int, int]],
+    airport_rows: list[tuple[str, int, int, int]],
     segments: list[tuple[int, int, int, int, int, int]],
 ) -> str:
     lines = [
@@ -170,8 +196,8 @@ def render_cpp(
         "",
         "const Airport kAirports[] = {",
     ]
-    for ident, lat, lon in airport_rows:
-        lines.append(f'  {{"{ident}", {lat}, {lon}}},')
+    for ident, lat, lon, medium in airport_rows:
+        lines.append(f'  {{"{ident}", {medium}, {lat}, {lon}}},')
     lines += [
         "};",
         "",
@@ -179,7 +205,7 @@ def render_cpp(
     ]
     for airport_idx, le_lat, le_lon, he_lat, he_lon, length_m in segments:
         lines.append(
-            f"  {{{airport_idx}, {le_lat}, {le_lon}, {he_lat}, {he_lon}, {length_m}}},"
+            f"  {{{le_lat}, {le_lon}, {he_lat}, {he_lon}, {airport_idx}, {length_m}}},"
         )
     lines += [
         "};",
@@ -191,7 +217,11 @@ def render_cpp(
 
 
 def main() -> int:
-    airport_rows, segments = build_dataset()
+    args = sys.argv[1:]
+    if args and len(args) != 2:
+        print("usage: build_large_airports.py [airports.csv runways.csv]")
+        return 2
+    airport_rows, segments = build_dataset(*args) if args else build_dataset()
     header = render_header(len(airport_rows), len(segments))
     cpp = render_cpp(airport_rows, segments)
 

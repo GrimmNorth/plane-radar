@@ -48,7 +48,7 @@ void sanitize(Settings& s) {
   if (s.night_start > 23) s.night_start = 23;
   if (s.night_end > 23) s.night_end = 7;
   if (s.restart_hour > 23) s.restart_hour = 4;
-  if (s.label_count > 20) s.label_count = 4;
+  if (s.label_count > 20 && s.label_count != kNoLabels) s.label_count = 4;
   s.tz[sizeof(s.tz) - 1] = '\0';
   s.watchlist[sizeof(s.watchlist) - 1] = '\0';
   if (s.tz[0] == '\0') strcpy(s.tz, "UTC0");
@@ -88,6 +88,7 @@ void optionsInit() {
     s.nightly_restart = p.getBool("nightRst", s.nightly_restart);
     s.label_count = p.getUChar("labelN", s.label_count);
     s.short_labels = p.getBool("shortLbl", s.short_labels);
+    s.medium_airports = p.getBool("midAp", s.medium_airports);
     s.restart_hour = p.getUChar("rstHour", s.restart_hour);
   });
   sanitize(s);
@@ -144,6 +145,7 @@ void saveSettings(const Settings& in) {
     p.putBool("nightRst", s.nightly_restart);
     p.putUChar("labelN", s.label_count);
     p.putBool("shortLbl", s.short_labels);
+    p.putBool("midAp", s.medium_airports);
     p.putUChar("rstHour", s.restart_hour);
   });
   Serial.println("Settings saved");

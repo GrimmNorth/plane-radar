@@ -4,6 +4,7 @@
 #include <lgfx/v1/lgfx_fonts.hpp>
 
 #include <algorithm>
+#include <climits>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -519,6 +520,31 @@ void applyTagStyle() {
   }
 }
 
+// Labels placed so far this frame, for overlap avoidance.
+struct TagRect {
+  int x0, y0, x1, y1;
+};
+constexpr size_t kMaxPlacedTags = 24;
+TagRect s_placed[kMaxPlacedTags];
+size_t s_placed_count = 0;
+
+void resetPlacedTags() { s_placed_count = 0; }
+
+int placedOverlap(const TagRect& r) {
+  int total = 0;
+  for (size_t i = 0; i < s_placed_count; ++i) {
+    const TagRect& p = s_placed[i];
+    const int w = std::min(r.x1, p.x1) - std::max(r.x0, p.x0);
+    const int h = std::min(r.y1, p.y1) - std::max(r.y0, p.y0);
+    if (w > 0 && h > 0) total += w * h;
+  }
+  return total;
+}
+
+void rememberPlaced(const TagRect& r) {
+  if (s_placed_count < kMaxPlacedTags) s_placed[s_placed_count++] = r;
+}
+
 struct TagLine {
   char text[14];
   uint16_t color;
@@ -600,19 +626,54 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
 
   const int symbol_half =
       radar::kAircraftNoseLenPx + radar::kAircraftTailHalfPx;
-  // West (left): tag toward center on the right; east (right): tag on the left.
-  const bool tag_on_right = x < radar::kCenterX;
+  // Preferred side: west (left) planes get the tag on the right, toward the
+  // centre; east planes on the left. Then try above/below and the other side,
+  // and take the first spot that doesn't cover a label already placed
+  // (nearest planes are labelled first, so they get the best spots).
+  const bool preferred_right = x < radar::kCenterX;
+  const int offsets[] = {0, -(block_h / 2 + 2), block_h / 2 + 2,
+                         -(block_h + 2), block_h + 2};
+  bool tag_on_right = preferred_right;
   int anchor_x = 0;
-  if (tag_on_right) {
-    anchor_x = x + symbol_half + radar::kAircraftLabelGapPx;
-    anchor_x = std::min(anchor_x, radar::kSize - block_w - 1);
-    s_draw->setTextDatum(textdatum_t::top_left);
-  } else {
-    anchor_x = x - symbol_half - radar::kAircraftLabelGapPx;
-    anchor_x = std::max(anchor_x, block_w + 1);
-    s_draw->setTextDatum(textdatum_t::top_right);
+  int best_overlap = INT_MAX;
+  int best_ly = ly;
+  bool best_right = preferred_right;
+  int best_anchor = 0;
+  TagRect best_rect = {};
+  for (int side = 0; side < 2 && best_overlap > 0; ++side) {
+    const bool right = side == 0 ? preferred_right : !preferred_right;
+    int ax = 0;
+    int left = 0;
+    if (right) {
+      ax = x + symbol_half + radar::kAircraftLabelGapPx;
+      ax = std::min(ax, radar::kSize - block_w - 1);
+      left = ax;
+    } else {
+      ax = x - symbol_half - radar::kAircraftLabelGapPx;
+      ax = std::max(ax, block_w + 1);
+      left = ax - block_w;
+    }
+    for (int off : offsets) {
+      int cy = y - block_h / 2 + off;
+      cy = std::max(1, std::min(cy, radar::kSize - block_h - 1));
+      const TagRect r = {left - 1, cy - 1, left + block_w + 1, cy + block_h + 1};
+      const int overlap = placedOverlap(r);
+      if (overlap < best_overlap) {
+        best_overlap = overlap;
+        best_ly = cy;
+        best_right = right;
+        best_anchor = ax;
+        best_rect = r;
+        if (overlap == 0) break;
+      }
+    }
   }
-  ly = std::max(1, std::min(ly, radar::kSize - block_h - 1));
+  tag_on_right = best_right;
+  anchor_x = best_anchor;
+  ly = best_ly;
+  rememberPlaced(best_rect);
+  s_draw->setTextDatum(tag_on_right ? textdatum_t::top_left
+                                    : textdatum_t::top_right);
 
   for (int i = 0; i < count; ++i) {
     s_draw->setTextColor(lines[i].color, radar::kColorBackground);
@@ -1147,15 +1208,24 @@ void drawAircraft() {
       drawFocusBrackets(x, y);
     }
   }
-  // Items are sorted far-first, so the nearest are at the end.
+  // Items are sorted far-first; label nearest-first so the nearest planes
+  // claim the clearest spots.
   const size_t label_n = opts.label_count;
-  for (size_t d = 0; d < draw_count; ++d) {
+  const bool no_labels = opts.label_count == radar::kNoLabels;
+  resetPlacedTags();
+  for (size_t k = 0; k < draw_count; ++k) {
+    const size_t d = draw_count - 1 - k;
     const size_t i = items[d].index;
     const bool focused = static_cast<int>(d) == focus_item;
-    const size_t rank = draw_count - 1 - d;  // 0 = nearest
-    const bool alert = (planes[i].emergency && opts.emergency) ||
-                       isWatched(planes[i]) || showAsMilitary(planes[i]);
-    if (label_n != 0 && rank >= label_n && !focused && !alert) continue;
+    const size_t rank = k;  // 0 = nearest
+    const bool emergency = planes[i].emergency && opts.emergency;
+    if (no_labels) {
+      if (!emergency) continue;  // symbols only, but never hide an emergency
+    } else {
+      const bool alert =
+          emergency || isWatched(planes[i]) || showAsMilitary(planes[i]);
+      if (label_n != 0 && rank >= label_n && !focused && !alert) continue;
+    }
     drawAircraftTag(items[d].x, items[d].y, planes[i], focused);
   }
 }
