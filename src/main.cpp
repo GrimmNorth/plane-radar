@@ -152,6 +152,9 @@ void updateNightMode() {
 void adsbFetchTask(void*) {
   for (;;) {
     if (WiFi.status() == WL_CONNECTED) {
+      // Updates first, while the last cycle's connections have long closed
+      // and memory has settled (same task: never two downloads at once).
+      services::updater::loop();
       const bool ok = services::adsb::fetchUpdate(
           services::location::lat(), services::location::lon(),
           ui::radar::fetchRadiusKm());
@@ -165,7 +168,6 @@ void adsbFetchTask(void*) {
         services::stats::update();
         services::updater::markHealthy();  // a fresh update proved itself
       }
-      services::updater::loop();  // same task: never two downloads at once
     }
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
   }

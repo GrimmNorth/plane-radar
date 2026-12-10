@@ -253,7 +253,6 @@ void renderUpdateStatus(Page& p) {
       break;
     case State::kError:
       p.text(u.error);
-      p.raw(checked);
       break;
   }
   p.raw("</dd></dl>");

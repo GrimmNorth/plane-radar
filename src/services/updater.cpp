@@ -43,8 +43,11 @@ constexpr unsigned long kCheckEveryMs = 24UL * 60UL * 60UL * 1000UL;
 constexpr unsigned long kRetryAfterErrorMs = 60UL * 60UL * 1000UL;
 constexpr int kTimeoutMs = 15000;
 constexpr unsigned long kStallMs = 20000;
-/** Secure connections need about this much memory in one piece. */
-constexpr uint32_t kMinBlockBytes = 40000;
+/** Secure connections need about this much memory in one piece (they work
+ *  from ~32 KB; the radar usually has 50+ KB once other downloads finish). */
+constexpr uint32_t kMinBlockBytes = 32000;
+/** If memory is short, keep waiting for it this long before giving up. */
+constexpr unsigned long kMemoryWaitMs = 2UL * 60UL * 1000UL;
 
 constexpr uint8_t kModeOff = 0;
 constexpr uint8_t kModeAuto = 2;
@@ -54,6 +57,7 @@ Status s_status = {};
 volatile bool s_check_requested = false;
 volatile bool s_install_requested = false;
 unsigned long s_next_check_ms = 0;  // 0 = first check not scheduled yet
+unsigned long s_memory_wait_since = 0;
 bool s_key_ok = false;
 mbedtls_pk_context s_pk;
 
@@ -201,7 +205,10 @@ bool verifySignature(const uint8_t* data, size_t len, const uint8_t* sig,
 }
 
 bool memoryOk() {
-  if (ESP.getMaxAllocHeap() >= kMinBlockBytes) return true;
+  const uint32_t block = ESP.getMaxAllocHeap();
+  Serial.printf("update: largest free block %u KB\n",
+                static_cast<unsigned>(block / 1024U));
+  if (block >= kMinBlockBytes) return true;
   fail("Not enough free memory right now; will try again later");
   return false;
 }
@@ -427,19 +434,34 @@ void loop() {
   if (WiFi.status() != WL_CONNECTED) return;
 
   const unsigned long now = millis();
-  if (s_install_requested) {
-    s_install_requested = false;
-    if (status().state == State::kAvailable) install();
-    return;
-  }
 
-  bool due = s_check_requested;
+  // Is there anything to do?
+  bool due = s_check_requested || s_install_requested;
   if (!due && adsb::lastUpdateMs() != 0) {
     // First check a couple of minutes after the radar is up and running.
     if (s_next_check_ms == 0) s_next_check_ms = now + kFirstCheckAfterMs;
     due = static_cast<long>(now - s_next_check_ms) >= 0;
   }
   if (!due) return;
+
+  // Memory moves around as other downloads finish: if it's short right now,
+  // wait for a better moment (keeping the request) rather than failing.
+  if (ESP.getMaxAllocHeap() < kMinBlockBytes) {
+    if (s_memory_wait_since == 0) {
+      s_memory_wait_since = now | 1UL;
+      Serial.printf("update: waiting for memory (largest block %u KB)\n",
+                    static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
+    }
+    if (now - s_memory_wait_since < kMemoryWaitMs) return;
+  }
+  s_memory_wait_since = 0;
+
+  if (s_install_requested) {
+    s_install_requested = false;
+    if (status().state == State::kAvailable) install();
+    return;
+  }
+
   s_check_requested = false;
   check();
   if (mode == kModeAuto && status().state == State::kAvailable) install();
