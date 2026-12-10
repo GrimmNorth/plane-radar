@@ -34,6 +34,7 @@ enum Reason : uint8_t {
   kNoData = 1,
   kLowMemory = 2,
   kNightly = 3,
+  kUpdate = 4,
 };
 
 constexpr uint32_t kMagic = 0x52414452;  // "RADR"
@@ -77,11 +78,12 @@ void init() {
     // Restarts we did ourselves happen unattended (often at night): boot
     // with the screen dark until night mode has had its say.
     s_quiet_boot = s_rtc_reason == kNoData || s_rtc_reason == kLowMemory ||
-                   s_rtc_reason == kNightly;
+                   s_rtc_reason == kNightly || s_rtc_reason == kUpdate;
     switch (s_rtc_reason) {
       case kNoData: s_last_reason = "Watchdog: no aircraft data"; break;
       case kLowMemory: s_last_reason = "Watchdog: low memory"; break;
       case kNightly: s_last_reason = "Nightly restart"; break;
+      case kUpdate: s_last_reason = "Firmware update"; break;
       default: s_last_reason = "Restarted"; break;
     }
   } else {
@@ -146,5 +148,7 @@ void loop() {
 const char* lastRestartReason() { return s_last_reason; }
 
 bool quietBoot() { return s_quiet_boot; }
+
+void restartForUpdate() { restart(kUpdate, "firmware update"); }
 
 }  // namespace services::watchdog

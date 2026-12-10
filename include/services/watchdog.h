@@ -22,4 +22,7 @@ const char* lastRestartReason();
  */
 bool quietBoot();
 
+/** Restart into newly installed firmware (shown as "Firmware update"). */
+[[noreturn]] void restartForUpdate();
+
 }  // namespace services::watchdog

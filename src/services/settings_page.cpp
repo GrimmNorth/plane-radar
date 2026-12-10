@@ -17,6 +17,7 @@
 #include "services/remote.h"
 #include "services/route_lookup.h"
 #include "services/sky_stats.h"
+#include "services/updater.h"
 #include "services/watchdog.h"
 #include "ui/radar_options.h"
 #include "ui/radar_range.h"
@@ -144,7 +145,7 @@ constexpr char kHead[] = R"HTML(<!DOCTYPE html><html><head>
 <meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Plane Radar settings</title><style>
 :root{--bg:#04101c;--card:#0b1d2e;--line:#16405a;--fg:#e6f1f8;--dim:#8aa4b8;--acc:#32d26a;--warn:#ffb020}
-dd.warn{color:var(--warn);font-weight:600}
+.warn{color:var(--warn);font-weight:600}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:560px;margin:auto;padding:16px 14px 90px}
 header{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
@@ -209,6 +210,66 @@ void hourOptions(Page& p, int selected) {
   }
 }
 
+void renderUpdateStatus(Page& p) {
+  using services::updater::State;
+  const services::updater::Status u = services::updater::status();
+  char checked[24] = "";
+  if (u.checked_ms != 0) {
+    const unsigned long mins = (millis() - u.checked_ms) / 60000UL;
+    if (mins < 60) {
+      snprintf(checked, sizeof(checked), ", checked %lum ago", mins);
+    } else {
+      snprintf(checked, sizeof(checked), ", checked %luh ago", mins / 60UL);
+    }
+  }
+  p.raw("<dl><dt>Updates</dt><dd>");
+  if (u.rolled_back) {
+    p.raw("<span class=warn>The last update didn't start, so the radar went "
+          "back to this version.</span><br>");
+  }
+  bool can_check = true;
+  switch (u.state) {
+    case State::kDisabled:
+      p.raw("Off");
+      can_check = false;
+      break;
+    case State::kIdle: p.raw("Not checked yet"); break;
+    case State::kChecking:
+      p.raw("Checking&hellip;");
+      can_check = false;
+      break;
+    case State::kUpToDate: p.printf("Up to date%s", checked); break;
+    case State::kAvailable:
+      p.printf("<b>v%s available</b>%s", u.latest, checked);
+      break;
+    case State::kDownloading:
+      p.printf("Downloading v%s: %u%%", u.latest,
+               static_cast<unsigned>(u.progress));
+      can_check = false;
+      break;
+    case State::kRestarting:
+      p.raw("Installed, restarting&hellip;");
+      can_check = false;
+      break;
+    case State::kError:
+      p.text(u.error);
+      p.raw(checked);
+      break;
+  }
+  p.raw("</dd></dl>");
+  if (u.state == State::kAvailable) {
+    p.printf("<form method=post action=/radar/update/install "
+             "onsubmit=\"return confirm('Install v%s now? The radar restarts "
+             "when it is done.')\"><button type=submit>Install v%s</button>"
+             "</form>",
+             u.latest, u.latest);
+  }
+  if (can_check) {
+    p.raw("<form method=post action=/radar/update/check><button class=ghost "
+          "type=submit>Check for updates</button></form>");
+  }
+}
+
 void renderStatus(Page& p) {
   p.sectionStart("Status");
   // Below ~30 KB in one piece, secure (HTTPS) connections start failing.
@@ -238,6 +299,7 @@ void renderStatus(Page& p) {
       static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
       static_cast<unsigned>(block / 1024U),
       tight ? " &middot; tight" : "");
+  renderUpdateStatus(p);
   p.sectionEnd();
 
   const services::stats::DayStats d = services::stats::today();
@@ -434,6 +496,14 @@ void handleGet() {
   p.checkbox("backup_sources", "Use backup data feeds", s.backup_sources,
              "Switch to adsb.lol if adsb.fi stops "
              "answering, back after 10 minutes");
+  p.selectStart("updates", "Updates from GitHub");
+  p.option(1, "Tell me when there's a new version", s.updates);
+  p.option(2, "Install new versions automatically", s.updates);
+  p.option(0, "Off", s.updates);
+  p.selectEnd();
+  p.raw("<p class=hint>Checks once a day for a new signed release. Anything "
+        "not signed with the project's key is ignored, and a version that "
+        "doesn't work rolls back by itself.</p>");
   p.checkbox("ota", "Allow firmware updates from the browser", s.ota,
              "Upload <code>firmware.bin</code> on the <a href=/update>update "
              "page</a> instead of plugging in USB. Leave off unless updating: "
@@ -623,6 +693,7 @@ void handlePost() {
   s.ota = srv.hasArg("ota");
   s.nightly_restart = srv.hasArg("nightly_restart");
   s.restart_hour = static_cast<uint8_t>(argLong(srv, "restart_hour", s.restart_hour));
+  s.updates = static_cast<uint8_t>(argLong(srv, "updates", s.updates));
 
 
   ui::radar::saveSettings(s);
@@ -630,6 +701,37 @@ void handlePost() {
 
   srv.sendHeader("Location", "/radar?saved=1");
   srv.send(303, "text/plain", "Saved");
+}
+
+// ---------------------------------------------------------------- updates ---
+
+void handleUpdateCheck() {
+  WebServer& srv = *s_server;
+  if (refuseCrossSite(srv)) return;
+  services::updater::requestCheck();
+  srv.send(200, "text/html",
+           "<meta http-equiv=refresh content='20;url=/radar'>"
+           "<body style='background:#04101c;color:#e6f1f8;font-family:"
+           "sans-serif;text-align:center;padding-top:3em'>"
+           "Checking GitHub for a new version&hellip;</body>");
+}
+
+void handleUpdateInstall() {
+  WebServer& srv = *s_server;
+  if (refuseCrossSite(srv)) return;
+  if (services::updater::status().state !=
+      services::updater::State::kAvailable) {
+    srv.sendHeader("Location", "/radar");
+    srv.send(303, "text/plain", "Nothing to install");
+    return;
+  }
+  services::updater::requestInstall();
+  srv.send(200, "text/html",
+           "<meta http-equiv=refresh content='90;url=/radar'>"
+           "<body style='background:#04101c;color:#e6f1f8;font-family:"
+           "sans-serif;text-align:center;padding-top:3em'>"
+           "Installing&hellip; the radar shows progress on its screen and "
+           "restarts when it is done. This page reloads in 90 seconds.</body>");
 }
 
 // ----------------------------------------------------------------- backup ---
@@ -671,9 +773,9 @@ void handleBackup() {
            b(s.night), s.night_start, s.night_end);
   p.jsonString(s.tz);
   p.printf(",\n\"messages\":%s,\"backup_sources\":%s,\"nightly_restart\":%s,"
-           "\"restart_hour\":%u\n}\n",
+           "\"restart_hour\":%u,\"updates\":%u\n}\n",
            b(s.messages), b(s.backup_sources), b(s.nightly_restart),
-           s.restart_hour);
+           s.restart_hour, s.updates);
   p.end();
 }
 
@@ -917,6 +1019,8 @@ void registerRoutes(WebServer& server) {
   server.on("/radar/live", HTTP_GET, handleLive);
   server.on("/radar/data.json", HTTP_GET, handleData);
   server.on("/radar/backup.json", HTTP_GET, handleBackup);
+  server.on("/radar/update/check", HTTP_POST, handleUpdateCheck);
+  server.on("/radar/update/install", HTTP_POST, handleUpdateInstall);
   server.on("/radar/message", handleMessage);  // GET or POST
   server.addHandler(new OtaGuard());  // WebServer frees it with the server
   server.addHandler(new PortalGuard());

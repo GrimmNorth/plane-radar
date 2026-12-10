@@ -78,6 +78,8 @@ struct Settings {
   bool nightly_restart = true;
   /** Local hour (0-23) for the nightly restart. */
   uint8_t restart_hour = 4;
+  /** GitHub updates: 0 off, 1 tell me (install with a click), 2 automatic. */
+  uint8_t updates = 1;
 };
 
 /** Load saved settings from flash. Call once after boot. */

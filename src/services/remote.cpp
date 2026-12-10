@@ -18,6 +18,11 @@ unsigned long s_message_until_ms = 0;
 
 void showMessage(const char* text, unsigned seconds) {
   if (!ui::radar::settings().messages || text == nullptr) return;
+  showSystemMessage(text, seconds);
+}
+
+void showSystemMessage(const char* text, unsigned seconds) {
+  if (text == nullptr) return;
   if (seconds < 3) seconds = 3;
   if (seconds > 300) seconds = 300;
   portENTER_CRITICAL(&s_mux);

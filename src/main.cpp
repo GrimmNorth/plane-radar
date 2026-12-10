@@ -13,6 +13,7 @@
 #include "services/sky_stats.h"
 #include "services/radar_location.h"
 #include "services/route_lookup.h"
+#include "services/updater.h"
 #include "services/watchdog.h"
 #include "services/wifi_setup.h"
 #include "ui/radar_display.h"
@@ -162,7 +163,9 @@ void adsbFetchTask(void*) {
       }
       if (ok) {
         services::stats::update();
+        services::updater::markHealthy();  // a fresh update proved itself
       }
+      services::updater::loop();  // same task: never two downloads at once
     }
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
   }
@@ -176,6 +179,7 @@ void setup() {
   Serial.println();
   Serial.printf("Plane Radar v%s\n", config::kFirmwareVersion);
   services::watchdog::init();
+  services::updater::init();
 
   bootButtonInit();
   ui::radar::optionsInit();  // before the display: night mode decides quiet boot
