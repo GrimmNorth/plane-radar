@@ -456,10 +456,11 @@ void handleGet() {
         "<p class=hint>Save your settings to a file, or load them back after a "
         "reset. The file includes your location, so keep it private. Browser "
         "updates are never switched on by a restore.</p>"
-        "<div class=bar><div><a class='btn ghost' href=/radar/backup.json>"
+        // bar2, not bar: .bar is the fixed Save bar at the bottom of the page.
+        "<div class=bar2><a class='btn ghost' href=/radar/backup.json>"
         "Download settings</a>"
         "<label class='btn ghost'>Restore from file<input type=file "
-        "id=restore accept='.json,application/json' hidden></label></div></div>"
+        "id=restore accept='.json,application/json' hidden></label></div>"
         "<p class=hint id=restore_msg></p></section>"
         "<script>"
         "document.getElementById('restore').onchange=async e=>{"
