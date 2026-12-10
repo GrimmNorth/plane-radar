@@ -318,6 +318,13 @@ void handleGet() {
   p.option(0, "Every aircraft", s.label_count);
   p.option(ui::radar::kNoLabels, "No labels (symbols only)", s.label_count);
   p.selectEnd();
+  p.selectStart("text_scale", "Text size");
+  for (int pct : {80, 90, 100, 110, 120, 130}) {
+    char name[8];
+    snprintf(name, sizeof(name), "%d%%", pct);
+    p.option(pct, name, s.text_scale);
+  }
+  p.selectEnd();
   p.checkbox("short_labels", "Short labels", s.short_labels,
              "Callsign and route only. The highlighted plane also shows "
              "type and altitude");
@@ -544,6 +551,7 @@ void handlePost() {
   s.routes = srv.hasArg("routes");
   s.label_count = static_cast<uint8_t>(argLong(srv, "label_count", s.label_count));
   s.short_labels = srv.hasArg("short_labels");
+  s.text_scale = static_cast<uint8_t>(argLong(srv, "text_scale", s.text_scale));
   s.medium_airports = srv.hasArg("medium_airports");
   s.night = srv.hasArg("night");
   s.night_start = static_cast<uint8_t>(argLong(srv, "night_start", s.night_start));

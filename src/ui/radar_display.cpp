@@ -94,7 +94,7 @@ int measureVlwHeight(float size) {
 
 float findVlwSizeForHeight(int target_px) {
   float lo = 0.25f;
-  float hi = 1.2f;
+  float hi = 2.0f;  // room for the largest text size
   for (int i = 0; i < 16; ++i) {
     const float mid = (lo + hi) * 0.5f;
     if (measureVlwHeight(mid) < target_px) {
@@ -124,11 +124,13 @@ const lgfx::GFXfont* pickGfxFontClosest(
 }
 
 void initLabelMetrics() {
-  if (s_label_metrics_ready) {
+  static uint8_t scale_used = 0;
+  if (s_label_metrics_ready && scale_used == radar::settings().text_scale) {
     return;
   }
+  scale_used = radar::settings().text_scale;
 
-  const int cardinal_target = radar::kCardinalLabelHeightPx;
+  const int cardinal_target = radar::scaledTextPx(radar::kCardinalLabelHeightPx);
 
   if (displayFontIsSmooth()) {
     s_cardinal_use_vlw = true;
@@ -171,11 +173,13 @@ void initLabelMetrics() {
 }
 
 void initTagLabelMetrics() {
-  if (s_tag_label_metrics_ready) {
+  static uint8_t scale_used = 0;
+  if (s_tag_label_metrics_ready && scale_used == radar::settings().text_scale) {
     return;
   }
+  scale_used = radar::settings().text_scale;
 
-  const int target = radar::kAircraftTagLabelHeightPx;
+  const int target = radar::scaledTextPx(radar::kAircraftTagLabelHeightPx);
   if (displayFontIsSmooth()) {
     s_tag_use_vlw = true;
     s_tag_vlw_size = findVlwSizeForHeight(target);

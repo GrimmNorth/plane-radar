@@ -42,6 +42,8 @@ struct Settings {
   bool medium_airports = false;
   /** Callsign and route only; the highlighted plane still gets the full label. */
   bool short_labels = true;
+  /** Size of the text on the radar (labels, compass, runways), in percent. */
+  uint8_t text_scale = 100;
 
   // --- Military and alerts ---
   bool mil = true;
@@ -83,6 +85,9 @@ void optionsInit();
 
 /** Current settings (read-only). Small fields are safe to read from any task. */
 const Settings& settings();
+
+/** A pixel height scaled by the text size setting. */
+int scaledTextPx(int px);
 
 /** Copy of all settings taken under a lock (use for strings in other tasks). */
 Settings settingsCopy();

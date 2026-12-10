@@ -31,7 +31,7 @@ int measureVlwHeight(lgfx::LGFXBase& gfx, float size) {
 
 float findVlwSizeForHeight(lgfx::LGFXBase& gfx, int target_px) {
   float lo = 0.2f;
-  float hi = 1.2f;
+  float hi = 2.0f;
   for (int i = 0; i < 14; ++i) {
     const float mid = (lo + hi) * 0.5f;
     if (measureVlwHeight(gfx, mid) < target_px) {
@@ -44,11 +44,13 @@ float findVlwSizeForHeight(lgfx::LGFXBase& gfx, int target_px) {
 }
 
 void initRunwayLabelStyle(lgfx::LGFXBase& gfx) {
-  if (s_runway_label_ready) {
+  static uint8_t scale_used = 0;
+  if (s_runway_label_ready && scale_used == radar::settings().text_scale) {
     return;
   }
+  scale_used = radar::settings().text_scale;
 
-  const int target = radar::kRunwayLabelHeightPx;
+  const int target = radar::scaledTextPx(radar::kRunwayLabelHeightPx);
   if (displayFontIsSmooth()) {
     s_runway_label_use_vlw = true;
     s_runway_label_vlw_size = findVlwSizeForHeight(gfx, target);

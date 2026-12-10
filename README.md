@@ -50,7 +50,7 @@ The page shows the basics first; the extras sit under **More settings**. Out of 
 | Section | Options |
 |---------|---------|
 | **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay (optionally including medium airports) |
-| **Display** | Which direction is at the top of the screen, altitude ceiling, how many aircraft to label, short labels, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, radar sweep, clock when no aircraft are inside the rings (with a “planes today” count) |
+| **Display** | Which direction is at the top of the screen, altitude ceiling, how many aircraft to label, text size (80–130%), short labels, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, radar sweep, clock when no aircraft are inside the rings (with a “planes today” count) |
 | **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
 | **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
@@ -112,6 +112,18 @@ As range decreases (or aircraft approach), targets move inward; beyond-ring dots
 - Fetch radius: `ui::radar::fetchRadiusKm()` — scales with the active preset to roughly the screen edge (so rim dots have data)
 - Poll interval: `kAdsbFetchIntervalMs` (5 s) in `config.h`
 - Ground aircraft hidden by default (`kAdsbShowGroundAircraft`)
+
+## Privacy
+
+The radar only talks to these services, and sends:
+
+| Service | What it sends |
+| --- | --- |
+| [adsb.fi](https://adsb.fi/) (and [adsb.lol](https://adsb.lol/) as backup) | Your radar's location and range, every few seconds |
+| [adsbdb](https://www.adsbdb.com/) and [hexdb.io](https://hexdb.io/) | Callsigns of nearby aircraft, to look up routes (only if routes are on) |
+| `pool.ntp.org` / `time.google.com` | Time requests |
+
+Nothing else leaves the radar: no accounts, analytics or cloud. Anyone on your WiFi can open the settings page, which shows the location you set.
 
 ## Configuration
 
