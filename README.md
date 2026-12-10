@@ -224,14 +224,9 @@ pio run -t merge -e esp32dev
 | Workflow | When | Output |
 |----------|------|--------|
 | [Build](.github/workflows/build.yml) | Push / PR to `main` | Artifact `plane-radar-esp32dev` (merged + split `.bin` files, ~90 days) |
-| [Release](.github/workflows/release.yml) | Tag `v*` (e.g. `v3.9`) | Release assets `plane-radar-v3.9-full.bin`, `plane-radar-v3.9-ota.bin` and `SHA256SUMS` |
+| [Release](.github/workflows/release.yml) | A release is published | Release assets `plane-radar-v3.9-full.bin`, `plane-radar-v3.9-ota.bin` and `SHA256SUMS` |
 
-To publish a version, set `kFirmwareVersion` in `include/config.h`, commit, then tag it (the release fails if the tag and version don't match):
-
-```bash
-git tag v3.9
-git push origin v3.9
-```
+To publish a version, set `kFirmwareVersion` in `include/config.h` and push it to `main`. Then on GitHub go to **Releases → Draft a new release**, type a new tag such as `v3.9` (target `main`), and publish. The workflow builds the firmware and attaches it; it fails if the tag doesn't match the version in `config.h`.
 
 From a release:
 

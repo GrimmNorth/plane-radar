@@ -1,12 +1,11 @@
-# Tag a release (e.g. v3.9) to build the firmware and attach it to a GitHub
-# Release. The tag must match kFirmwareVersion in include/config.h.
+# Publish a release on GitHub (Releases > Draft a new release, new tag such as
+# v3.9 on main) and this builds the firmware and attaches it to that release.
+# The tag must match kFirmwareVersion in include/config.h.
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -38,11 +37,11 @@ jobs:
         run: pip install --upgrade platformio
 
       - name: Check tag matches firmware version
-        if: github.event_name == 'push'
         run: |
           FW=$(sed -n 's/.*kFirmwareVersion\[\] = "\(.*\)";.*/\1/p' include/config.h)
-          if [[ "${GITHUB_REF_NAME}" != "v${FW}" ]]; then
-            echo "Tag ${GITHUB_REF_NAME} doesn't match firmware version v${FW} in include/config.h"
+          TAG="${{ github.event.release.tag_name }}"
+          if [[ "${TAG}" != "v${FW}" ]]; then
+            echo "Tag ${TAG} doesn't match firmware version v${FW} in include/config.h"
             exit 1
           fi
 
@@ -53,10 +52,7 @@ jobs:
 
       - name: Package release files
         run: |
-          VERSION="${GITHUB_REF_NAME}"
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            VERSION="manual-${GITHUB_SHA::7}"
-          fi
+          VERSION="${{ github.event.release.tag_name }}"
           mkdir -p dist
           # Full image: first USB / web-serial flash, at offset 0x0.
           cp .pio/build/esp32dev/firmware-merged.bin "dist/plane-radar-${VERSION}-full.bin"
@@ -69,6 +65,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          generate_release_notes: true
+          tag_name: ${{ github.event.release.tag_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
