@@ -106,6 +106,8 @@ jobs:
           openssl dgst -sha256 -verify keys/update_public_key.pem \
             -signature site/manifest.sig site/manifest.json
           (cd site && sha256sum *.bin > SHA256SUMS)
+          # Which commit this was built from (used by the Release button).
+          echo "${GITHUB_SHA}" > site/commit.txt
           cat > site/index.html <<HTML
           <!doctype html><meta charset=utf-8><title>Plane Radar firmware</title>
           <body style="font-family:sans-serif;max-width:40em;margin:2em auto">

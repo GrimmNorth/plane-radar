@@ -1,0 +1,64 @@
+# Copies the update that's live on the GitHub Pages site into a GitHub Release
+# (same files, tagged at the commit they were built from). Updates reach radars
+# from Pages either way; this only adds the version to the Releases page.
+# Run it from Actions > Release > Run workflow.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Release notes (optional; GitHub writes some if empty)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch the published update
+        id: live
+        run: |
+          OWNER=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr 'A-Z' 'a-z')
+          BASE="https://${OWNER}.github.io/${{ github.event.repository.name }}"
+          mkdir -p dist && cd dist
+          curl -fsSLO "${BASE}/manifest.json"
+          curl -fsSLO "${BASE}/manifest.sig"
+          VERSION=$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')
+          curl -fsSLO "${BASE}/plane-radar-v${VERSION}-ota.bin"
+          curl -fsSLO "${BASE}/plane-radar-v${VERSION}-full.bin"
+          curl -fsSLO "${BASE}/SHA256SUMS"
+          sha256sum -c SHA256SUMS
+          COMMIT=$(curl -fsSL "${BASE}/commit.txt" 2>/dev/null || true)
+          if [[ -z "${COMMIT}" ]]; then
+            echo "::warning::No commit.txt on the site; tagging the current main"
+            COMMIT="${GITHUB_SHA}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "commit=${COMMIT}" >> "$GITHUB_OUTPUT"
+          ls -l
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.live.outputs.version }}
+          COMMIT: ${{ steps.live.outputs.commit }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          TAG="v${VERSION}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "::notice::${TAG} is already on the Releases page"
+            exit 0
+          fi
+          ARGS=(--title "${TAG}" --target "${COMMIT}")
+          if [[ -n "${NOTES}" ]]; then ARGS+=(--notes "${NOTES}"); else ARGS+=(--generate-notes); fi
+          gh release create "${TAG}" "${ARGS[@]}" dist/*
+          echo "### Released ${TAG}" >> "$GITHUB_STEP_SUMMARY"

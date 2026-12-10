@@ -233,6 +233,8 @@ pio run -t merge -e esp32dev
 
 To publish a version, change `kFirmwareVersion` in `include/config.h` and push to `main`. The workflow builds the firmware, signs the manifest with the `UPDATE_SIGNING_KEY` secret and puts everything on the Pages site, which radars on v4.0 or later check daily. It refuses to publish if the secret doesn't match `keys/update_public_key.pem`. Pushes that don't change the version publish nothing.
 
+To also list a version on the **Releases** page, run **Actions → Release → Run workflow** ([release.yml](.github/workflows/release.yml)). It copies the files that are live on Pages into a GitHub Release, tagged at the commit they were built from. Radars don't use the Releases page.
+
 One-time setup: **Settings → Pages → Source: GitHub Actions**, and the `UPDATE_SIGNING_KEY` secret (see [keys/README.md](keys/README.md)).
 
 Downloads (latest version) are on the [Pages site](https://grimmnorth.github.io/plane-radar/):
