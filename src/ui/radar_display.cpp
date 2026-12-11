@@ -1376,6 +1376,8 @@ void applyScaleStyle() {
 }
 
 void drawCardinalLabel(const char* text, int x, int y, textdatum_t datum) {
+  // The letter's anchor moves round with the rotation adjustment.
+  radar::rotateScreenPoint(radar::kCenterX, radar::kCenterY, &x, &y);
   applyCardinalStyle();
   s_draw->setTextDatum(datum);
   s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
@@ -1419,10 +1421,15 @@ void drawRings(int cx, int cy, int outer_radius) {
 }
 
 void drawCrosshairs(int cx, int cy, int radius, uint16_t color) {
-  s_draw->drawWideLine(cx, cy - radius, cx, cy + radius,
-                       radar::kGridStrokeHalfWidth, color);
-  s_draw->drawWideLine(cx - radius, cy, cx + radius, cy,
-                       radar::kGridStrokeHalfWidth, color);
+  // Endpoints turned by the rotation adjustment (no-op when it's 0).
+  int x0 = cx, y0 = cy - radius, x1 = cx, y1 = cy + radius;
+  radar::rotateScreenPoint(cx, cy, &x0, &y0);
+  radar::rotateScreenPoint(cx, cy, &x1, &y1);
+  s_draw->drawWideLine(x0, y0, x1, y1, radar::kGridStrokeHalfWidth, color);
+  x0 = cx - radius; y0 = cy; x1 = cx + radius; y1 = cy;
+  radar::rotateScreenPoint(cx, cy, &x0, &y0);
+  radar::rotateScreenPoint(cx, cy, &x1, &y1);
+  s_draw->drawWideLine(x0, y0, x1, y1, radar::kGridStrokeHalfWidth, color);
 }
 
 void drawCenterDot(int cx, int cy) {
@@ -1452,8 +1459,10 @@ int scaleLabelAnchorX(int cx, int outer_radius) {
 void drawScaleLabel(int cx, int cy, int outer_radius) {
   char scale_label[12];
   radar::formatCurrentRing3Label(scale_label, sizeof(scale_label));
-  drawScaleLabelWithBackground(scale_label,
-                               scaleLabelAnchorX(cx, outer_radius), cy);
+  int x = scaleLabelAnchorX(cx, outer_radius);
+  int y = cy;
+  radar::rotateScreenPoint(cx, cy, &x, &y);
+  drawScaleLabelWithBackground(scale_label, x, y);
 }
 
 template <typename Gfx>

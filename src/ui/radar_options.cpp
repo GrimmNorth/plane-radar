@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include <cmath>
 #include <cstring>
 #include <strings.h>
 
@@ -55,11 +56,23 @@ void sanitize(Settings& s) {
   if (s.text_scale < 80 || s.text_scale > 130) s.text_scale = 100;
   if (s.shift_x < -kMaxShift || s.shift_x > kMaxShift) s.shift_x = 0;
   if (s.shift_y < -kMaxShift || s.shift_y > kMaxShift) s.shift_y = 0;
+  if (s.rotate_deg < -kMaxRotate || s.rotate_deg > kMaxRotate) s.rotate_deg = 0;
   s.tz[sizeof(s.tz) - 1] = '\0';
   s.watchlist[sizeof(s.watchlist) - 1] = '\0';
   if (s.tz[0] == '\0') strcpy(s.tz, "UTC0");
 }
 
+}  // namespace
+
+float g_rot_cos = 1.0f;
+float g_rot_sin = 0.0f;
+
+namespace {
+void updateRotation(int deg) {
+  const float a = static_cast<float>(deg) * 0.01745329252f;
+  g_rot_cos = cosf(a);
+  g_rot_sin = deg == 0 ? 0.0f : sinf(a);
+}
 }  // namespace
 
 void optionsInit() {
@@ -97,6 +110,7 @@ void optionsInit() {
     s.text_scale = p.getUChar("textPct", s.text_scale);
     s.shift_x = p.getChar("shiftX", s.shift_x);
     s.shift_y = p.getChar("shiftY", s.shift_y);
+    s.rotate_deg = p.getChar("rotDeg", s.rotate_deg);
     s.medium_airports = p.getBool("midAp", s.medium_airports);
     s.restart_hour = p.getUChar("rstHour", s.restart_hour);
     s.updates = p.getUChar("updMode", s.updates);
@@ -106,6 +120,7 @@ void optionsInit() {
   sanitize(s);
   lock();
   s_settings = s;
+  updateRotation(s_settings.rotate_deg);
   ++s_generation;
   unlock();
 }
@@ -126,6 +141,7 @@ void saveSettings(const Settings& in) {
   sanitize(s);
   lock();
   s_settings = s;
+  updateRotation(s_settings.rotate_deg);
   ++s_generation;
   unlock();
 
@@ -160,6 +176,7 @@ void saveSettings(const Settings& in) {
     p.putUChar("textPct", s.text_scale);
     p.putChar("shiftX", s.shift_x);
     p.putChar("shiftY", s.shift_y);
+    p.putChar("rotDeg", s.rotate_deg);
     p.putBool("midAp", s.medium_airports);
     p.putUChar("rstHour", s.restart_hour);
     p.putUChar("updMode", s.updates);
@@ -202,6 +219,7 @@ int scaledTextPx(int px) {
 void optionsReset() {
   lock();
   s_settings = Settings();
+  updateRotation(s_settings.rotate_deg);
   ++s_generation;
   unlock();
   withPrefs(false, [](Preferences& p) { p.clear(); });

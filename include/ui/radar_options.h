@@ -14,6 +14,31 @@ namespace ui::radar {
 constexpr uint8_t kNoLabels = 255;
 /** Largest screen position adjustment, in pixels. */
 constexpr int kMaxShift = 20;
+/** Largest rotation adjustment, in degrees. */
+constexpr int kMaxRotate = 15;
+
+/** cos/sin of the rotation adjustment, updated whenever settings change. */
+extern float g_rot_cos;
+extern float g_rot_sin;
+
+/** Turn a screen offset (right, up) clockwise by the rotation adjustment. */
+inline void applyRotation(float* right, float* up) {
+  if (g_rot_sin == 0.0f) return;
+  const float r = *right;
+  const float u = *up;
+  *right = r * g_rot_cos + u * g_rot_sin;
+  *up = u * g_rot_cos - r * g_rot_sin;
+}
+
+/** Turn a screen point (x, y) about the centre (cx, cy) the same way. */
+inline void rotateScreenPoint(int cx, int cy, int* x, int* y) {
+  if (g_rot_sin == 0.0f) return;
+  float r = static_cast<float>(*x - cx);
+  float u = static_cast<float>(cy - *y);
+  applyRotation(&r, &u);
+  *x = cx + static_cast<int>(r + (r >= 0 ? 0.5f : -0.5f));
+  *y = cy - static_cast<int>(u + (u >= 0 ? 0.5f : -0.5f));
+}
 
 struct Settings {
   // --- Display ---
@@ -50,6 +75,9 @@ struct Settings {
    *  (negative = left / up). */
   int8_t shift_x = 0;
   int8_t shift_y = 0;
+  /** Turn the radar map this many degrees clockwise (negative = anticlockwise)
+   *  for a screen that sits slightly twisted in its case. */
+  int8_t rotate_deg = 0;
 
   // --- Military and alerts ---
   bool mil = true;
@@ -149,11 +177,13 @@ inline void rotateForFacing(float east, float north, float* right, float* up) {
       *up = north;
       break;
   }
+  applyRotation(right, up);
 }
 
 /** True heading/track converted to an on-screen angle (0 = screen up). */
 inline float screenHeadingDeg(float true_deg) {
-  float d = true_deg - 90.0f * static_cast<float>(facing());
+  float d = true_deg - 90.0f * static_cast<float>(facing()) +
+            static_cast<float>(settings().rotate_deg);
   while (d < 0.0f) d += 360.0f;
   while (d >= 360.0f) d -= 360.0f;
   return d;

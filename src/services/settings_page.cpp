@@ -499,14 +499,20 @@ void handleGet() {
   {
     char x[8];
     char y[8];
+    char r[8];
     snprintf(x, sizeof(x), "%d", s.shift_x);
     snprintf(y, sizeof(y), "%d", s.shift_y);
+    snprintf(r, sizeof(r), "%d", s.rotate_deg);
     p.raw("<div class=grid>");
     p.input("shift_x", "Move right (px)", "number", x, "min=-20 max=20 step=1");
     p.input("shift_y", "Move down (px)", "number", y, "min=-20 max=20 step=1");
-    p.raw("</div><p class=hint>If the radar sits off-centre in its bezel, "
-          "nudge it here: negative numbers move it left or up. 0 = no "
-          "change.</p>");
+    p.raw("</div>");
+    p.input("rotate_deg", "Rotate (degrees clockwise)", "number", r,
+            "min=-15 max=15 step=1");
+    p.raw("<p class=hint>If the screen sits off-centre or slightly twisted in "
+          "its case, nudge it here. Negative numbers move it left or up, or "
+          "turn it anticlockwise. Rotating turns the map; text stays level. "
+          "0 = no change.</p>");
   }
   p.sectionEnd();
 
@@ -703,6 +709,7 @@ void handlePost() {
   s.text_scale = static_cast<uint8_t>(argLong(srv, "text_scale", s.text_scale));
   s.shift_x = static_cast<int8_t>(std::max(-20L, std::min(20L, argLong(srv, "shift_x", s.shift_x))));
   s.shift_y = static_cast<int8_t>(std::max(-20L, std::min(20L, argLong(srv, "shift_y", s.shift_y))));
+  s.rotate_deg = static_cast<int8_t>(std::max(-15L, std::min(15L, argLong(srv, "rotate_deg", s.rotate_deg))));
   s.medium_airports = srv.hasArg("medium_airports");
   s.night = srv.hasArg("night");
   s.night_start = static_cast<uint8_t>(argLong(srv, "night_start", s.night_start));
@@ -797,7 +804,8 @@ void handleBackup() {
            s.facing, static_cast<long>(s.max_alt_ft), b(s.alt_colours),
            b(s.trails), b(s.symbols), b(s.focus), b(s.idle_clock),
            b(s.idle_stats), b(s.climb_arrows), b(s.sweep));
-  p.printf("\"shift_x\":%d,\"shift_y\":%d,", s.shift_x, s.shift_y);
+  p.printf("\"shift_x\":%d,\"shift_y\":%d,\"rotate_deg\":%d,", s.shift_x,
+           s.shift_y, s.rotate_deg);
   p.printf("\"label_count\":%u,\"short_labels\":%s,\"text_scale\":%u,"
            "\"medium_airports\":%s,\"routes\":%s,\n",
            s.label_count, b(s.short_labels), s.text_scale,
