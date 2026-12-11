@@ -123,6 +123,12 @@ struct Settings {
   uint8_t brightness = 100;
   /** At night: 0 = screen off, otherwise dim to this percent. */
   uint8_t night_dim = 0;
+
+  // --- Units (distance km/miles is in radar_range: useMiles()) ---
+  /** Altitude: 0 feet, 1 metres. */
+  uint8_t alt_unit = 0;
+  /** Speed: 0 knots, 1 mph, 2 km/h. */
+  uint8_t speed_unit = 0;
 };
 
 /** Load saved settings from flash. Call once after boot. */
@@ -191,5 +197,14 @@ inline float screenHeadingDeg(float true_deg) {
   while (d >= 360.0f) d -= 360.0f;
   return d;
 }
+
+/** Altitude for display: "GND", "12000 ft" / "3658 m", or "" if unknown. */
+void formatAltitude(bool on_ground, bool known, int32_t alt_ft, char* out,
+                    size_t len);
+/** Speed from knots: "420 kt", "483 mph" or "778 km/h". */
+void formatSpeed(float knots, char* out, size_t len);
+/** Distance from km in the chosen unit: "8.2 km" / "5.1 mi" (one decimal
+ *  under 10). */
+void formatDistance(float km, char* out, size_t len);
 
 }  // namespace ui::radar

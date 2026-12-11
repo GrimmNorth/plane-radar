@@ -66,8 +66,17 @@ struct Manifest {
   char file[64];
   uint32_t size;
   uint8_t sha256[32];
+  bool has_notes;
+  uint8_t notes_sha256[32];
 };
 Manifest s_found = {};
+
+// "What's new" for the version found, once downloaded and checked against the
+// signed manifest. Empty when there are none.
+constexpr size_t kNotesMax = 600;
+char s_notes[kNotesMax + 1] = "";
+char s_notes_version[16] = "";
+
 
 // Set just before restarting into new firmware; read by that firmware (or,
 // if it fails, by the old one after the rollback). Survives esp_restart().
@@ -196,6 +205,27 @@ int fetchSmall(const String& url, uint8_t* buf, size_t cap, size_t* len) {
   return HTTP_CODE_OK;
 }
 
+/** Fetch notes.txt for `m` and keep it if its hash matches the manifest. */
+void fetchNotes(const Manifest& m) {
+  static uint8_t buf[kNotesMax + 1];
+  size_t len = 0;
+  if (fetchSmall(updateUrl(config::kUpdateNotes), buf, kNotesMax, &len) !=
+      HTTP_CODE_OK || len == 0) {
+    return;
+  }
+  uint8_t hash[32];
+  if (mbedtls_sha256_ret(buf, len, hash, 0) != 0 ||
+      memcmp(hash, m.notes_sha256, sizeof(hash)) != 0) {
+    Serial.println("update: notes don't match the manifest, ignored");
+    return;
+  }
+  buf[len] = '\0';
+  portENTER_CRITICAL(&s_mux);
+  memcpy(s_notes, buf, len + 1);
+  strncpy(s_notes_version, m.version, sizeof(s_notes_version) - 1);
+  portEXIT_CRITICAL(&s_mux);
+}
+
 bool verifySignature(const uint8_t* data, size_t len, const uint8_t* sig,
                      size_t sig_len) {
   uint8_t hash[32];
@@ -245,6 +275,7 @@ void check() {
   strncpy(m.file, doc["file"] | "", sizeof(m.file) - 1);
   m.size = doc["size"] | 0UL;
   const char* sha = doc["sha256"] | "";
+  m.has_notes = parseHex32(doc["notes_sha256"] | "", m.notes_sha256);
   if (!validVersion(m.version) || !validFileName(m.file) || m.size == 0 ||
       !parseHex32(sha, m.sha256)) {
     fail("The update's manifest is incomplete");
@@ -274,6 +305,7 @@ void check() {
   if (compareVersions(m.version, config::kFirmwareVersion) > 0) {
     s_found = m;
     Serial.printf("update: v%s available (signed)\n", m.version);
+    if (m.has_notes && strcmp(s_notes_version, m.version) != 0) fetchNotes(m);
     setState(State::kAvailable);
   } else {
     Serial.printf("update: up to date (latest v%s)\n", m.version);
@@ -482,6 +514,19 @@ void markHealthy() {
     esp_ota_mark_app_valid_cancel_rollback();
     Serial.println("update: new firmware works, keeping it");
   }
+}
+
+bool releaseNotes(char* out, size_t len) {
+  if (len == 0) return false;
+  portENTER_CRITICAL(&s_mux);
+  const bool ok = s_notes[0] != '\0' &&
+                  strcmp(s_notes_version, s_status.latest) == 0;
+  if (ok) {
+    strncpy(out, s_notes, len - 1);
+    out[len - 1] = '\0';
+  }
+  portEXIT_CRITICAL(&s_mux);
+  return ok;
 }
 
 Status status() {

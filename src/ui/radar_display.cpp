@@ -737,7 +737,8 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   }
   if (full) add(plane.type, radar::kColorTagType);
   char alt[12];
-  services::adsb::formatAltitude(plane, alt, sizeof(alt));
+  radar::formatAltitude(plane.on_ground, plane.alt_known, plane.alt_ft, alt,
+                        sizeof(alt));
   if (full) add(alt, radar::kColorTagAltitude);
   if (full && alt[0] != '\0' && radar::settings().climb_arrows &&
       plane.rate_known && std::abs(plane.baro_rate) >= 300) {
@@ -745,8 +746,7 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   }
   if (focused && plane.gs_knots > 0.0f) {
     char speed[12];
-    snprintf(speed, sizeof(speed), "%d kt",
-             static_cast<int>(lroundf(plane.gs_knots)));
+    radar::formatSpeed(plane.gs_knots, speed, sizeof(speed));
     add(speed, radar::kColorFocus);
   }
   if (full && emergency && plane.squawk[0] != '\0') {
@@ -1419,11 +1419,12 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   // Altitude (with a climb/descent arrow) and speed.
   {
     char alt[12];
-    services::adsb::formatAltitude(p, alt, sizeof(alt));
+    radar::formatAltitude(p.on_ground, p.alt_known, p.alt_ft, alt, sizeof(alt));
     char line[32] = "";
     if (alt[0] != '\0' && p.gs_knots > 0.0f) {
-      snprintf(line, sizeof(line), "%s  %d kt", alt,
-               static_cast<int>(lroundf(p.gs_knots)));
+      char spd[12];
+      radar::formatSpeed(p.gs_knots, spd, sizeof(spd));
+      snprintf(line, sizeof(line), "%s  %s", alt, spd);
     } else if (alt[0] != '\0') {
       snprintf(line, sizeof(line), "%s", alt);
     }
@@ -1469,12 +1470,10 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     static const char* const kPoints[] = {"N", "NE", "E", "SE",
                                           "S", "SW", "W", "NW"};
     const char* dir = kPoints[static_cast<int>((brg + 22.5f) / 45.0f) % 8];
+    char d[12];
+    radar::formatDistance(dist, d, sizeof(d));
     char line[24];
-    if (dist < 10.0f) {
-      snprintf(line, sizeof(line), "%.1f km %s", dist, dir);
-    } else {
-      snprintf(line, sizeof(line), "%.0f km %s", dist, dir);
-    }
+    snprintf(line, sizeof(line), "%s %s", d, dir);
     textRow(line, radar::kColorLabel, false);
   }
   // Aircraft type and registration (the type alone if both don't fit).

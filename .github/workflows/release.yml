@@ -42,6 +42,9 @@ jobs:
           done
           curl -fsSLO "${BASE}/SHA256SUMS"
           sha256sum -c SHA256SUMS
+          # The radars' "What's new" text, used as the release notes if none
+          # are typed in (kept out of dist so it isn't attached as a file).
+          curl -fsSL "${BASE}/notes.txt" -o ../notes.txt 2>/dev/null || rm -f ../notes.txt
           COMMIT=$(curl -fsSL "${BASE}/commit.txt" 2>/dev/null || true)
           if [[ -z "${COMMIT}" ]]; then
             echo "::warning::No commit.txt on the site; tagging the current main"
@@ -64,6 +67,12 @@ jobs:
             exit 0
           fi
           ARGS=(--title "${TAG}" --target "${COMMIT}")
-          if [[ -n "${NOTES}" ]]; then ARGS+=(--notes "${NOTES}"); else ARGS+=(--generate-notes); fi
+          if [[ -n "${NOTES}" ]]; then
+            ARGS+=(--notes "${NOTES}")
+          elif [[ -s notes.txt ]]; then
+            ARGS+=(--notes "$(sed 's/^[-*] *//; s/^/- /' notes.txt)")
+          else
+            ARGS+=(--generate-notes)
+          fi
           gh release create "${TAG}" "${ARGS[@]}" dist/*
           echo "### Released ${TAG}" >> "$GITHUB_STEP_SUMMARY"

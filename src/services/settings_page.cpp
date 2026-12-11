@@ -320,6 +320,27 @@ void renderUpdateStatus(Page& p) {
   }
   p.raw("</dd></dl>");
   if (u.state == State::kAvailable) {
+    // What's new, one point per line ("- " bullets allowed).
+    static char notes[620];
+    if (services::updater::releaseNotes(notes, sizeof(notes))) {
+      p.printf("<div class=hint><b>What's new in v%s</b><ul style='margin:4px 0 8px;padding-left:18px'>",
+               u.latest);
+      char* line = notes;
+      while (line != nullptr && *line != '\0') {
+        char* next = strchr(line, '\n');
+        if (next != nullptr) *next++ = '\0';
+        while (*line == ' ' || *line == '-' || *line == '*') ++line;
+        const size_t n = strlen(line);
+        if (n > 0 && line[n - 1] == '\r') line[n - 1] = '\0';
+        if (*line != '\0') {
+          p.raw("<li>");
+          p.text(line);
+          p.raw("</li>");
+        }
+        line = next;
+      }
+      p.raw("</ul></div>");
+    }
     p.printf("<form method=post action=/radar/update/install "
              "onsubmit=\"return confirm('Install v%s now? The radar restarts "
              "when it is done.')\"><button type=submit>Install v%s</button>"
@@ -368,26 +389,25 @@ void renderStatus(Page& p) {
   p.sectionEnd();
 
   const services::stats::DayStats d = services::stats::today();
-  const bool miles = ui::radar::useMiles();
   p.sectionStart("Today");
   p.printf("<dl><dt>Planes seen</dt><dd>%u (%u military)</dd>",
            static_cast<unsigned>(d.planes), static_cast<unsigned>(d.military));
+  char v[16];
   if (d.highest_ft > 0) {
-    p.printf("<dt>Highest</dt><dd>%s &middot; %ld ft</dd>", d.highest_cs,
-             static_cast<long>(d.highest_ft));
+    ui::radar::formatAltitude(false, true, d.highest_ft, v, sizeof(v));
+    p.printf("<dt>Highest</dt><dd>%s &middot; %s</dd>", d.highest_cs, v);
   }
   if (d.lowest_ft > 0) {
-    p.printf("<dt>Lowest</dt><dd>%s &middot; %ld ft</dd>", d.lowest_cs,
-             static_cast<long>(d.lowest_ft));
+    ui::radar::formatAltitude(false, true, d.lowest_ft, v, sizeof(v));
+    p.printf("<dt>Lowest</dt><dd>%s &middot; %s</dd>", d.lowest_cs, v);
   }
   if (d.fastest_kt > 0) {
-    p.printf("<dt>Fastest</dt><dd>%s &middot; %d kt</dd>", d.fastest_cs,
-             d.fastest_kt);
+    ui::radar::formatSpeed(static_cast<float>(d.fastest_kt), v, sizeof(v));
+    p.printf("<dt>Fastest</dt><dd>%s &middot; %s</dd>", d.fastest_cs, v);
   }
   if (d.closest_km >= 0.0f) {
-    p.printf("<dt>Closest</dt><dd>%s &middot; %.1f %s</dd>", d.closest_cs,
-             miles ? d.closest_km / 1.609344f : d.closest_km,
-             miles ? "mi" : "km");
+    ui::radar::formatDistance(d.closest_km, v, sizeof(v));
+    p.printf("<dt>Closest</dt><dd>%s &middot; %s</dd>", d.closest_cs, v);
   }
   p.raw("</dl><div class=bar2><a class='btn ghost' href=/radar/live>Live view</a>"
         "<a class='btn ghost' href=/radar/log>Spotted log</a></div>");
@@ -459,9 +479,18 @@ void handleGet() {
     p.option(static_cast<long>(i), label, ui::radar::rangeIndex());
   }
   p.selectEnd();
-  p.selectStart("units", "Distance units");
+  p.selectStart("units", "Distance");
   p.option(0, "Kilometres", miles ? 1 : 0);
   p.option(1, "Miles", miles ? 1 : 0);
+  p.selectEnd();
+  p.selectStart("alt_unit", "Altitude");
+  p.option(0, "Feet", s.alt_unit);
+  p.option(1, "Metres", s.alt_unit);
+  p.selectEnd();
+  p.selectStart("speed_unit", "Speed");
+  p.option(0, "Knots", s.speed_unit);
+  p.option(1, "mph", s.speed_unit);
+  p.option(2, "km/h", s.speed_unit);
   p.selectEnd();
   p.raw("</div>");
   p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
@@ -480,12 +509,16 @@ void handleGet() {
   p.selectEnd();
   p.selectStart("max_alt", "Hide aircraft above");
   p.option(0, "No limit", s.max_alt_ft);
-  p.option(3000, "3,000 ft", s.max_alt_ft);
-  p.option(5000, "5,000 ft", s.max_alt_ft);
-  p.option(10000, "10,000 ft", s.max_alt_ft);
-  p.option(15000, "15,000 ft", s.max_alt_ft);
-  p.option(20000, "20,000 ft", s.max_alt_ft);
-  p.option(30000, "30,000 ft", s.max_alt_ft);
+  {
+    // Stored in feet; labelled in the chosen altitude unit.
+    static const struct { long ft; const char* feet; const char* metres; } kAlts[] = {
+        {3000, "3,000 ft", "900 m"},     {5000, "5,000 ft", "1,500 m"},
+        {10000, "10,000 ft", "3,000 m"}, {15000, "15,000 ft", "4,600 m"},
+        {20000, "20,000 ft", "6,100 m"}, {30000, "30,000 ft", "9,100 m"}};
+    for (const auto& a : kAlts) {
+      p.option(a.ft, s.alt_unit == 1 ? a.metres : a.feet, s.max_alt_ft);
+    }
+  }
   p.selectEnd();
   p.raw("</div>");
   p.selectStart("label_count", "Label");
@@ -818,6 +851,8 @@ void handlePost() {
   s.night_sun = srv.hasArg("night_sun");
   s.brightness = static_cast<uint8_t>(argLong(srv, "brightness", s.brightness));
   s.night_dim = static_cast<uint8_t>(argLong(srv, "night_dim", s.night_dim));
+  s.alt_unit = static_cast<uint8_t>(argLong(srv, "alt_unit", s.alt_unit));
+  s.speed_unit = static_cast<uint8_t>(argLong(srv, "speed_unit", s.speed_unit));
 
   const long tz = argLong(srv, "tz_pick", -1);
   char custom[sizeof(s.tz)] = "";
@@ -922,9 +957,10 @@ void handleBackup() {
            b(s.night_sun));
   p.jsonString(s.tz);
   p.printf(",\n\"messages\":%s,\"backup_sources\":%s,\"nightly_restart\":%s,"
-           "\"restart_hour\":%u,\"updates\":%u\n}\n",
+           "\"restart_hour\":%u,\"updates\":%u,\"alt_unit\":%u,"
+           "\"speed_unit\":%u\n}\n",
            b(s.messages), b(s.backup_sources), b(s.nightly_restart),
-           s.restart_hour, s.updates);
+           s.restart_hour, s.updates, s.alt_unit, s.speed_unit);
   p.end();
 }
 
@@ -961,10 +997,11 @@ void handleLog() {
       localtime_r(&e.first_seen, &t);
       strftime(when, sizeof(when), "%H:%M", &t);
     }
-    char alt[16] = "";
+    char alt[40] = "";
     if (e.alt_at_closest_ft != INT32_MIN) {
-      snprintf(alt, sizeof(alt), "<br><small>%ld ft</small>",
-               static_cast<long>(e.alt_at_closest_ft));
+      char a[12];
+      ui::radar::formatAltitude(false, true, e.alt_at_closest_ft, a, sizeof(a));
+      snprintf(alt, sizeof(alt), "<br><small>%s</small>", a);
     }
     p.printf("<tr><td>%s</td><td>", when);
     p.text(e.callsign);

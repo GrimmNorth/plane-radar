@@ -32,6 +32,9 @@ constexpr const char* kPortalHostUrl = kBoardL ? "plane-radar-l.local" : "plane-
 /** Update manifest and signature for this model on the update site. */
 constexpr const char* kUpdateManifest = kBoardL ? "manifest-l.json" : "manifest.json";
 constexpr const char* kUpdateSignature = kBoardL ? "manifest-l.sig" : "manifest.sig";
+// "What's new" text for the published version (both models), checked against
+// the notes_sha256 in the signed manifest.
+constexpr const char* kUpdateNotes = "notes.txt";
 
 /** Per-attempt STA connect wait (ms); retried kWifiConnectAttempts times. */
 constexpr unsigned long kWifiConnectAttemptMs = 15000;

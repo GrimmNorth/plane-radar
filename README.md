@@ -16,6 +16,8 @@ Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-R
 - **Alerts:** military and watchlist highlights, emergency squawks (7500/7600/7700) with a flashing screen edge, an "overhead" pulse
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
 - **Night mode:** between set hours or from sunset to sunrise; the S switches off, the L can dim
+- **Plane info:** hold the button to step through the planes on screen, with airline, route, altitude, speed, type and distance
+- **Units:** km or miles, feet or metres, knots, mph or km/h
 - **Settings page** in the browser, a live view, a spotted log, daily stats and settings backup/restore
 - **Looks after itself:** backup data feed ([adsb.lol](https://adsb.lol/)), a watchdog, an optional nightly restart, and signed updates from GitHub
 
@@ -47,11 +49,11 @@ Everything else is on the **settings page**. Changes apply when you save; the ex
 
 ## Updates
 
-Once a day, or when you press **Check for updates**, the radar checks the project's [GitHub Pages site](https://grimmnorth.github.io/plane-radar/) for a newer version. By default it shows **Install** in the status panel; it can also install by itself, or not check at all (**Updates from GitHub** under System). Settings and WiFi are kept.
+Once a day, or when you press **Check for updates**, the radar checks the project's [GitHub Pages site](https://grimmnorth.github.io/plane-radar/) for a newer version. By default it shows **Install** in the status panel, with a short "What's new" list; it can also install by itself, or not check at all (**Updates from GitHub** under System). Settings and WiFi are kept.
 
 Every update is signed (ECDSA P-256). The radar installs only firmware whose signature matches the public key built into it ([keys/](keys/README.md)), and checks the download's size and SHA-256. A new version has to fetch aircraft before it's kept; if it restarts before then, the radar goes back to the previous version.
 
-**Publishing a version** (repository owner): **Actions → Publish update → Run workflow**, enter the new version number (e.g. `4.3`). It saves the version to `main`, builds both models, signs them with the `UPDATE_SIGNING_KEY` secret and publishes to Pages. **Actions → Release → Run workflow** then copies that version to the Releases page.
+**Publishing a version** (repository owner): **Actions → Publish update → Run workflow**, enter the new version number (e.g. `4.3`). Put the "What's new" lines in `release-notes.txt` first, under a `v4.3` line (it's skipped if the version doesn't match). It saves the version to `main`, builds both models, signs them with the `UPDATE_SIGNING_KEY` secret and publishes to Pages. **Actions → Release → Run workflow** then copies that version to the Releases page.
 
 ## Privacy and security
 

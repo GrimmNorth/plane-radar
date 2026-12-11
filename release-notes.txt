@@ -1,0 +1,7 @@
+v4.2.3
+- Sharper text on the L's screen
+- Units: choose feet or metres, and knots, mph or km/h
+- Plane info shows distance in miles if you use miles
+- Reset now needs a 10 second hold, with a countdown
+- Darker airline badges, easier to read
+- "What's new" notes like these before you install an update

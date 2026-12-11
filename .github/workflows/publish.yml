@@ -125,6 +125,23 @@ jobs:
           umask 077
           printf '%s\n' "${UPDATE_SIGNING_KEY}" > "${RUNNER_TEMP}/signing-key.pem"
           umask 022
+          # "What's new": release-notes.txt starts with a "v<version>" line;
+          # the lines after it go to the radars, but only if that version is
+          # the one being published (so old notes never ride along). Its hash
+          # goes in the signed manifests, so the radar can trust it.
+          NOTES_JSON=""
+          if [[ -f release-notes.txt ]] && \
+             [[ "$(head -n1 release-notes.txt | tr -d '\r ')" == "v${VERSION}" ]]; then
+            tail -n +2 release-notes.txt | sed '/^[[:space:]]*$/d' > site/notes.txt
+            if [[ $(stat -c%s site/notes.txt) -gt 600 ]]; then
+              echo "::error::release-notes.txt is over 600 bytes; keep it to a few short lines"
+              exit 1
+            fi
+            NOTES_JSON=$(printf ',"notes_sha256":"%s"' "$(sha256sum site/notes.txt | cut -d' ' -f1)")
+            echo "What's new:"; cat site/notes.txt
+          else
+            echo "No release notes for v${VERSION} (release-notes.txt's first line isn't v${VERSION})"
+          fi
           # env  file prefix  manifest name
           for MODEL in "esp32dev_s plane-radar-s manifest" "esp32dev_l plane-radar-l manifest-l"; do
             read -r ENV NAME MANIFEST <<< "${MODEL}"
@@ -134,8 +151,8 @@ jobs:
             cp ".pio/build/${ENV}/firmware-merged.bin" "site/${FULL}"
             SIZE=$(stat -c%s "site/${OTA}")
             SHA=$(sha256sum "site/${OTA}" | cut -d' ' -f1)
-            printf '{"version":"%s","file":"%s","size":%s,"sha256":"%s"}\n' \
-              "${VERSION}" "${OTA}" "${SIZE}" "${SHA}" > "site/${MANIFEST}.json"
+            printf '{"version":"%s","file":"%s","size":%s,"sha256":"%s"%s}\n' \
+              "${VERSION}" "${OTA}" "${SIZE}" "${SHA}" "${NOTES_JSON}" > "site/${MANIFEST}.json"
             openssl dgst -sha256 -sign "${RUNNER_TEMP}/signing-key.pem" \
               -out "site/${MANIFEST}.sig" "site/${MANIFEST}.json"
             # Check with the public key the firmware was built with.

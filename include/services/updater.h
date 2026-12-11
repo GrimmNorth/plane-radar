@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace services::updater {
@@ -62,6 +63,13 @@ void requestInstall();
  * after an update, a restart takes the radar back to the previous version.
  */
 void markHealthy();
+
+/**
+ * "What's new" for the newest version found, if the release has notes
+ * (plain text, one point per line). Returns false when there are none.
+ * Safe from any task.
+ */
+bool releaseNotes(char* out, size_t len);
 
 /** Snapshot of the current status. Safe from any task. */
 Status status();

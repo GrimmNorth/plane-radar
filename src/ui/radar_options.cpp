@@ -7,7 +7,10 @@
 #include <freertos/semphr.h>
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+
+#include "ui/radar_range.h"
 #include <strings.h>
 
 namespace ui::radar {
@@ -52,6 +55,8 @@ void sanitize(Settings& s) {
   if (s.updates > 2) s.updates = 1;
   if (s.brightness < 5 || s.brightness > 100) s.brightness = 100;
   if (s.night_dim > 60) s.night_dim = 0;
+  if (s.alt_unit > 1) s.alt_unit = 0;
+  if (s.speed_unit > 2) s.speed_unit = 0;
   if (s.label_count > 20 && s.label_count != kNoLabels) s.label_count = 4;
   if (s.text_scale < 80 || s.text_scale > 130) s.text_scale = 100;
   if (s.shift_x < -kMaxShift || s.shift_x > kMaxShift) s.shift_x = 0;
@@ -117,6 +122,8 @@ void optionsInit() {
     s.updates = p.getUChar("updMode", s.updates);
     s.brightness = p.getUChar("bright", s.brightness);
     s.night_dim = p.getUChar("nightDim", s.night_dim);
+    s.alt_unit = p.getUChar("altUnit", s.alt_unit);
+    s.speed_unit = p.getUChar("spdUnit", s.speed_unit);
   });
   sanitize(s);
   lock();
@@ -184,8 +191,38 @@ void saveSettings(const Settings& in) {
     p.putUChar("updMode", s.updates);
     p.putUChar("bright", s.brightness);
     p.putUChar("nightDim", s.night_dim);
+    p.putUChar("altUnit", s.alt_unit);
+    p.putUChar("spdUnit", s.speed_unit);
   });
   Serial.println("Settings saved");
+}
+
+void formatAltitude(bool on_ground, bool known, int32_t alt_ft, char* out,
+                    size_t len) {
+  if (len == 0) return;
+  if (on_ground) {
+    snprintf(out, len, "GND");
+  } else if (!known) {
+    out[0] = '\0';
+  } else if (settings().alt_unit == 1) {
+    snprintf(out, len, "%ld m", lroundf(static_cast<float>(alt_ft) * 0.3048f));
+  } else {
+    snprintf(out, len, "%ld ft", static_cast<long>(alt_ft));
+  }
+}
+
+void formatSpeed(float knots, char* out, size_t len) {
+  switch (settings().speed_unit) {
+    case 1: snprintf(out, len, "%ld mph", lroundf(knots * 1.150779f)); break;
+    case 2: snprintf(out, len, "%ld km/h", lroundf(knots * 1.852f)); break;
+    default: snprintf(out, len, "%ld kt", lroundf(knots)); break;
+  }
+}
+
+void formatDistance(float km, char* out, size_t len) {
+  const bool miles = useMiles();
+  const float d = miles ? km / 1.609344f : km;
+  snprintf(out, len, d < 10.0f ? "%.1f %s" : "%.0f %s", d, miles ? "mi" : "km");
 }
 
 bool watchlistMatches(const char* type, const char* callsign, const char* reg,
