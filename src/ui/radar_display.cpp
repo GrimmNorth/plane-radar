@@ -338,7 +338,7 @@ void initTagLabelMetrics() {
 
 /** Logical RGB to panel colour (same R/B handling as the aircraft colour). */
 uint16_t panelColor(uint8_t r, uint8_t g, uint8_t b) {
-  return config::kDisplayRgbOrder ? tft.color565(b, g, r) : tft.color565(r, g, b);
+  return config::kSwapRedBlue ? tft.color565(b, g, r) : tft.color565(r, g, b);
 }
 
 uint16_t s_alt_colors[radar::kAltBandCount] = {};
@@ -349,7 +349,7 @@ void initPalette() {
   radar::kColorLabel = tft.color565(255, 255, 255);
   radar::kColorCenter = tft.color565(255, 255, 255);
   // GC9A01 BGR panel: swap R/B in color565 so logical red renders red on screen.
-  if (config::kDisplayRgbOrder) {
+  if (config::kSwapRedBlue) {
     radar::kColorAircraft =
         tft.color565(radar::kAircraftB, radar::kAircraftG, radar::kAircraftR);
   } else {

@@ -61,6 +61,8 @@ constexpr int kDisplayWidth = 360;
 constexpr int kDisplayHeight = 360;
 constexpr bool kDisplayInvert = false;
 constexpr bool kDisplayRgbOrder = true;
+// The panel setting above already gives true colours.
+constexpr bool kSwapRedBlue = false;
 #else
 // 1.28" round GC9A01, 240x240
 constexpr gpio_num_t kDisplayPinRst = GPIO_NUM_17;
@@ -72,6 +74,9 @@ constexpr int kDisplayHeight = 240;
 // GC9A01 modules often need invert + BGR for correct black/green output
 constexpr bool kDisplayInvert = true;
 constexpr bool kDisplayRgbOrder = true;
+// This panel still shows red and blue swapped, so the radar's coloured
+// marks (aircraft, alerts, altitude bands) swap them back in software.
+constexpr bool kSwapRedBlue = true;
 #endif
 constexpr gpio_num_t kDisplayPinMosi = GPIO_NUM_23;  // display SDA
 constexpr gpio_num_t kDisplayPinSclk = GPIO_NUM_18;  // display SCL
