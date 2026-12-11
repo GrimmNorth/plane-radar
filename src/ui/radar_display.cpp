@@ -1577,18 +1577,26 @@ void radarDisplayRefreshAircraft() {
   radarDisplayDraw();
 }
 
+// The L's GC9B72 panel doesn't reliably come back from the panel's own sleep
+// command, so on the L the screen is darkened with the backlight alone (the
+// panel stays awake, showing black). The S has no backlight control, so it
+// uses the panel's sleep command as before.
 void radarDisplaySleep() {
   tft.fillScreen(TFT_BLACK);
-  if (config::kHasBacklight) tft.setBrightness(0);  // L: backlight off too
+  if (config::kHasBacklight) {
+    tft.setBrightness(0);
+    return;
+  }
   tft.sleep();
 }
 
 void radarDisplayWake() {
-  tft.wakeup();
   if (config::kHasBacklight) {
     tft.setBrightness(static_cast<uint8_t>(
         (radar::settings().brightness * 255U + 50U) / 100U));
+    return;
   }
+  tft.wakeup();
 }
 
 }  // namespace ui
