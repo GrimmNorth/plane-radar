@@ -2,6 +2,10 @@
 
 namespace ui {
 
+/** Reserve the frame buffer and fonts early in setup(), before WiFi, so they
+ *  don't split the memory secure connections need later. */
+void radarDisplayPrepare();
+
 /** Draw the static sonar/radar grid (black disc, green overlay, labels). */
 void radarDisplayDraw();
 

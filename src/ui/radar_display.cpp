@@ -736,8 +736,10 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
     add(route, radar::kColorRoute);
   }
   if (full) add(plane.type, radar::kColorTagType);
-  if (full) add(plane.alt, radar::kColorTagAltitude);
-  if (full && plane.alt[0] != '\0' && radar::settings().climb_arrows &&
+  char alt[12];
+  services::adsb::formatAltitude(plane, alt, sizeof(alt));
+  if (full) add(alt, radar::kColorTagAltitude);
+  if (full && alt[0] != '\0' && radar::settings().climb_arrows &&
       plane.rate_known && std::abs(plane.baro_rate) >= 300) {
     lines[count - 1].arrow = plane.baro_rate > 0 ? 1 : -1;
   }
@@ -839,17 +841,18 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   }
 }
 
+// Compact (12 bytes each): screen coordinates fit in 16 bits.
 struct AircraftDrawItem {
-  size_t index = 0;
-  int x = 0;
-  int y = 0;
-  int dist_sq = 0;
+  int32_t dist_sq = 0;
+  int16_t x = 0;
+  int16_t y = 0;
+  uint8_t index = 0;
 };
 
 struct BeyondDotDrawItem {
-  int x = 0;
-  int y = 0;
-  int dist_sq = 0;
+  int32_t dist_sq = 0;
+  int16_t x = 0;
+  int16_t y = 0;
   uint16_t color = 0;
 };
 
@@ -1249,7 +1252,8 @@ void drawAircraft() {
         dist_km <= static_cast<float>(opts.overhead_km)) {
       overhead = true;
       if (s_overhead_seen.note(planes[i].hex)) {
-        Serial.printf("Overhead: %s %s\n", planes[i].callsign, planes[i].alt);
+        Serial.printf("Overhead: %s %ld ft\n", planes[i].callsign,
+                      static_cast<long>(planes[i].alt_ft));
       }
     }
 
@@ -1257,9 +1261,9 @@ void drawAircraft() {
       int x = 0;
       int y = 0;
       kmToScreen(dx_km, dy_km, &x, &y);
-      items[draw_count].index = i;
-      items[draw_count].x = x;
-      items[draw_count].y = y;
+      items[draw_count].index = static_cast<uint8_t>(i);
+      items[draw_count].x = static_cast<int16_t>(x);
+      items[draw_count].y = static_cast<int16_t>(y);
       items[draw_count].dist_sq = distSqFromCenter(x, y);
       ++draw_count;
       continue;
@@ -1270,8 +1274,8 @@ void drawAircraft() {
     if (!beyondRingEdgeDot(dx_km, dy_km, dist_km, &dot_x, &dot_y)) {
       continue;
     }
-    dots[dot_count].x = dot_x;
-    dots[dot_count].y = dot_y;
+    dots[dot_count].x = static_cast<int16_t>(dot_x);
+    dots[dot_count].y = static_cast<int16_t>(dot_y);
     dots[dot_count].dist_sq = distSqFromCenter(dot_x, dot_y);
     dots[dot_count].color = aircraftColor(planes[i]);
     ++dot_count;
@@ -1526,6 +1530,24 @@ void renderFrame() {
 }
 
 }  // namespace
+
+void radarDisplayPrepare() {
+  // Reserve the frame strip, the big-text sprite and the canvas font now,
+  // before WiFi and secure connections carve up memory: allocated first, they
+  // sit at one end and leave the rest in larger pieces.
+  initPalette();
+  if (ensureFrameSprite()) displayFontEnsureLoaded(s_frame);
+  if (!s_text_sprite_ready) {
+    s_text_sprite.setColorDepth(1);
+    if (s_text_sprite.createSprite(kTextSpriteW, kTextSpriteH) != nullptr) {
+      s_text_sprite.createPalette();
+      s_text_sprite_ready = true;
+    }
+  }
+  Serial.printf("Display ready: heap %u KB, largest block %u KB\n",
+                static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
+                static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
+}
 
 void radarDisplayDraw() {
   initPalette();

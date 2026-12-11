@@ -151,4 +151,18 @@ bool quietBoot() { return s_quiet_boot; }
 
 void restartForUpdate() { restart(kUpdate, "firmware update"); }
 
+namespace {
+uint32_t s_fetch_stack_min = 0;
+}  // namespace
+
+void noteFetchStackSpare(uint32_t bytes) {
+  if (s_fetch_stack_min == 0 || bytes < s_fetch_stack_min) {
+    s_fetch_stack_min = bytes;
+    Serial.printf("adsb task: lowest unused stack %u bytes\n",
+                  static_cast<unsigned>(bytes));
+  }
+}
+
+uint32_t fetchStackSpare() { return s_fetch_stack_min; }
+
 }  // namespace services::watchdog

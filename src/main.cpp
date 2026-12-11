@@ -28,6 +28,9 @@ unsigned long g_wifi_down_since = 0;
 unsigned long g_last_reconnect_ms = 0;
 unsigned long g_last_redraw_ms = 0;
 
+// Stack for the download task (secure fetches, route lookups, updates).
+constexpr uint32_t kFetchTaskStack = 12288;
+
 // After connecting at boot, the IP address stays on screen this long.
 constexpr unsigned long kIpScreenMs = 5000;
 unsigned long g_ip_screen_until_ms = 0;
@@ -159,6 +162,9 @@ void adsbFetchTask(void*) {
         services::stats::update();
         services::updater::markHealthy();  // a fresh update proved itself
       }
+      // How close the task has come to its stack limit (ESP-IDF reports
+      // bytes), to size kFetchTaskStack with a margin.
+      services::watchdog::noteFetchStackSpare(uxTaskGetStackHighWaterMark(nullptr));
     }
     vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
   }
@@ -177,6 +183,7 @@ void setup() {
   bootButtonInit();
   ui::radar::optionsInit();  // before the display: night mode decides quiet boot
   displayInit();
+  ui::radarDisplayPrepare();
   if (services::watchdog::quietBoot() && ui::radar::settings().night) {
     Serial.println("Quiet boot: screen stays dark until night mode has checked");
     ui::radarDisplaySleep();
@@ -220,7 +227,8 @@ void setup() {
 
   // Start the background ADS-B fetch (pinned to core 0, away from the render
   // loop on core 1). It checks Wi-Fi state each cycle.
-  xTaskCreatePinnedToCore(adsbFetchTask, "adsb", 12288, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(adsbFetchTask, "adsb", kFetchTaskStack, nullptr, 1,
+                          nullptr, 0);
 }
 
 void loop() {

@@ -5,6 +5,8 @@
 
 namespace services::adsb {
 
+// Fields are ordered largest first so the compiler adds no padding: three
+// copies of up to 64 of these are kept, so every byte counts.
 struct Aircraft {
   float lat;
   float lon;
@@ -15,34 +17,39 @@ struct Aircraft {
    *  Added to the elapsed time when dead-reckoning so the drawn position
    *  reflects the estimated current location, not the already-stale fix. */
   uint32_t pos_age_ms;
-  char callsign[9];
-  char type[5];
-  char alt[12];
-  /** ICAO 24-bit address, lowercase hex (e.g. "43c6f2"). */
-  char hex[7];
-  /** True when `callsign` came from the flight field (not the hex fallback). */
-  bool has_flight;
-  /** dbFlags bit 0: aircraft is in the military database. */
-  bool military;
   /** Barometric (else geometric) altitude in feet; valid when alt_known. */
   int32_t alt_ft;
-  bool alt_known;
+  /** Vertical rate (ft/min, + climbing); valid when rate_known. */
+  int16_t baro_rate;
+  char callsign[9];
+  char type[5];
+  /** ICAO 24-bit address, lowercase hex (e.g. "43c6f2"). */
+  char hex[7];
+  /** Registration, e.g. "G-EUPT" (empty when unknown). */
+  char reg[9];
   /** ADS-B emitter category, e.g. "A3" (airliner), "A7" (rotorcraft). */
   char category[3];
   /** Transponder code as sent, e.g. "7000" (empty when unknown). */
   char squawk[5];
+  /** True when `callsign` came from the flight field (not the hex fallback). */
+  bool has_flight;
+  /** dbFlags bit 0: aircraft is in the military database. */
+  bool military;
+  bool alt_known;
+  /** Reported on the ground (shown as "GND"). */
+  bool on_ground;
   /** Squawking 7500/7600/7700 or a declared emergency. */
   bool emergency;
-  /** Vertical rate (ft/min, + climbing); valid when rate_known. */
-  int16_t baro_rate;
   bool rate_known;
-  /** Registration, e.g. "G-EUPT" (empty when unknown). */
-  char reg[9];
   /** Matches the watchlist (worked out once per fetch, not every frame). */
   bool watched;
 };
 
 constexpr size_t kMaxAircraft = 64;
+
+/** Altitude label for a tag: "12000 ft", "GND", or "" if unknown. Worked out
+ *  when drawing rather than stored, to keep each aircraft record small. */
+void formatAltitude(const Aircraft& a, char* out, size_t len);
 
 /**
  * Shared scratch buffers for snapshots (kMaxAircraft entries each), so every

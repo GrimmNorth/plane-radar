@@ -350,7 +350,8 @@ void renderStatus(Page& p) {
       "<dt>Time</dt><dd>%s</dd><dt>Data feed</dt><dd>%s</dd>"
       "<dt>Up</dt><dd>%lud %luh %lum</dd>"
       "<dt>Last restart</dt><dd>%s</dd>"
-      "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd></dl>",
+      "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd>"
+      "<dt>Task stack</dt><dd>%.1f KB spare (lowest)</dd></dl>",
       config::kFirmwareVersion,
       config::kBoardL ? "L (2.1&Prime;)" : "S (1.28&Prime;)",
       static_cast<unsigned>(services::adsb::aircraftCount()),
@@ -361,7 +362,8 @@ void renderStatus(Page& p) {
       tight ? " class=warn" : "",
       static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
       static_cast<unsigned>(block / 1024U),
-      tight ? " &middot; tight" : "");
+      tight ? " &middot; tight" : "",
+      services::watchdog::fetchStackSpare() / 1024.0);
   renderUpdateStatus(p);
   p.sectionEnd();
 

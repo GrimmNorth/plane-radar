@@ -51,6 +51,17 @@ PollFn s_poll_fn = nullptr;
 SemaphoreHandle_t s_mutex = nullptr;
 
 /** Publish parsed aircraft to the shared buffer atomically. */
+void formatAltitudeImpl(const Aircraft& a, char* out, size_t len) {
+  if (len == 0) return;
+  if (a.on_ground) {
+    snprintf(out, len, "GND");
+  } else if (a.alt_known) {
+    snprintf(out, len, "%ld ft", static_cast<long>(a.alt_ft));
+  } else {
+    out[0] = '\0';
+  }
+}
+
 void publish(const Aircraft* src, size_t count) {
   if (s_mutex != nullptr) {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
@@ -233,28 +244,6 @@ void copyJsonStringTrimmed(const JsonObject& obj, const char* key, char* out,
   out[n] = '\0';
 }
 
-void formatAltitudeTag(const JsonObject& plane, char* out, size_t out_len) {
-  out[0] = '\0';
-  if (out_len == 0) {
-    return;
-  }
-
-  if (plane["alt_baro"].is<const char*>()) {
-    const char* s = plane["alt_baro"].as<const char*>();
-    if (strcmp(s, "ground") == 0) {
-      strncpy(out, "GND", out_len - 1);
-      out[out_len - 1] = '\0';
-      return;
-    }
-  }
-
-  float alt = 0.0f;
-  if (readJsonFloat(plane, "alt_baro", &alt) ||
-      readJsonFloat(plane, "alt_geom", &alt)) {
-    snprintf(out, out_len, "%d ft", static_cast<int>(lroundf(alt)));
-  }
-}
-
 /** Altitude in feet if known (baro, else geometric). */
 bool altitudeFt(const JsonObject& plane, float* out) {
   return readJsonFloat(plane, "alt_baro", out) ||
@@ -271,12 +260,12 @@ void fillTagFields(Aircraft* ac, const JsonObject& plane) {
   }
 
   copyJsonStringTrimmed(plane, "t", ac->type, sizeof(ac->type));
-  formatAltitudeTag(plane, ac->alt, sizeof(ac->alt));
 
   float alt_ft = 0.0f;
   ac->alt_known = altitudeFt(plane, &alt_ft);
   ac->alt_ft = ac->alt_known ? static_cast<int32_t>(lroundf(alt_ft)) : 0;
-  if (isOnGround(plane)) {
+  ac->on_ground = isOnGround(plane);
+  if (ac->on_ground) {
     ac->alt_known = true;
     ac->alt_ft = 0;
   }
@@ -616,6 +605,10 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
     Serial.printf("adsb: switching to %s\n", kSources[s_source].name);
   }
   return false;
+}
+
+void formatAltitude(const Aircraft& a, char* out, size_t len) {
+  formatAltitudeImpl(a, out, len);
 }
 
 }  // namespace services::adsb
