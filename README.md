@@ -231,7 +231,7 @@ pio run -t merge -e esp32dev
 | [Build](.github/workflows/build.yml) | Push / PR to `main` | Artifact `plane-radar-esp32dev` (merged + split `.bin` files, ~90 days) |
 | [Publish update](.github/workflows/publish.yml) | `kFirmwareVersion` changes on `main` | Signed update on the GitHub Pages site: `manifest.json` + `manifest.sig`, `plane-radar-vX-ota.bin`, `plane-radar-vX-full.bin`, `SHA256SUMS` and a small download page |
 
-To publish a version, change `kFirmwareVersion` in `include/config.h` and push to `main`. The workflow builds the firmware, signs the manifest with the `UPDATE_SIGNING_KEY` secret and puts everything on the Pages site, which radars on v4.0 or later check daily. It refuses to publish if the secret doesn't match `keys/update_public_key.pem`. Pushes that don't change the version publish nothing.
+To publish a version, go to **Actions → Publish update → Run workflow**, type the new version (e.g. `4.0.4`) and run it: it sets `kFirmwareVersion` in `include/config.h`, saves that to `main` and publishes. It refuses a version that isn't newer or isn't in the form `4.0.4`. (Changing `kFirmwareVersion` and pushing to `main` does the same.) The workflow builds the firmware, signs the manifest with the `UPDATE_SIGNING_KEY` secret and puts everything on the Pages site, which radars on v4.0 or later check daily. It refuses to publish if the secret doesn't match `keys/update_public_key.pem`. Pushes that don't change the version publish nothing.
 
 To also list a version on the **Releases** page, run **Actions → Release → Run workflow** ([release.yml](.github/workflows/release.yml)). It copies the files that are live on Pages into a GitHub Release, tagged at the commit they were built from. Radars don't use the Releases page.
 
