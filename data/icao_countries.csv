@@ -1,0 +1,206 @@
+start,end,iso,country
+004000,0047FF,zw,Zimbabwe
+006000,006FFF,mz,Mozambique
+008000,00FFFF,za,South Africa
+010000,017FFF,eg,Egypt
+018000,01FFFF,ly,Libya
+020000,027FFF,ma,Morocco
+028000,02FFFF,tn,Tunisia
+030000,0307FF,bw,Botswana
+032000,032FFF,bi,Burundi
+034000,034FFF,cm,Cameroon
+035000,0357FF,km,Comoros
+036000,036FFF,cg,Republic of the Congo
+038000,038FFF,ci,Côte d’Ivoire
+03E000,03EFFF,ga,Gabon
+040000,040FFF,et,Ethiopia
+042000,042FFF,gq,Equatorial Guinea
+044000,044FFF,gh,Ghana
+046000,046FFF,gn,Guinea
+048000,0487FF,gw,Guinea-Bissau
+04A000,04A7FF,ls,Lesotho
+04C000,04CFFF,ke,Kenya
+050000,050FFF,lr,Liberia
+054000,054FFF,mg,Madagascar
+058000,058FFF,mw,Malawi
+05A000,05A7FF,mv,Maldives
+05C000,05CFFF,ml,Mali
+05E000,05E7FF,mr,Mauritania
+060000,0607FF,mu,Mauritius
+062000,062FFF,ne,Niger
+064000,064FFF,ng,Nigeria
+068000,068FFF,ug,Uganda
+06A000,06AFFF,qa,Qatar
+06C000,06CFFF,cf,Central African Republic
+06E000,06EFFF,rw,Rwanda
+070000,070FFF,sn,Senegal
+074000,0747FF,sc,Seychelles
+076000,0767FF,sl,Sierra Leone
+078000,078FFF,so,Somalia
+07A000,07A7FF,sz,Eswatini
+07C000,07CFFF,sd,Sudan
+080000,080FFF,tz,Tanzania
+084000,084FFF,td,Chad
+088000,088FFF,tg,Togo
+08A000,08AFFF,zm,Zambia
+08C000,08CFFF,cd,DR Congo
+090000,090FFF,ao,Angola
+094000,0947FF,bj,Benin
+096000,0967FF,cv,Cabo Verde
+098000,0987FF,dj,Djibouti
+09A000,09AFFF,gm,Gambia
+09C000,09CFFF,bf,Burkina Faso
+09E000,09E7FF,st,São Tomé and Príncipe
+0A0000,0A7FFF,dz,Algeria
+0A8000,0A8FFF,bs,Bahamas
+0AA000,0AA7FF,bb,Barbados
+0AB000,0AB7FF,bz,Belize
+0AC000,0ADFFF,co,Colombia
+0AE000,0AEFFF,cr,Costa Rica
+0B0000,0B0FFF,cu,Cuba
+0B2000,0B2FFF,sv,El Salvador
+0B4000,0B4FFF,gt,Guatemala
+0B6000,0B6FFF,gy,Guyana
+0B8000,0B8FFF,ht,Haiti
+0BA000,0BAFFF,hn,Honduras
+0BC000,0BC7FF,vc,Saint Vincent and the Grenadines
+0BE000,0BEFFF,jm,Jamaica
+0C0000,0C0FFF,ni,Nicaragua
+0C2000,0C2FFF,pa,Panama
+0C4000,0C4FFF,do,Dominican Republic
+0C6000,0C6FFF,tt,Trinidad and Tobago
+0C8000,0C8FFF,sr,Suriname
+0CA000,0CA7FF,ag,Antigua and Barbuda
+0CC000,0CC7FF,gd,Grenada
+0D0000,0D7FFF,mx,Mexico
+0D8000,0DFFFF,ve,Venezuela
+100000,1FFFFF,ru,Russia
+201000,2017FF,na,Namibia
+202000,2027FF,er,Eritrea
+300000,33FFFF,it,Italy
+340000,37FFFF,es,Spain
+380000,3BFFFF,fr,France
+3C0000,3FFFFF,de,Germany
+400000,4001BF,bm,Bermuda
+400000,43FFFF,gb,United Kingdom
+4001C0,4001FF,ky,Cayman Islands
+400300,4003FF,tc,Turks and Caicos Islands
+424135,4241F2,ky,Cayman Islands
+424200,4246FF,bm,Bermuda
+424700,424899,ky,Cayman Islands
+424B00,424BFF,im,Isle of Man
+43BE00,43BEFF,bm,Bermuda
+43E700,43EAFD,im,Isle of Man
+43EAFE,43EEFF,gg,Guernsey
+440000,447FFF,at,Austria
+448000,44FFFF,be,Belgium
+450000,457FFF,bg,Bulgaria
+458000,45FFFF,dk,Denmark
+460000,467FFF,fi,Finland
+468000,46FFFF,gr,Greece
+470000,477FFF,hu,Hungary
+478000,47FFFF,no,Norway
+480000,487FFF,nl,Netherlands
+488000,48FFFF,pl,Poland
+490000,497FFF,pt,Portugal
+498000,49FFFF,cz,Czechia
+4A0000,4A7FFF,ro,Romania
+4A8000,4AFFFF,se,Sweden
+4B0000,4B7FFF,ch,Switzerland
+4B8000,4BFFFF,tr,Turkey
+4C0000,4C7FFF,rs,Serbia
+4C8000,4C87FF,cy,Cyprus
+4CA000,4CAFFF,ie,Ireland
+4CC000,4CCFFF,is,Iceland
+4D0000,4D07FF,lu,Luxembourg
+4D2000,4D27FF,mt,Malta
+4D4000,4D47FF,mc,Monaco
+500000,5007FF,sm,San Marino
+501000,5017FF,al,Albania
+501800,501FFF,hr,Croatia
+502800,502FFF,lv,Latvia
+503800,503FFF,lt,Lithuania
+504800,504FFF,md,Moldova
+505800,505FFF,sk,Slovakia
+506800,506FFF,si,Slovenia
+507800,507FFF,uz,Uzbekistan
+508000,50FFFF,ua,Ukraine
+510000,5107FF,by,Belarus
+511000,5117FF,ee,Estonia
+512000,5127FF,mk,North Macedonia
+513000,5137FF,ba,Bosnia and Herzegovina
+514000,5147FF,ge,Georgia
+515000,5157FF,tj,Tajikistan
+516000,5167FF,me,Montenegro
+600000,6007FF,am,Armenia
+600800,600FFF,az,Azerbaijan
+601000,6017FF,kg,Kyrgyzstan
+601800,601FFF,tm,Turkmenistan
+680000,6807FF,bt,Bhutan
+681000,6817FF,fm,"Micronesia, Federated States of"
+682000,6827FF,mn,Mongolia
+683000,6837FF,kz,Kazakhstan
+684000,6847FF,pw,Palau
+700000,700FFF,af,Afghanistan
+702000,702FFF,bd,Bangladesh
+704000,704FFF,mm,Myanmar
+706000,706FFF,kw,Kuwait
+708000,708FFF,la,Laos
+70A000,70AFFF,np,Nepal
+70C000,70C7FF,om,Oman
+70E000,70EFFF,kh,Cambodia
+710000,717FFF,sa,Saudi Arabia
+718000,71FFFF,kr,South Korea
+720000,727FFF,kp,North Korea
+728000,72FFFF,iq,Iraq
+730000,737FFF,ir,Iran
+738000,73FFFF,il,Israel
+740000,747FFF,jo,Jordan
+748000,74FFFF,lb,Lebanon
+750000,757FFF,my,Malaysia
+758000,75FFFF,ph,Philippines
+760000,767FFF,pk,Pakistan
+768000,76FFFF,sg,Singapore
+770000,777FFF,lk,Sri Lanka
+778000,77FFFF,sy,Syria
+780000,7BFFFF,cn,China
+789000,789FFF,hk,Hong Kong
+7C0000,7FFFFF,au,Australia
+800000,83FFFF,in,India
+840000,87FFFF,jp,Japan
+880000,887FFF,th,Thailand
+888000,88FFFF,vn,Viet Nam
+890000,890FFF,ye,Yemen
+894000,894FFF,bh,Bahrain
+895000,8957FF,bn,Brunei
+896000,896FFF,ae,United Arab Emirates
+897000,8977FF,sb,Solomon Islands
+898000,898FFF,pg,Papua New Guinea
+899000,8997FF,tw,Taiwan
+8A0000,8A7FFF,id,Indonesia
+900000,9007FF,mh,Marshall Islands
+901000,9017FF,sk,Cook Islands
+902000,9027FF,ws,Samoa
+A00000,AFFFFF,us,United States
+C00000,C3FFFF,ca,Canada
+C80000,C87FFF,nz,New Zealand
+C88000,C88FFF,fj,Fiji
+C8A000,C8A7FF,nr,Nauru
+C8C000,C8C7FF,lc,Saint Lucia
+C8D000,C8D7FF,to,Tonga
+C8E000,C8E7FF,ki,Kiribati
+C90000,C907FF,vu,Vanuatu
+C91000,C917FF,ad,Andorra
+C92000,C927FF,dm,Dominica
+C93000,C937FF,kn,Saint Kitts and Nevis
+C94000,C947FF,ss,South Sudan
+C95000,C957FF,tl,Timor-Leste
+C97000,C977FF,tv,Tuvalu
+E00000,E3FFFF,ar,Argentina
+E40000,E7FFFF,br,Brazil
+E80000,E80FFF,cl,Chile
+E84000,E84FFF,ec,Ecuador
+E88000,E88FFF,py,Paraguay
+E8C000,E8CFFF,pe,Peru
+E90000,E90FFF,uy,Uruguay
+E94000,E94FFF,bo,Bolivia

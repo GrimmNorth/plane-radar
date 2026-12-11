@@ -19,6 +19,7 @@
 #include "services/sky_stats.h"
 #include "services/radar_location.h"
 #include "services/route_lookup.h"
+#include "ui/country_flags.h"
 #include "ui/radar_options.h"
 #include "ui/radar_range.h"
 #include "ui/radar_theme.h"
@@ -1219,18 +1220,6 @@ bool looksLikeAirlineCallsign(const services::adsb::Aircraft& p) {
          isdigit(static_cast<unsigned char>(cs[3]));
 }
 
-/** Badge colour picked from the airline code, so each airline keeps one. */
-uint16_t badgeColor(const char* code) {
-  // Dark shades that survive the frame's 256-colour (RGB332) palette, so
-  // white letters on them stay readable.
-  static const uint8_t kRgb[][3] = {
-      {0, 36, 170},  {170, 0, 0},   {0, 109, 0},  {109, 0, 170},
-      {182, 73, 0},  {0, 109, 85},  {145, 0, 85}, {73, 73, 85}};
-  unsigned h = 0;
-  for (const char* c = code; *c != '\0'; ++c) h = h * 31U + static_cast<uint8_t>(*c);
-  const uint8_t* rgb = kRgb[h % 8U];
-  return panelColor(rgb[0], rgb[1], rgb[2]);
-}
 
 /** Shorten `buf` with ".." until it fits `max_w` in the current font. */
 void fitText(char* buf, int max_w) {
@@ -1370,22 +1359,16 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   }
   const bool found = det_state == services::routes::DetailState::kFound;
 
-  // Header: aircraft icon (pointing the way it flies), airline badge, callsign.
-  char badge[5] = "";
-  if (found && det.airline_code[0] != '\0') {
-    snprintf(badge, sizeof(badge), "%s", det.airline_code);
-  } else if (looksLikeAirlineCallsign(p)) {
-    snprintf(badge, sizeof(badge), "%.3s", p.callsign);
-  } else if (showAsMilitary(p)) {
-    snprintf(badge, sizeof(badge), "MIL");
-  }
+  // Header: aircraft icon (pointing the way it flies), the flag of the
+  // country it's registered in, callsign.
+  const uint8_t* flag = flags::flagForHex(p.hex);
   const lgfx::GFXfont* big = &fonts::FreeSansBold12pt7b;
   const int head_h = px(30);
   const int head_y = nextRow(head_h);
   const int mid = head_y + head_h / 2;
   const int icon_w = px(24);
   const int call_w = crispTextWidth(p.callsign, big);
-  const int badge_w = badge[0] != '\0' ? s_draw->textWidth(badge) + px(10) : 0;
+  const int badge_w = flag != nullptr ? flags::kFlagW : 0;
   const int total = icon_w + px(6) + (badge_w > 0 ? badge_w + px(6) : 0) + call_w;
   int x = cx - total / 2;
 
@@ -1413,15 +1396,13 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   }
   x += icon_w + px(6);
 
-  if (badge_w > 0) {
-    const int bh = s_draw->fontHeight() + px(4);
-    const uint16_t bg = (strcmp(badge, "MIL") == 0) ? radar::kColorWatch
-                                                    : badgeColor(badge);
-    s_draw->fillRoundRect(x, mid - bh / 2, badge_w, bh, px(4), bg);
-    s_draw->setTextDatum(textdatum_t::middle_center);
-    s_draw->setTextColor(panelColor(255, 255, 255), bg);
-    s_draw->drawString(badge, x + badge_w / 2, mid);
-    s_draw->setTextDatum(textdatum_t::top_center);
+  if (flag != nullptr) {
+    const int fy = mid - flags::kFlagH / 2;
+    s_draw->pushImage(x, fy, flags::kFlagW, flags::kFlagH,
+                      reinterpret_cast<const lgfx::rgb332_t*>(flag));
+    // A thin frame so white or black flags don't melt into the background.
+    s_draw->drawRect(x - 1, fy - 1, flags::kFlagW + 2, flags::kFlagH + 2,
+                     panelColor(70, 80, 90));
     x += badge_w + px(6);
   }
   drawCrispText(p.callsign, big, radar::kColorLabel, x + call_w / 2, mid);

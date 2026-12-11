@@ -16,7 +16,7 @@ Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-R
 - **Alerts:** military and watchlist highlights, emergency squawks (7500/7600/7700) with a flashing screen edge, an "overhead" pulse
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
 - **Night mode:** between set hours or from sunset to sunrise; the S switches off, the L can dim
-- **Plane info:** hold the button to step through the planes on screen, with airline, route, altitude, speed, type and distance
+- **Plane info:** hold the button to step through the planes on screen, with the flag of the country each is registered in, airline, route, altitude, climb rate, speed, heading, type, registration and distance
 - **Units:** km or miles, feet or metres, knots, mph or km/h
 - **Settings page** in the browser, a live view, a spotted log, daily stats and settings backup/restore
 - **Looks after itself:** backup data feed ([adsb.lol](https://adsb.lol/)), a watchdog, an optional nightly restart, and signed updates from GitHub
