@@ -68,11 +68,11 @@ int s_scale_label_h = 0;
 
 lgfx::LovyanGFX* s_draw = &tft;
 
-#if defined(BOARD_L)
-// --- Strip drawing (L) ---
-// A whole 360x360 frame would need ~127 KB, which the ESP32 doesn't have to
-// spare. Instead the frame is drawn three times into a 360x120 strip and each
-// strip is sent to the screen in turn. To the drawing code the canvas looks
+// --- Strip drawing ---
+// A whole frame needs a lot of memory in one piece (58 KB on the S, 127 KB on
+// the L), which secure connections and the web server also need. Instead the
+// frame is drawn into a 120-row strip, once per strip, and each strip is sent
+// to the screen in turn: 2 strips (29 KB) on the S, 3 (43 KB) on the L. To the drawing code the canvas looks
 // like a full 360x360 sprite: this panel shifts every write by the strip's
 // top row and drops anything outside the strip, so nothing else changes.
 class StripPanel : public lgfx::Panel_Sprite {
@@ -202,13 +202,10 @@ class StripCanvas : public LGFX_Sprite {
   int top_ = 0;
 };
 
-constexpr int kStripRows = 120;  // 3 strips of 360x120 = 43 KB
+constexpr int kStripRows = 120;
 StripCanvas s_frame(&tft);
-#else
-LGFX_Sprite s_frame(&tft);
-#endif
 bool s_frame_ready = false;
-// The frame is drawn in passes (one per strip on the L); aircraft are
+// The frame is drawn in passes (one per strip); aircraft are
 // snapshotted, alerts checked and trails updated only on the first pass so
 // every strip shows the same moment.
 bool s_first_pass = true;
@@ -1489,12 +1486,7 @@ bool ensureFrameSprite() {
   if (s_frame_ready) {
     return true;
   }
-#if defined(BOARD_L)
   if (!s_frame.create(radar::kSize, radar::kSize, kStripRows)) {
-#else
-  s_frame.setColorDepth(lgfx::color_depth_t::rgb332_1Byte);
-  if (!s_frame.createSprite(radar::kSize, radar::kSize)) {
-#endif
     Serial.println("radar: frame sprite alloc failed");
     return false;
   }
@@ -1502,9 +1494,9 @@ bool ensureFrameSprite() {
   return true;
 }
 
-// Double-buffered frame: composite the grid AND aircraft into the off-screen
-// sprite, then blit it to the panel in a single pushSprite. Because the panel
-// is updated in one pass, labels never show an erase/redraw gap — no flicker.
+// Double-buffered frame: each strip is composed off-screen (grid, aircraft,
+// labels) and then sent to the panel, so nothing is ever erased on screen and
+// there's no flicker.
 void renderFrame() {
   // Screen position setting: the frame is sent moved by this much. When it
   // changes, clear the screen once so no old edge is left behind.
@@ -1517,7 +1509,6 @@ void renderFrame() {
     last_dx = dx;
     last_dy = dy;
   }
-#if defined(BOARD_L)
   for (int top = 0; top < radar::kSize; top += s_frame.rows()) {
     s_frame.setTop(top);
     s_first_pass = top == 0;
@@ -1531,17 +1522,6 @@ void renderFrame() {
     s_frame.pushStrip(dx, dy);
   }
   s_first_pass = true;
-#else
-  s_first_pass = true;
-  drawStaticGrid(s_frame);  // opens its own DrawScope(s_frame)
-  {
-    const DrawScope scope(s_frame);
-    drawAircraft();
-    drawEdgeFlash();
-    drawMessage();
-  }
-  s_frame.pushSprite(dx, dy);
-#endif
   tft.setTextDatum(textdatum_t::top_left);
 }
 

@@ -88,6 +88,6 @@ pio run -e esp32dev_l -t upload   # L
 pio run -t merge -e esp32dev_s    # single flashable image: .pio/build/esp32dev_s/firmware-merged.bin
 ```
 
-Flashing the wrong model's build leaves the screen blank; flash the right one. The partition table has two app slots for updates; settings live in NVS and survive reflashing. Hardware settings are in `include/config.h`; the layout is drawn for 240×240 and scaled 1.5× for the L, which draws each frame in three 360×120 strips to fit in memory. `scripts/build_large_airports.py` regenerates the runway data. Every push to `main` is test-built on GitHub.
+Flashing the wrong model's build leaves the screen blank; flash the right one. The partition table has two app slots for updates; settings live in NVS and survive reflashing. Hardware settings are in `include/config.h`; the layout is drawn for 240×240 and scaled 1.5× for the L. Frames are drawn in 120-row strips (2 on the S, 3 on the L) to leave memory free for secure connections and the web server. `scripts/build_large_airports.py` regenerates the runway data. Every push to `main` is test-built on GitHub.
 
 Uses [LovyanGFX](https://github.com/lovyan03/LovyanGFX), [WiFiManager](https://github.com/tzapu/WiFiManager) and [ArduinoJson](https://github.com/bblanchon/ArduinoJson). MIT licence.

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <cstdarg>
@@ -32,7 +33,20 @@ bool refuseBadHost(WebServer& srv);  // defined below with the other checks
 
 // ---------------------------------------------------------------- output ---
 
-/** Streams the page in small pieces so it never needs one big buffer. */
+// WebServer keeps whether the reply is chunked to itself; read it.
+struct ServerPeek : WebServer {
+  static bool chunked(WebServer& s) { return static_cast<ServerPeek&>(s)._chunked; }
+};
+
+/**
+ * Streams the page in ~1 KB pieces through a small fixed buffer.
+ *
+ * WebServer's own sendContent() gives up after a few tries when the network
+ * stack is short of memory (e.g. while a secure download runs on the other
+ * core), and skips the chunk header if an 11-byte malloc fails; either way
+ * the browser is left waiting. This writes each piece itself, framing the
+ * chunk without allocating and retrying a busy socket for up to 10 s.
+ */
 class Page {
  public:
   explicit Page(WebServer& server) : server_(server) {}
@@ -95,7 +109,12 @@ class Page {
     buf[o] = '\0';
     send(buf, o);
   }
-  void end() { server_.sendContent("", 0); }
+  void end() {
+    flush();
+    if (ok_ && ServerPeek::chunked(server_)) {
+      server_.sendContent("", 0);  // last chunk; tiny, then WebServer is done
+    }
+  }
 
   // --- form helpers ---
   void sectionStart(const char* title, const char* hint = nullptr) {
@@ -135,11 +154,55 @@ class Page {
    * piece (an empty field value would otherwise cut the page off).
    */
   void send(const char* data, size_t len) {
-    if (len > 0) server_.sendContent(data, len);
+    while (len > 0 && ok_) {
+      const size_t n = std::min(len, sizeof(buf_) - used_);
+      memcpy(buf_ + used_, data, n);
+      used_ += n;
+      data += n;
+      len -= n;
+      if (used_ == sizeof(buf_)) flush();
+    }
+  }
+
+  void flush() {
+    if (used_ == 0 || !ok_) return;
+    const bool chunked = ServerPeek::chunked(server_);
+    if (chunked) {
+      char head[12];
+      const int h = snprintf(head, sizeof(head), "%x\r\n", static_cast<unsigned>(used_));
+      ok_ = writeAll(head, h);
+    }
+    if (ok_) ok_ = writeAll(buf_, used_);
+    if (ok_ && chunked) ok_ = writeAll("\r\n", 2);
+    if (!ok_) Serial.println("Web: page send failed (connection lost)");
+    used_ = 0;
+  }
+
+  bool writeAll(const char* data, size_t len) {
+    WiFiClient client = server_.client();
+    const unsigned long start = millis();
+    while (len > 0) {
+      const size_t n = client.write(reinterpret_cast<const uint8_t*>(data), len);
+      if (n > 0) {
+        data += n;
+        len -= n;
+      } else if (!client.connected() || millis() - start > 10000UL) {
+        return false;
+      } else {
+        delay(5);  // network buffers full: let them drain
+      }
+    }
+    return true;
   }
 
   WebServer& server_;
+  // One page is sent at a time (main loop only), so the buffer is shared
+  // rather than taking 1 KB of the loop task's small stack.
+  static char buf_[1024];
+  size_t used_ = 0;
+  bool ok_ = true;
 };
+char Page::buf_[1024];
 
 constexpr char kHead[] = R"HTML(<!DOCTYPE html><html><head>
 <meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
