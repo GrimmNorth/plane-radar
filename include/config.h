@@ -22,7 +22,7 @@ constexpr const char* kPortalApName = kBoardL ? "PlaneRadar-L-Setup" : "PlaneRad
 constexpr char kPortalIp[] = "192.168.4.1";
 /** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
 /** Shown in the boot log, the settings page status and the portal title. */
-constexpr char kFirmwareVersion[] = "4.2.3";
+constexpr char kFirmwareVersion[] = "4.2.4";
 /** Where signed updates are published (this repository's GitHub Pages site,
  *  by .github/workflows/publish.yml). Must end with a slash. */
 constexpr char kUpdateBaseUrl[] = "https://grimmnorth.github.io/plane-radar/";

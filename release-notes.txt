@@ -1,7 +1,7 @@
-v4.2.3
-- Sharper text on the L's screen
-- Units: choose feet or metres, and knots, mph or km/h
-- Plane info shows distance in miles if you use miles
-- Reset now needs a 10 second hold, with a countdown
-- Darker airline badges, easier to read
-- "What's new" notes like these before you install an update
+v4.2.4
+- Button: tap for plane info, hold 1 s to change the range
+- Plane info dims the other planes so the picked one stands out
+- Country flag on the plane info card, in place of the airline badge
+- More on the card: climb rate, heading, registration and squawk
+- The card lines up with the radar, including any rotation you've set
+- Smoother rings around military, watched and emergency planes

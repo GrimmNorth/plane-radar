@@ -493,6 +493,8 @@ void handleGet() {
   p.option(2, "km/h", s.speed_unit);
   p.selectEnd();
   p.raw("</div>");
+  p.raw("<p class=hint>On the radar: tap the button for plane info (tap again "
+        "for the next plane); hold it for a second to change the range.</p>");
   p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
   p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
              "Regional airports too, not just the big ones");
