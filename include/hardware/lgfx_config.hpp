@@ -6,12 +6,12 @@
 #include "config.h"
 
 /**
- * LovyanGFX device for this build's screen: GC9A01 240x240 (small radar) or
- * GC9B72 360x360 with a PWM backlight (XL). Pin values come from config.h.
+ * LovyanGFX device for this build's screen: GC9A01 240x240 (S) or GC9B72
+ * 360x360 with a PWM backlight (L). Pin values come from config.h.
  */
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Bus_SPI _bus;
-#if defined(BOARD_XL)
+#if defined(BOARD_L)
   lgfx::Panel_GC9B72 _panel;
   lgfx::Light_PWM _light;
 #else
@@ -41,7 +41,7 @@ public:
       cfg.rgb_order = config::kDisplayRgbOrder;
       _panel.config(cfg);
     }
-#if defined(BOARD_XL)
+#if defined(BOARD_L)
     {
       auto cfg = _light.config();
       cfg.pin_bl = config::kDisplayPinBl;

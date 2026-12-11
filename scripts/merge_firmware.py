@@ -1,5 +1,5 @@
 # PlatformIO post-build script: merge bootloader + partitions + app into one .bin
-# Usage: pio run -t merge -e esp32dev
+# Usage: pio run -t merge -e esp32dev_s   (or esp32dev_l)
 # The merged image is flashed at offset 0x0.
 
 Import("env")

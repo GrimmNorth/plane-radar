@@ -114,7 +114,7 @@ void handleBootButton() {
   }
 }
 
-// XL: set the backlight to the brightness setting, or the night level.
+// L: set the backlight to the brightness setting, or the night level.
 void applyBrightness(bool night_dim) {
   if (!config::kHasBacklight) return;
   const ui::radar::Settings& s = ui::radar::settings();
@@ -142,7 +142,7 @@ void updateNightMode() {
   g_last_night_check_ms = millis();
   const bool peeking = static_cast<long>(millis() - g_peek_until_ms) < 0;
   const bool night = services::clock::inNightWindow() && !peeking;
-  // XL: night mode can dim the screen instead of switching it off.
+  // L: night mode can dim the screen instead of switching it off.
   const bool dim = config::kHasBacklight && ui::radar::settings().night_dim > 0;
   if (night && !dim && !g_asleep) {
     Serial.println("Screen off (night mode)");

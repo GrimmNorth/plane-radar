@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV="${PIOENV:-esp32dev}"
+ENV="${PIOENV:-esp32dev_s}"
 NO_BUILD=0
 OUT="${ROOT}/release/plane-radar-merged.bin"
 
@@ -12,7 +12,7 @@ usage() {
 Usage: scripts/merge-firmware.sh [options]
 
   --no-build     Skip pio run (merge only; firmware must already be built)
-  --env NAME     PlatformIO env (default: esp32dev)
+  --env NAME     PlatformIO env (default: esp32dev_s; esp32dev_l for the L)
   -o PATH        Output file (default: release/plane-radar-merged.bin)
   -h, --help     Show this help
 EOF

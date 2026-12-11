@@ -7,17 +7,18 @@
 namespace config {
 
 // --- Which radar this build is for ---
-// The XL build (env esp32dev_xl) defines BOARD_XL: a 2.1" 360x360 GC9B72
-// screen with a dimmable backlight. Without it: the 1.28" 240x240 GC9A01.
-#if defined(BOARD_XL)
-constexpr bool kBoardXl = true;
+// Two models: S (small, env esp32dev_s) with the 1.28" 240x240 GC9A01, and
+// L (large, env esp32dev_l, defines BOARD_L) with the 2.1" 360x360 GC9B72
+// and a dimmable backlight.
+#if defined(BOARD_L)
+constexpr bool kBoardL = true;
 #else
-constexpr bool kBoardXl = false;
+constexpr bool kBoardL = false;
 #endif
 
 // --- Wi-Fi portal ---
 // Each model gets its own names so both radars can share a network.
-constexpr const char* kPortalApName = kBoardXl ? "PlaneRadar-XL-Setup" : "PlaneRadar-Setup";
+constexpr const char* kPortalApName = kBoardL ? "PlaneRadar-L-Setup" : "PlaneRadar-S-Setup";
 constexpr char kPortalIp[] = "192.168.4.1";
 /** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
 /** Shown in the boot log, the settings page status and the portal title. */
@@ -26,11 +27,11 @@ constexpr char kFirmwareVersion[] = "4.1";
  *  by .github/workflows/publish.yml). Must end with a slash. */
 constexpr char kUpdateBaseUrl[] = "https://grimmnorth.github.io/plane-radar/";
 
-constexpr const char* kPortalHostname = kBoardXl ? "plane-radar-xl" : "plane-radar";
-constexpr const char* kPortalHostUrl = kBoardXl ? "plane-radar-xl.local" : "plane-radar.local";
+constexpr const char* kPortalHostname = kBoardL ? "plane-radar-l" : "plane-radar-s";
+constexpr const char* kPortalHostUrl = kBoardL ? "plane-radar-l.local" : "plane-radar-s.local";
 /** Update manifest and signature for this model on the update site. */
-constexpr const char* kUpdateManifest = kBoardXl ? "manifest-xl.json" : "manifest.json";
-constexpr const char* kUpdateSignature = kBoardXl ? "manifest-xl.sig" : "manifest.sig";
+constexpr const char* kUpdateManifest = kBoardL ? "manifest-l.json" : "manifest.json";
+constexpr const char* kUpdateSignature = kBoardL ? "manifest-l.sig" : "manifest.sig";
 
 /** Per-attempt STA connect wait (ms); retried kWifiConnectAttempts times. */
 constexpr unsigned long kWifiConnectAttemptMs = 15000;
@@ -49,9 +50,9 @@ constexpr unsigned long kBootResetHoldMs = 3000UL;
 constexpr unsigned long kBootTapMinMs = 40UL;
 
 // --- Display (SPI, VSPI pins) ---
-// Both radars use GPIO 18 (SCL) and 23 (SDA); the XL's screen board orders
+// Both radars use GPIO 18 (SCL) and 23 (SDA); the L's screen board orders
 // CS, DC and RST differently, and adds a backlight wire on GPIO 4.
-#if defined(BOARD_XL)
+#if defined(BOARD_L)
 // 2.1" round GC9B72, 360x360
 constexpr gpio_num_t kDisplayPinRst = GPIO_NUM_5;
 constexpr gpio_num_t kDisplayPinCs = GPIO_NUM_16;
@@ -82,14 +83,14 @@ constexpr gpio_num_t kDisplayPinMosi = GPIO_NUM_23;  // display SDA
 constexpr gpio_num_t kDisplayPinSclk = GPIO_NUM_18;  // display SCL
 constexpr bool kHasBacklight = kDisplayPinBl >= 0;
 
-/** The layout was designed at 240x240; the XL scales everything by 1.5. */
+/** The layout was designed at 240x240; the L scales everything by 1.5. */
 constexpr float kUiScale = kDisplayWidth / 240.0f;
 /** A size in pixels from the 240x240 design, scaled for this screen. */
 constexpr int uiPx(int px) { return static_cast<int>(px * kUiScale + 0.5f); }
 constexpr float uiPxF(float px) { return px * kUiScale; }
 
-// The XL has longer jumper wires to a bigger panel: a little slower.
-constexpr uint32_t kDisplaySpiWriteHz = kBoardXl ? 26666666 : 40000000;
+// The L has longer jumper wires to a bigger panel: a little slower.
+constexpr uint32_t kDisplaySpiWriteHz = kBoardL ? 26666666 : 40000000;
 
 // --- Radar center defaults (overridden via WiFi setup portal) ---
 constexpr double kDefaultRadarLat = 52.3676;

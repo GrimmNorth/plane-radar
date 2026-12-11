@@ -39,7 +39,7 @@ jobs:
 
       - name: Build both radars
         run: |
-          for ENV in esp32dev esp32dev_xl; do
+          for ENV in esp32dev_s esp32dev_l; do
             pio run -e "${ENV}"
             pio run -t merge -e "${ENV}"
           done
@@ -50,7 +50,7 @@ jobs:
           name: plane-radar-firmware
           if-no-files-found: error
           path: |
-            .pio/build/esp32dev/firmware-merged.bin
-            .pio/build/esp32dev/firmware.bin
-            .pio/build/esp32dev_xl/firmware-merged.bin
-            .pio/build/esp32dev_xl/firmware.bin
+            .pio/build/esp32dev_s/firmware-merged.bin
+            .pio/build/esp32dev_s/firmware.bin
+            .pio/build/esp32dev_l/firmware-merged.bin
+            .pio/build/esp32dev_l/firmware.bin

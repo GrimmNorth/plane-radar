@@ -68,8 +68,8 @@ int s_scale_label_h = 0;
 
 lgfx::LovyanGFX* s_draw = &tft;
 
-#if defined(BOARD_XL)
-// --- Strip drawing (XL) ---
+#if defined(BOARD_L)
+// --- Strip drawing (L) ---
 // A whole 360x360 frame would need ~127 KB, which the ESP32 doesn't have to
 // spare. Instead the frame is drawn three times into a 360x120 strip and each
 // strip is sent to the screen in turn. To the drawing code the canvas looks
@@ -208,7 +208,7 @@ StripCanvas s_frame(&tft);
 LGFX_Sprite s_frame(&tft);
 #endif
 bool s_frame_ready = false;
-// The frame is drawn in passes (one per strip on the XL); aircraft are
+// The frame is drawn in passes (one per strip on the L); aircraft are
 // snapshotted, alerts checked and trails updated only on the first pass so
 // every strip shows the same moment.
 bool s_first_pass = true;
@@ -237,7 +237,7 @@ int measureVlwHeight(float size) {
 
 float findVlwSizeForHeight(int target_px) {
   float lo = 0.25f;
-  float hi = 3.0f;  // room for the largest text size on the XL
+  float hi = 3.0f;  // room for the largest text size on the L
   for (int i = 0; i < 16; ++i) {
     const float mid = (lo + hi) * 0.5f;
     if (measureVlwHeight(mid) < target_px) {
@@ -1075,7 +1075,7 @@ void drawCrispText(const char* text, const lgfx::GFXfont* font, uint16_t color,
     s_text_sprite_ready = true;
   }
   s_text_sprite.setFont(font);
-  s_text_sprite.setTextSize(config::kUiScale);  // bitmap font: x1.5 on the XL
+  s_text_sprite.setTextSize(config::kUiScale);  // bitmap font: x1.5 on the L
   s_text_sprite.setPaletteColor(0, radar::kColorBackground);
   s_text_sprite.setPaletteColor(1, color);
   s_text_sprite.fillSprite(0);
@@ -1507,7 +1507,7 @@ bool ensureFrameSprite() {
   if (s_frame_ready) {
     return true;
   }
-#if defined(BOARD_XL)
+#if defined(BOARD_L)
   if (!s_frame.create(radar::kSize, radar::kSize, kStripRows)) {
 #else
   s_frame.setColorDepth(lgfx::color_depth_t::rgb332_1Byte);
@@ -1524,7 +1524,7 @@ bool ensureFrameSprite() {
 // sprite, then blit it to the panel in a single pushSprite. Because the panel
 // is updated in one pass, labels never show an erase/redraw gap — no flicker.
 void renderFrame() {
-#if defined(BOARD_XL)
+#if defined(BOARD_L)
   for (int top = 0; top < radar::kSize; top += s_frame.rows()) {
     s_frame.setTop(top);
     s_first_pass = top == 0;
@@ -1604,7 +1604,7 @@ void radarDisplayCycleFocus() {
 
 void radarDisplaySleep() {
   tft.fillScreen(TFT_BLACK);
-  if (config::kHasBacklight) tft.setBrightness(0);  // XL: backlight off too
+  if (config::kHasBacklight) tft.setBrightness(0);  // L: backlight off too
   tft.sleep();
 }
 

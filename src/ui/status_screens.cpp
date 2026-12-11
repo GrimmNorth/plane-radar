@@ -13,7 +13,7 @@
 
 namespace {
 
-// Sizes are for the 240x240 screen; config::uiPx() scales them (x1.5 on XL).
+// Sizes are for the 240x240 screen; config::uiPx() scales them (x1.5 on the L).
 constexpr int kLineGap = config::uiPx(6);
 const int kCenterX = config::kDisplayWidth / 2;
 const int kCenterY = config::kDisplayHeight / 2;

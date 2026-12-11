@@ -7,7 +7,7 @@
 namespace ui::radar {
 
 // Sizes below are written for the 240x240 screen; px()/pxf() scale them for
-// this build's screen (x1.5 on the XL).
+// this build's screen (x1.5 on the L).
 constexpr int px(int v) { return config::uiPx(v); }
 constexpr float pxf(float v) { return config::uiPxF(v); }
 

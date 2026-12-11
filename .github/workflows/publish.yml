@@ -99,14 +99,14 @@ jobs:
         if: steps.version.outputs.skip != 'true'
         run: |
           pip install --upgrade platformio
-          for ENV in esp32dev esp32dev_xl; do
+          for ENV in esp32dev_s esp32dev_l; do
             pio run -e "${ENV}"
             pio run -t merge -e "${ENV}"
           done
 
       # A radar installs an update only if its manifest is signed with the
       # key in this secret and matches keys/update_public_key.pem. Each model
-      # has its own manifest: manifest.json (small) and manifest-xl.json (XL).
+      # has its own manifest: manifest.json (S) and manifest-l.json (L).
       - name: Sign and assemble the site
         if: steps.version.outputs.skip != 'true'
         env:
@@ -126,7 +126,7 @@ jobs:
           printf '%s\n' "${UPDATE_SIGNING_KEY}" > "${RUNNER_TEMP}/signing-key.pem"
           umask 022
           # env  file prefix  manifest name
-          for MODEL in "esp32dev plane-radar manifest" "esp32dev_xl plane-radar-xl manifest-xl"; do
+          for MODEL in "esp32dev_s plane-radar-s manifest" "esp32dev_l plane-radar-l manifest-l"; do
             read -r ENV NAME MANIFEST <<< "${MODEL}"
             OTA="${NAME}-v${VERSION}-ota.bin"
             FULL="${NAME}-v${VERSION}-full.bin"
@@ -153,16 +153,16 @@ jobs:
           <h1>Plane Radar v${VERSION}</h1>
           <p>Radars on v4.0 or later update themselves from here. For a first
           install over USB, flash the full image for your radar at 0x0.</p>
-          <h2>1.28" radar (240&times;240)</h2>
-          <ul><li><a href="plane-radar-v${VERSION}-full.bin">plane-radar-v${VERSION}-full.bin</a>: first install</li>
-          <li><a href="plane-radar-v${VERSION}-ota.bin">plane-radar-v${VERSION}-ota.bin</a>: update image</li></ul>
-          <h2>2.1" XL radar (360&times;360)</h2>
-          <ul><li><a href="plane-radar-xl-v${VERSION}-full.bin">plane-radar-xl-v${VERSION}-full.bin</a>: first install</li>
-          <li><a href="plane-radar-xl-v${VERSION}-ota.bin">plane-radar-xl-v${VERSION}-ota.bin</a>: update image</li></ul>
+          <h2>S: 1.28" radar (240&times;240)</h2>
+          <ul><li><a href="plane-radar-s-v${VERSION}-full.bin">plane-radar-s-v${VERSION}-full.bin</a>: first install</li>
+          <li><a href="plane-radar-s-v${VERSION}-ota.bin">plane-radar-s-v${VERSION}-ota.bin</a>: update image</li></ul>
+          <h2>L: 2.1" radar (360&times;360)</h2>
+          <ul><li><a href="plane-radar-l-v${VERSION}-full.bin">plane-radar-l-v${VERSION}-full.bin</a>: first install</li>
+          <li><a href="plane-radar-l-v${VERSION}-ota.bin">plane-radar-l-v${VERSION}-ota.bin</a>: update image</li></ul>
           <p><a href="SHA256SUMS">SHA256SUMS</a> &middot;
           <a href="https://github.com/${{ github.repository }}">Source on GitHub</a></p>
           HTML
-          echo "### Published v${VERSION} (1.28\" and XL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Published v${VERSION} (S and L)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the site
         if: steps.version.outputs.skip != 'true'
