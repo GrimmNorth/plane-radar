@@ -95,6 +95,7 @@ void optionsInit() {
     s.night = p.getBool("night", s.night);
     s.night_start = p.getUChar("nightOn", s.night_start);
     s.night_end = p.getUChar("nightOff", s.night_end);
+    s.night_sun = p.getBool("nightSun", s.night_sun);
     readString(p, "tz", s.tz, sizeof(s.tz));
     s.idle_stats = p.getBool("idleStats", s.idle_stats);
     s.climb_arrows = p.getBool("climb", s.climb_arrows);
@@ -161,6 +162,7 @@ void saveSettings(const Settings& in) {
     p.putBool("night", s.night);
     p.putUChar("nightOn", s.night_start);
     p.putUChar("nightOff", s.night_end);
+    p.putBool("nightSun", s.night_sun);
     p.putString("tz", s.tz);
     p.putBool("idleStats", s.idle_stats);
     p.putBool("climb", s.climb_arrows);

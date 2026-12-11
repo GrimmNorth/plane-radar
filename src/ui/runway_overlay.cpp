@@ -130,33 +130,29 @@ void clipPointToOuterRing(int x0, int y0, int* x1, int* y1) {
 }
 
 bool segmentIntersectsDisc(int x0, int y0, int x1, int y1) {
-  const int cx = radar::kCenterX;
-  const int cy = radar::kCenterY;
-  const int r = radar::kGridOuterRadius;
-  const int r_sq = r * r;
-
-  if (distSqFromCenter(x0, y0) <= r_sq || distSqFromCenter(x1, y1) <= r_sq) {
-    return true;
-  }
-
-  const int dx = x1 - x0;
-  const int dy = y1 - y0;
-  const int fx = x0 - cx;
-  const int fy = y0 - cy;
-  const int a = dx * dx + dy * dy;
-  if (a == 0) {
-    return false;
-  }
-  const int b = 2 * (fx * dx + fy * dy);
-  const int c = fx * fx + fy * fy - r_sq;
-  int disc = b * b - 4 * a * c;
-  if (disc < 0) {
-    return false;
-  }
-  disc = static_cast<int>(sqrtf(static_cast<float>(disc)));
-  const float inv2a = 1.0f / (2.0f * static_cast<float>(a));
-  const float t0 = (-static_cast<float>(b) - disc) * inv2a;
-  const float t1 = (-static_cast<float>(b) + disc) * inv2a;
+  // Floating point: with whole numbers, b * b - 4 * a * c overflowed for a
+  // runway whose far end is well off-screen, drawing stray fragments.
+  const float cx = static_cast<float>(radar::kCenterX);
+  const float cy = static_cast<float>(radar::kCenterY);
+  const float r = static_cast<float>(radar::kGridOuterRadius);
+  const float fx = static_cast<float>(x0) - cx;
+  const float fy = static_cast<float>(y0) - cy;
+  const float dx = static_cast<float>(x1 - x0);
+  const float dy = static_cast<float>(y1 - y0);
+  const float r_sq = r * r;
+  if (fx * fx + fy * fy <= r_sq) return true;
+  const float ex = fx + dx;
+  const float ey = fy + dy;
+  if (ex * ex + ey * ey <= r_sq) return true;
+  const float a = dx * dx + dy * dy;
+  if (a == 0.0f) return false;
+  const float b = 2.0f * (fx * dx + fy * dy);
+  const float c = fx * fx + fy * fy - r_sq;
+  const float disc = b * b - 4.0f * a * c;
+  if (disc < 0.0f) return false;
+  const float root = sqrtf(disc);
+  const float t0 = (-b - root) / (2.0f * a);
+  const float t1 = (-b + root) / (2.0f * a);
   return (t0 >= 0.0f && t0 <= 1.0f) || (t1 >= 0.0f && t1 <= 1.0f);
 }
 

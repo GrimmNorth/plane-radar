@@ -28,6 +28,10 @@ unsigned long g_wifi_down_since = 0;
 unsigned long g_last_reconnect_ms = 0;
 unsigned long g_last_redraw_ms = 0;
 
+// After connecting at boot, the IP address stays on screen this long.
+constexpr unsigned long kIpScreenMs = 5000;
+unsigned long g_ip_screen_until_ms = 0;
+
 // Night mode: panel off inside the scheduled window; a tap peeks for a minute.
 constexpr unsigned long kNightPeekMs = 60000;
 bool g_asleep = false;
@@ -201,7 +205,16 @@ void setup() {
   }
   if (online) {
     services::clock::begin();
-    if (!g_asleep) showRadarIfConnected();
+    if (!g_asleep) {
+      // Show the address for a few seconds: .local names don't resolve on
+      // every computer, so this is the easy way to find the settings page.
+      char ip[20];
+      char host[40];
+      snprintf(ip, sizeof(ip), "%s", WiFi.localIP().toString().c_str());
+      snprintf(host, sizeof(host), "%s", config::kPortalHostUrl);
+      statusScreenConnected(ip, host);
+      g_ip_screen_until_ms = millis() + kIpScreenMs;
+    }
   }
 
   // Start the background ADS-B fetch (pinned to core 0, away from the render
@@ -240,9 +253,14 @@ void loop() {
     g_wifi_down_since = 0;
     services::clock::begin();  // no-op once started
     updateNightMode();
-    if (g_asleep) {
+    if (g_ip_screen_until_ms != 0 &&
+        static_cast<long>(millis() - g_ip_screen_until_ms) < 0 && !g_asleep) {
+      // Still showing the IP address screen.
+    } else if (g_asleep) {
+      g_ip_screen_until_ms = 0;
       // Screen off: keep fetching (stats, alerts) but don't draw.
     } else if (!g_radar_visible) {
+      g_ip_screen_until_ms = 0;
       showRadarIfConnected();
     } else if (millis() - g_last_redraw_ms >= config::kRadarRedrawIntervalMs) {
       // Redraw at 4 Hz with dead-reckoned positions; the ADS-B fetch runs on

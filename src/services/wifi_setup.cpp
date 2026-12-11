@@ -190,8 +190,13 @@ void resetWifiCredentials() {
   Serial.println("WiFi credentials, location, and units cleared");
 }
 
+// Full transmit power: the DevKit's regulator copes (the original Super Mini
+// board needed 8.5 dBm to avoid brownouts), and a stronger signal makes
+// fetches and updates more reliable.
+constexpr wifi_power_t kTxPower = WIFI_POWER_19_5dBm;
+
 void onConfigPortalApStarted(WiFiManager*) {
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.setTxPower(kTxPower);
   statusScreenPortal();
 #ifdef WM_MDNS
   if (MDNS.begin(config::kPortalHostname)) {
@@ -265,7 +270,7 @@ void stopLanWebPortal() {
 }
 
 void prepareSta() {
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  WiFi.setTxPower(kTxPower);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(WIFI_PS_NONE);
   WiFi.setAutoReconnect(true);

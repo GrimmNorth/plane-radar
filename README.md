@@ -48,11 +48,11 @@ The page shows the basics first; the extras sit under **More settings**. Out of 
 
 | Section | Options |
 |---------|---------|
-| **Location & range** | Latitude / longitude, range preset, km or miles, runway overlay (optionally including medium airports) |
+| **Location & range** | Latitude / longitude (typed, or picked on an OpenStreetMap map), range preset, km or miles, runway overlay (optionally including medium airports) |
 | **Display** | Which direction is at the top of the screen, altitude ceiling, how many aircraft to label, text size (80–130%), short labels, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, radar sweep, clock when no aircraft are inside the rings (with a “planes today” count) |
 | **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
-| **Night mode** | Screen off between two hours, using NTP time and a selectable time zone. On the L: a brightness setting, and night mode can dim the screen instead of switching it off |
+| **Night mode** | Screen off between two hours, or from sunset to sunrise at the radar's location (worked out on the radar), using NTP time and a selectable time zone. On the L: a brightness setting, and night mode can dim the screen instead of switching it off |
 | **System** | Backup data feed ([adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser (off by default); optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low; after 3 no-data restarts in a row it waits 30 minutes between tries, so a feed outage doesn't cause a restart loop. The status panel shows why it last restarted and turns the memory line amber when it's tight. On-screen messages (see below) |
 
 Restarts the radar does itself (nightly or watchdog) keep today's stats and the spotted log; cutting the power clears them. With night mode on, those restarts also keep the screen dark until the clock is set and night mode has checked the time (pressing the button shows the radar straight away).
@@ -73,6 +73,8 @@ Below the form: status (aircraft, network, time, data feed, uptime, last restart
 The site carries `manifest.json` (version, file, size, SHA-256) and `manifest.sig`, an ECDSA P-256 signature made with the project's private key. The radar ignores anything that doesn't verify against the public key built into it (`keys/update_public_key.pem`, see [keys/README.md](keys/README.md)), and throws away a download that doesn't match the manifest. A new version has to fetch aircraft successfully before it's kept: if it restarts before then, the bootloader goes back to the previous version and the status panel says so.
 
 **Browser updates:** the firmware uses a two-slot partition table (`partitions/plane_radar_ota.csv`). After one USB flash, tick **Allow firmware updates from the browser** in Radar settings, upload `.pio/build/esp32dev_s/firmware.bin` (or `esp32dev_l`) on the portal's **Update** page, then untick it again — while it's on, anyone on your WiFi can install firmware.
+
+After connecting at start-up, the screen shows the radar's IP address and name for 5 seconds, the easiest way to find the settings page when `.local` names don't work on your computer.
 
 After a reset, the device reboots and shows the setup screen immediately (no “Connecting” loop on stale credentials).
 
@@ -128,6 +130,7 @@ The radar only talks to these services, and sends:
 | [adsbdb](https://www.adsbdb.com/) and [hexdb.io](https://hexdb.io/) | Callsigns of nearby aircraft, to look up routes (only if routes are on) |
 | [GitHub](https://github.com/) | A daily request to this project's GitHub Pages site for the latest version, and the download when updating (only if updates are on) |
 | `pool.ntp.org` / `time.google.com` | Time requests |
+| [cdnjs](https://cdnjs.com/) and [OpenStreetMap](https://www.openstreetmap.org/) tiles | Only if you press **Pick on a map**: your browser (not the radar) loads the map library and map tiles for the area shown |
 
 Nothing else leaves the radar: no accounts, analytics or cloud. Anyone on your WiFi can open the settings page, which shows the location you set.
 

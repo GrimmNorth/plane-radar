@@ -249,3 +249,15 @@ void statusScreenWifiReset() {
   drawTextBlock(config::kColorYellow, config::kTextOnYellow, lines,
                 sizeof(lines) / sizeof(lines[0]));
 }
+
+void statusScreenConnected(const char* ip, const char* host) {
+  // Black like the radar, so it reads as part of starting up.
+  const TextLine lines[] = {
+      {"Connected", 1.15f, &kPortalGfxTitle},
+      {"Settings page:", 1.0f, &kGfxBody},
+      {ip, 1.12f, &kPortalGfxEmphasis},
+      {host, 0.95f, &kGfxBody},
+  };
+  drawTextBlock(config::kColorBlack, config::kTextOnBlack, lines,
+                sizeof(lines) / sizeof(lines[0]));
+}

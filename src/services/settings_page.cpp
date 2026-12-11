@@ -342,8 +342,8 @@ void handleGet() {
 
   // --- Location & range ---
   p.sectionStart("Location &amp; range",
-                 "The point the radar is centred on. Tip: right-click a spot "
-                 "in Google Maps to copy its coordinates.");
+                 "The point the radar is centred on. Type the coordinates or "
+                 "pick the spot on a map.");
   char lat[16];
   char lon[16];
   snprintf(lat, sizeof(lat), "%.6f", services::location::lat());
@@ -351,7 +351,39 @@ void handleGet() {
   p.raw("<div class=grid>");
   p.input("lat", "Latitude", "number", lat, "step=any min=-90 max=90");
   p.input("lon", "Longitude", "number", lon, "step=any min=-180 max=180");
-  p.raw("</div><div class=grid>");
+  p.raw("</div>");
+  // Map picker: loads Leaflet and OpenStreetMap tiles in your browser only
+  // when the button is pressed. Tap the map (or drag the pin) to set the
+  // coordinates above, then Save.
+  p.raw("<button type=button class=ghost id=mapbtn>Pick on a map</button>"
+        "<div id=map style='display:none;height:300px;border-radius:11px;"
+        "margin-top:10px'></div>"
+        "<p class=hint id=maphint style='display:none'>Tap the map or drag the "
+        "pin, then Save. Map &copy; OpenStreetMap contributors.</p>"
+        "<script>"
+        "document.getElementById('mapbtn').onclick=function(){"
+        "const b=this,box=document.getElementById('map');"
+        "b.style.display='none';box.style.display='block';"
+        "document.getElementById('maphint').style.display='block';"
+        "const css=document.createElement('link');css.rel='stylesheet';"
+        "css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';"
+        "document.head.appendChild(css);"
+        "const js=document.createElement('script');"
+        "js.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';"
+        "js.onerror=function(){box.textContent='Could not load the map (no internet?)';};"
+        "js.onload=function(){"
+        "const la=document.querySelector('[name=lat]'),lo=document.querySelector('[name=lon]');"
+        "const at=[parseFloat(la.value)||0,parseFloat(lo.value)||0];"
+        "const m=L.map(box).setView(at,11);"
+        "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,"
+        "attribution:'&copy; <a href=\\'https://www.openstreetmap.org/copyright\\'>OpenStreetMap</a>'}).addTo(m);"
+        "const pin=L.marker(at,{draggable:true}).addTo(m);"
+        "const set=function(p){la.value=p.lat.toFixed(6);lo.value=p.lng.toFixed(6);};"
+        "pin.on('dragend',function(){set(pin.getLatLng());});"
+        "m.on('click',function(e){pin.setLatLng(e.latlng);set(e.latlng);});"
+        "};document.head.appendChild(js);};"
+        "</script>");
+  p.raw("<div class=grid>");
   const bool miles = ui::radar::useMiles();
   p.selectStart("range", "Range (3rd ring)");
   for (size_t i = 0; i < ui::radar::kRangePresetCount; ++i) {
@@ -457,6 +489,9 @@ void handleGet() {
                                  "wakes it for a minute.");
     p.checkbox("night", "Turn the screen off at night", s.night);
   }
+  p.checkbox("night_sun", "From sunset to sunrise", s.night_sun,
+             "Follows the sun at the radar's location, instead of the hours "
+             "below");
   p.raw("<div class=grid>");
   p.selectStart("night_start", "Off from");
   hourOptions(p, s.night_start);
@@ -714,6 +749,7 @@ void handlePost() {
   s.night = srv.hasArg("night");
   s.night_start = static_cast<uint8_t>(argLong(srv, "night_start", s.night_start));
   s.night_end = static_cast<uint8_t>(argLong(srv, "night_end", s.night_end));
+  s.night_sun = srv.hasArg("night_sun");
   s.brightness = static_cast<uint8_t>(argLong(srv, "brightness", s.brightness));
   s.night_dim = static_cast<uint8_t>(argLong(srv, "night_dim", s.night_dim));
 
@@ -815,8 +851,9 @@ void handleBackup() {
            b(s.mil), b(s.mil_flash), b(s.emergency), s.overhead_km, b(s.watch));
   p.jsonString(s.watchlist);
   p.printf(",\n\"night\":%s,\"night_start\":%u,\"night_end\":%u,"
-           "\"brightness\":%u,\"night_dim\":%u,\"tz_custom\":",
-           b(s.night), s.night_start, s.night_end, s.brightness, s.night_dim);
+           "\"brightness\":%u,\"night_dim\":%u,\"night_sun\":%s,\"tz_custom\":",
+           b(s.night), s.night_start, s.night_end, s.brightness, s.night_dim,
+           b(s.night_sun));
   p.jsonString(s.tz);
   p.printf(",\n\"messages\":%s,\"backup_sources\":%s,\"nightly_restart\":%s,"
            "\"restart_hour\":%u,\"updates\":%u\n}\n",

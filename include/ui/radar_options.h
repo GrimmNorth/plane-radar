@@ -96,6 +96,9 @@ struct Settings {
 
   // --- Night mode (screen off on a schedule) ---
   bool night = false;
+  /** Night follows sunset and sunrise at the radar's location (instead of
+   *  night_start / night_end). */
+  bool night_sun = false;
   uint8_t night_start = 23;
   uint8_t night_end = 7;
   /** POSIX TZ string used for the clock and night mode. */
