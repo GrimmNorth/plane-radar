@@ -1211,9 +1211,11 @@ bool looksLikeAirlineCallsign(const services::adsb::Aircraft& p) {
 
 /** Badge colour picked from the airline code, so each airline keeps one. */
 uint16_t badgeColor(const char* code) {
+  // Dark shades that survive the frame's 256-colour (RGB332) palette, so
+  // white letters on them stay readable.
   static const uint8_t kRgb[][3] = {
-      {0, 102, 204}, {200, 40, 40},  {0, 140, 90},  {150, 60, 180},
-      {215, 105, 0}, {0, 130, 150},  {180, 30, 110}, {90, 90, 115}};
+      {0, 36, 170},  {170, 0, 0},   {0, 109, 0},  {109, 0, 170},
+      {182, 73, 0},  {0, 109, 85},  {145, 0, 85}, {73, 73, 85}};
   unsigned h = 0;
   for (const char* c = code; *c != '\0'; ++c) h = h * 31U + static_cast<uint8_t>(*c);
   const uint8_t* rgb = kRgb[h % 8U];
