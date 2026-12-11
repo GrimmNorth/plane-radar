@@ -190,9 +190,9 @@ class StripCanvas : public LGFX_Sprite {
     strip_.setTop(top);
   }
   int rows() const { return rows_; }
-  /** Send the current strip to the screen at its place. */
-  void pushStrip() {
-    tft.pushImage(0, top_, config::kDisplayWidth, rows_,
+  /** Send the current strip to the screen at its place (moved by dx, dy). */
+  void pushStrip(int dx, int dy) {
+    tft.pushImage(dx, top_ + dy, config::kDisplayWidth, rows_,
                   static_cast<const lgfx::rgb332_t*>(getBuffer()));
   }
 
@@ -1497,6 +1497,17 @@ bool ensureFrameSprite() {
 // sprite, then blit it to the panel in a single pushSprite. Because the panel
 // is updated in one pass, labels never show an erase/redraw gap — no flicker.
 void renderFrame() {
+  // Screen position setting: the frame is sent moved by this much. When it
+  // changes, clear the screen once so no old edge is left behind.
+  const int dx = radar::settings().shift_x;
+  const int dy = radar::settings().shift_y;
+  static int last_dx = 0;
+  static int last_dy = 0;
+  if (dx != last_dx || dy != last_dy) {
+    tft.fillScreen(TFT_BLACK);
+    last_dx = dx;
+    last_dy = dy;
+  }
 #if defined(BOARD_L)
   for (int top = 0; top < radar::kSize; top += s_frame.rows()) {
     s_frame.setTop(top);
@@ -1508,7 +1519,7 @@ void renderFrame() {
       drawEdgeFlash();
       drawMessage();
     }
-    s_frame.pushStrip();
+    s_frame.pushStrip(dx, dy);
   }
   s_first_pass = true;
 #else
@@ -1520,7 +1531,7 @@ void renderFrame() {
     drawEdgeFlash();
     drawMessage();
   }
-  s_frame.pushSprite(0, 0);
+  s_frame.pushSprite(dx, dy);
 #endif
   tft.setTextDatum(textdatum_t::top_left);
 }

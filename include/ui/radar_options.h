@@ -12,6 +12,8 @@ namespace ui::radar {
  */
 /** label_count value meaning "symbols only". */
 constexpr uint8_t kNoLabels = 255;
+/** Largest screen position adjustment, in pixels. */
+constexpr int kMaxShift = 20;
 
 struct Settings {
   // --- Display ---
@@ -44,6 +46,10 @@ struct Settings {
   bool short_labels = true;
   /** Size of the text on the radar (labels, compass, runways), in percent. */
   uint8_t text_scale = 100;
+  /** Move the picture to sit centrally in the bezel: pixels right / down
+   *  (negative = left / up). */
+  int8_t shift_x = 0;
+  int8_t shift_y = 0;
 
   // --- Military and alerts ---
   bool mil = true;

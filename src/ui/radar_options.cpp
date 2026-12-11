@@ -53,6 +53,8 @@ void sanitize(Settings& s) {
   if (s.night_dim > 60) s.night_dim = 0;
   if (s.label_count > 20 && s.label_count != kNoLabels) s.label_count = 4;
   if (s.text_scale < 80 || s.text_scale > 130) s.text_scale = 100;
+  if (s.shift_x < -kMaxShift || s.shift_x > kMaxShift) s.shift_x = 0;
+  if (s.shift_y < -kMaxShift || s.shift_y > kMaxShift) s.shift_y = 0;
   s.tz[sizeof(s.tz) - 1] = '\0';
   s.watchlist[sizeof(s.watchlist) - 1] = '\0';
   if (s.tz[0] == '\0') strcpy(s.tz, "UTC0");
@@ -93,6 +95,8 @@ void optionsInit() {
     s.label_count = p.getUChar("labelN", s.label_count);
     s.short_labels = p.getBool("shortLbl", s.short_labels);
     s.text_scale = p.getUChar("textPct", s.text_scale);
+    s.shift_x = p.getChar("shiftX", s.shift_x);
+    s.shift_y = p.getChar("shiftY", s.shift_y);
     s.medium_airports = p.getBool("midAp", s.medium_airports);
     s.restart_hour = p.getUChar("rstHour", s.restart_hour);
     s.updates = p.getUChar("updMode", s.updates);
@@ -154,6 +158,8 @@ void saveSettings(const Settings& in) {
     p.putUChar("labelN", s.label_count);
     p.putBool("shortLbl", s.short_labels);
     p.putUChar("textPct", s.text_scale);
+    p.putChar("shiftX", s.shift_x);
+    p.putChar("shiftY", s.shift_y);
     p.putBool("midAp", s.medium_airports);
     p.putUChar("rstHour", s.restart_hour);
     p.putUChar("updMode", s.updates);
