@@ -1208,7 +1208,7 @@ bool s_info_active = false;
 bool s_info_step = false;       // a tap asked for the next plane
 char s_info_hex[7] = "";        // the highlighted plane, by ICAO address
 int s_info_index = -1;          // its index in this frame's snapshot, or -1
-bool s_hold_hint = false;       // button held: "let go for plane info"
+int s_hold_hint = 0;  // button held: 0 none, -1 "let go: plane info", N = reset in N s
 
 bool looksLikeAirlineCallsign(const services::adsb::Aircraft& p) {
   const char* cs = p.callsign;
@@ -1489,22 +1489,32 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   s_draw->setTextDatum(textdatum_t::top_left);
 }
 
-// Shown while the button is held, before the 3 s reset.
+// Shown while the button is held: what letting go will do, then a countdown
+// to the reset.
 void drawHoldHint() {
   initTagLabelMetrics();
   applyTagStyle();
   using radar::px;
-  const char* l1 = "Let go: plane info";
-  const char* l2 = "Keep holding: reset";
+  char l1[32];
+  char l2[32];
+  if (s_hold_hint < 0) {
+    snprintf(l1, sizeof(l1), "Let go: plane info");
+    snprintf(l2, sizeof(l2), "Keep holding: reset");
+  } else {
+    snprintf(l1, sizeof(l1), "Reset in %d...", s_hold_hint);
+    snprintf(l2, sizeof(l2), "Let go to cancel");
+  }
   const int line_h = s_draw->fontHeight();
   const int w = std::max(s_draw->textWidth(l1), s_draw->textWidth(l2));
   const int h = line_h * 2 + px(12);
   const int left = radar::kCenterX - w / 2 - px(10);
   const int top = radar::kCenterY - h / 2;
   s_draw->fillRoundRect(left, top, w + px(20), h, px(8), radar::kColorBackground);
-  s_draw->drawRoundRect(left, top, w + px(20), h, px(8), radar::kColorFocus);
+  s_draw->drawRoundRect(left, top, w + px(20), h, px(8),
+                        s_hold_hint < 0 ? radar::kColorFocus : radar::kColorEmergency);
   s_draw->setTextDatum(textdatum_t::top_center);
-  s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
+  s_draw->setTextColor(s_hold_hint < 0 ? radar::kColorLabel : radar::kColorEmergency,
+                       radar::kColorBackground);
   s_draw->drawString(l1, radar::kCenterX, top + px(6));
   s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
   s_draw->drawString(l2, radar::kCenterX, top + px(6) + line_h);
@@ -1881,7 +1891,7 @@ void renderFrame() {
       drawAircraft();
       drawEdgeFlash();
       drawMessage();
-      if (s_hold_hint) drawHoldHint();
+      if (s_hold_hint != 0) drawHoldHint();
     }
     s_frame.pushStrip(dx, dy);
   }
@@ -1949,7 +1959,7 @@ void radarInfoStop() { s_info_active = false; }
 
 bool radarInfoActive() { return s_info_active; }
 
-void radarSetHoldHint(bool on) { s_hold_hint = on; }
+void radarSetHoldHint(int hint) { s_hold_hint = hint; }
 
 // The L's GC9B72 panel doesn't reliably come back from the panel's own sleep
 // command, so on the L the screen is darkened with the backlight alone (the

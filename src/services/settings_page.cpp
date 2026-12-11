@@ -693,7 +693,7 @@ void handleGet() {
         "onsubmit=\"return confirm('Restart the radar?')\">"
         "<button class=ghost type=submit>Restart device</button></form>"
         "<p class=hint>To wipe WiFi and all settings, hold the BOOT button for "
-        "3 seconds.</p></main></body></html>");
+        "10 seconds.</p></main></body></html>");
   p.end();
 }
 

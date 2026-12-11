@@ -25,8 +25,9 @@ void radarInfoNext();
 void radarInfoStop();
 bool radarInfoActive();
 
-/** Overlay shown while the button is held: "let go for plane info". */
-void radarSetHoldHint(bool on);
+/** Overlay while the button is held: 0 none, -1 "let go: plane info",
+ *  N > 0 "reset in N" countdown. */
+void radarSetHoldHint(int hint);
 
 /** Blank the panel (night mode) / bring it back. */
 void radarDisplaySleep();

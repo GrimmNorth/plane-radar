@@ -24,7 +24,7 @@
 
 portMUX_TYPE s_boot_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile bool s_boot_tap_pending = false;
-volatile bool s_boot_hold_pending = false;  // held 1-3 s, then let go
+volatile bool s_boot_hold_pending = false;  // held ~1-3 s, then let go
 volatile bool s_boot_is_down = false;
 volatile unsigned long s_boot_down_ms = 0;
 bool s_long_press_handled = false;
@@ -42,7 +42,7 @@ void IRAM_ATTR onBootButtonIsr() {
     if (held >= config::kBootTapMinMs && held < config::kBootInfoHoldMs) {
       s_boot_tap_pending = true;
     } else if (held >= config::kBootInfoHoldMs &&
-               held < config::kBootResetHoldMs) {
+               held < config::kBootInfoMaxMs) {
       s_boot_hold_pending = true;
     }
     s_boot_is_down = false;

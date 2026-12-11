@@ -82,7 +82,7 @@ void onRangeTap() {
 // Plane info mode ends after this long without a tap.
 constexpr unsigned long kInfoIdleMs = 20000;
 unsigned long g_info_until_ms = 0;
-bool g_hold_hint = false;
+int g_hold_hint = 0;
 
 void redrawIfVisible() {
   if (g_radar_visible && !g_asleep && WiFi.status() == WL_CONNECTED) {
@@ -94,12 +94,15 @@ void redrawIfVisible() {
 void handleBootButton() {
   bootButtonPollLongPress();
 
-  // While held past the plane info point, say what letting go will do (and
-  // that holding on resets).
+  // While held: say what letting go will do, then count down to the reset.
   const unsigned long held = bootButtonHeldMs();
-  const bool hint = g_radar_visible && !g_asleep &&
-                    held >= config::kBootInfoHoldMs &&
-                    held < config::kBootResetHoldMs;
+  int hint = 0;
+  if (g_radar_visible && !g_asleep && held >= config::kBootInfoHoldMs &&
+      held < config::kBootResetHoldMs) {
+    hint = held < config::kBootInfoMaxMs
+               ? -1
+               : static_cast<int>((config::kBootResetHoldMs - held + 999UL) / 1000UL);
+  }
   if (hint != g_hold_hint) {
     g_hold_hint = hint;
     ui::radarSetHoldHint(hint);
