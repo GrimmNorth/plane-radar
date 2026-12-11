@@ -1726,14 +1726,36 @@ void drawAircraft() {
     }
   }
 
+  // Plane info mode: every plane but the highlighted one is drawn as a dim
+  // grey symbol with no label, line or ring, so the one you're reading about
+  // stands out.
+  const bool dim_others = s_info_active && focus_item >= 0;
+  auto dimmed = [&](size_t d) {
+    return dim_others && static_cast<int>(d) != focus_item &&
+           !(planes[items[d].index].emergency && opts.emergency);  // never hide an emergency
+  };
+
   if (opts.trails) {
     for (size_t d = 0; d < draw_count; ++d) {
+      if (dimmed(d)) continue;
       drawTrail(planes[items[d].index], items[d].x, items[d].y);
+    }
+  }
+
+  if (dim_others) {
+    const uint16_t dim = panelColor(70, 80, 92);
+    for (size_t d = 0; d < draw_count; ++d) {
+      if (!dimmed(d)) continue;
+      const size_t i = items[d].index;
+      drawAircraftSymbol(items[d].x, items[d].y,
+                         radar::screenHeadingDeg(planes[i].nose_deg), dim,
+                         symbolFor(planes[i]));
     }
   }
 
   const bool blink_on = (millis() / 500UL) % 2UL == 0;
   for (size_t d = 0; d < draw_count; ++d) {
+    if (dimmed(d)) continue;
     const size_t i = items[d].index;
     const int x = items[d].x;
     const int y = items[d].y;
@@ -1766,6 +1788,7 @@ void drawAircraft() {
     const size_t d = draw_count - 1 - k;
     const size_t i = items[d].index;
     const bool focused = static_cast<int>(d) == focus_item;
+    if (dimmed(d)) continue;
     const size_t rank = k;  // 0 = nearest
     const bool emergency = planes[i].emergency && opts.emergency;
     if (no_labels) {
