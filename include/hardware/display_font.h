@@ -2,6 +2,12 @@
 
 #include <LovyanGFX.hpp>
 
+#include "config.h"
+
+/** How much larger the embedded smooth font is drawn on this model than on
+ *  the S (the L carries a 1.5x font, so it needs no extra scaling). */
+constexpr float kVlwFontScale = config::kBoardL ? 1.5f : 1.0f;
+
 bool displayFontInit();
 bool displayFontIsSmooth();
 

@@ -53,7 +53,7 @@ struct TextLine {
 
 // Font helpers that scale text for this build's screen.
 void setSmooth(float size) {
-  displayFontSetSmoothSize(tft, size * config::kUiScale);
+  displayFontSetSmoothSize(tft, size * config::kUiScale / kVlwFontScale);
 }
 void setBitmap(const lgfx::GFXfont* font) {
   displayFontSetBitmap(tft, font);

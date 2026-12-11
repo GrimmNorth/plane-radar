@@ -2,10 +2,19 @@
 
 #include "hardware/display.h"
 
+// The L embeds the same font drawn 1.5x larger, so its text is drawn near
+// the font's own size instead of being scaled up (which looked blocky).
 extern "C" {
+#ifdef BOARD_L
+extern const uint8_t _binary_data_ui_font_vlw_start[] asm(
+    "_binary_data_ui_font_l_vlw_start");
+extern const uint8_t _binary_data_ui_font_vlw_end[] asm(
+    "_binary_data_ui_font_l_vlw_end");
+#else
 extern const uint8_t _binary_data_ui_font_vlw_start[] asm(
     "_binary_data_ui_font_vlw_start");
 extern const uint8_t _binary_data_ui_font_vlw_end[] asm("_binary_data_ui_font_vlw_end");
+#endif
 }
 
 namespace {

@@ -1058,6 +1058,18 @@ bool s_text_sprite_ready = false;
 constexpr int kTextSpriteW = radar::px(220);
 constexpr int kTextSpriteH = radar::px(46);
 
+/** On the L, swap a scaled-up 12 pt font for the native 18 pt one (same
+ *  size, sharp edges). 24 pt has no larger version, so it's still scaled. */
+void setCrispFont(const lgfx::GFXfont* font) {
+  if (config::kBoardL && font == &fonts::FreeSansBold12pt7b) {
+    s_text_sprite.setFont(&fonts::FreeSansBold18pt7b);
+    s_text_sprite.setTextSize(1);
+    return;
+  }
+  s_text_sprite.setFont(font);
+  s_text_sprite.setTextSize(config::kUiScale);  // bitmap font: x1.5 on the L
+}
+
 void drawCrispText(const char* text, const lgfx::GFXfont* font, uint16_t color,
                    int cx, int cy) {
   if (!s_text_sprite_ready) {
@@ -1068,8 +1080,7 @@ void drawCrispText(const char* text, const lgfx::GFXfont* font, uint16_t color,
     s_text_sprite.createPalette();
     s_text_sprite_ready = true;
   }
-  s_text_sprite.setFont(font);
-  s_text_sprite.setTextSize(config::kUiScale);  // bitmap font: x1.5 on the L
+  setCrispFont(font);
   s_text_sprite.setPaletteColor(0, radar::kColorBackground);
   s_text_sprite.setPaletteColor(1, color);
   s_text_sprite.fillSprite(0);
@@ -1082,8 +1093,7 @@ void drawCrispText(const char* text, const lgfx::GFXfont* font, uint16_t color,
 
 int crispTextWidth(const char* text, const lgfx::GFXfont* font) {
   if (!s_text_sprite_ready) return radar::px(120);
-  s_text_sprite.setFont(font);
-  s_text_sprite.setTextSize(config::kUiScale);
+  setCrispFont(font);
   return s_text_sprite.textWidth(text);
 }
 
