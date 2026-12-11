@@ -38,9 +38,9 @@ Later versions arrive over WiFi (see [Updates](#updates)).
 
 | BOOT button (GPIO 0) | |
 |---|---|
-| **Tap** | Next range: 5 → 10 → 15 → 25 km |
+| **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
 | **Tap at night** | Wake a switched-off screen for a minute |
-| **Hold 1 s, let go** | Plane info: highlights the nearest plane and shows its airline, route, altitude, speed, type and distance. Tap for the next plane out; hold again (or wait 20 s) to go back |
+| **Hold 1 s, let go** | Next range: 5 → 10 → 15 → 25 km (in plane info: back to the radar) |
 | **Hold 10 s** | Wipe WiFi and all settings, and restart into setup (a countdown shows from 3 s; let go to cancel) |
 
 Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.

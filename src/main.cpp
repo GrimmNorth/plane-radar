@@ -119,15 +119,14 @@ void handleBootButton() {
       g_last_night_check_ms = 0;
       return;
     }
+    // Hold: change the range, or leave plane info if it's open.
     if (ui::radarInfoActive()) {
       ui::radarInfoStop();
       Serial.println("Plane info: off");
+      redrawIfVisible();
     } else {
-      ui::radarInfoStart();
-      g_info_until_ms = millis() + kInfoIdleMs;
-      Serial.println("Plane info: on");
+      onRangeTap();
     }
-    redrawIfVisible();
     return;
   }
 
@@ -148,13 +147,16 @@ void handleBootButton() {
       g_last_night_check_ms = 0;
       return;
     }
+    // Tap: plane info (nearest plane first), then the next plane out each
+    // tap; past the furthest it goes back to the radar.
     if (ui::radarInfoActive()) {
-      ui::radarInfoNext();  // next plane out (past the last one: back to radar)
-      g_info_until_ms = millis() + kInfoIdleMs;
-      redrawIfVisible();
-      return;
+      ui::radarInfoNext();
+    } else {
+      ui::radarInfoStart();
+      Serial.println("Plane info: on");
     }
-    onRangeTap();
+    g_info_until_ms = millis() + kInfoIdleMs;
+    redrawIfVisible();
   }
 }
 

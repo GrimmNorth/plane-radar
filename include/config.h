@@ -51,7 +51,8 @@ constexpr gpio_num_t kBootPin = GPIO_NUM_0;   // the DevKit's BOOT button
 // Held this long: wipe WiFi and settings. Long, so a slow plane info press
 // can't get there by accident; a countdown shows from kBootInfoMaxMs.
 constexpr unsigned long kBootResetHoldMs = 10000UL;
-// Held between these and let go: plane info mode. Letting go after
+// Held between these and let go: change the range (or leave plane info).
+// Letting go after
 // kBootInfoMaxMs (but before the reset) does nothing.
 constexpr unsigned long kBootInfoHoldMs = 800UL;
 constexpr unsigned long kBootInfoMaxMs = 3000UL;

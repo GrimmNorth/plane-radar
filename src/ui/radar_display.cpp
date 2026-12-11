@@ -1539,7 +1539,7 @@ void drawHoldHint() {
   char l1[32];
   char l2[32];
   if (s_hold_hint < 0) {
-    snprintf(l1, sizeof(l1), "Let go: plane info");
+    snprintf(l1, sizeof(l1), "Let go: %s", s_info_active ? "back to radar" : "change range");
     snprintf(l2, sizeof(l2), "Keep holding: reset");
   } else {
     snprintf(l1, sizeof(l1), "Reset in %d...", s_hold_hint);
