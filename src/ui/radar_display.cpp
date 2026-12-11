@@ -1253,24 +1253,43 @@ void drawRightArrow(int x0, int x1, int y, uint16_t color) {
   s_draw->fillTriangle(x1, y, x1 - head, y - head, x1 - head, y + head, color);
 }
 
+void drawSideLabels();
+void drawScaleLabel(int cx, int cy, int outer_radius);
+void drawCenterDot(int cx, int cy);
+
 void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
                   int sel_y) {
   using radar::px;
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
   const int radius = radar::kSize / 2;
-  // The card goes on the half of the screen away from the plane.
+  // The card goes on the half of the screen away from the plane. Its edge
+  // lies exactly on the radar's W-E line, turned with the rotation setting
+  // so the two stay lined up.
   const bool top = s_info_index >= 0 && sel_y > cy;
-  const int edge = top ? cy - px(4) : cy + px(4);
-  if (top) {
-    s_draw->fillRect(0, 0, radar::kSize, edge, radar::kColorBackground);
-  } else {
-    s_draw->fillRect(0, edge, radar::kSize, radar::kSize - edge,
-                     radar::kColorBackground);
+  const int edge = cy;
+  {
+    int x0 = cx - radar::kSize, y0 = cy;
+    int x1 = cx + radar::kSize, y1 = cy;
+    int nx = cx, ny = top ? cy - radar::kSize : cy + radar::kSize;
+    radar::rotateScreenPoint(cx, cy, &x0, &y0);
+    radar::rotateScreenPoint(cx, cy, &x1, &y1);
+    radar::rotateScreenPoint(cx, cy, &nx, &ny);
+    const int dx = nx - cx;
+    const int dy = ny - cy;
+    s_draw->fillTriangle(x0, y0, x1, y1, x1 + dx, y1 + dy, radar::kColorBackground);
+    s_draw->fillTriangle(x0, y0, x1 + dx, y1 + dy, x0 + dx, y0 + dy,
+                         radar::kColorBackground);
+    s_draw->drawWideLine(x0, y0, x1, y1, radar::kGridStrokeHalfWidth,
+                         radar::kColorFocus);
+    drawSideLabels();
+    drawScaleLabel(cx, cy, radar::kGridOuterRadius);
+    drawCenterDot(cx, cy);
   }
-  s_draw->drawFastHLine(0, edge, radar::kSize, radar::kColorFocus);
 
-  int used = px(5);  // distance from the divider line, growing outward
+  // Distance from the divider line, growing outward (clear of the W/E
+  // labels and any tilt of the line).
+  int used = px(9);
   auto nextRow = [&](int h) {
     const int y = top ? edge - used - h : edge + used;
     used += h;
@@ -1305,6 +1324,32 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     s_draw->setTextColor(color, radar::kColorBackground);
     s_draw->drawString(buf, cx, y);
     return true;
+  };
+
+  // Two short items side by side on one line if they fit, else one per line
+  // (each left out if it doesn't fit). Either may be empty.
+  auto pairRow = [&](const char* a, uint16_t ca, const char* b, uint16_t cb) {
+    if (a[0] == '\0' || b[0] == '\0') {
+      textRow(a[0] != '\0' ? a : b, a[0] != '\0' ? ca : cb, false);
+      return;
+    }
+    const int gap = px(12);
+    const int aw = s_draw->textWidth(a);
+    const int bw = s_draw->textWidth(b);
+    const int y = top ? edge - used - line_h : edge + used;
+    if (aw + gap + bw <= rowWidth(y, line_h)) {
+      nextRow(line_h);
+      const int x = cx - (aw + gap + bw) / 2;
+      s_draw->setTextDatum(textdatum_t::top_left);
+      s_draw->setTextColor(ca, radar::kColorBackground);
+      s_draw->drawString(a, x, y);
+      s_draw->setTextColor(cb, radar::kColorBackground);
+      s_draw->drawString(b, x + aw + gap, y);
+      s_draw->setTextDatum(textdatum_t::top_center);
+      return;
+    }
+    textRow(a, ca, false);
+    textRow(b, cb, false);
   };
 
   if (s_info_index < 0) {
@@ -1455,7 +1500,25 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     }
   }
 
-  // How far away, and which way to look.
+  // Climb or descent rate, and which way it's heading.
+  {
+    char rate[20] = "";
+    if (p.rate_known && std::abs(p.baro_rate) >= 100 && !p.on_ground) {
+      if (radar::settings().alt_unit == 1) {
+        snprintf(rate, sizeof(rate), "%+.1f m/s", p.baro_rate * 0.00508f);
+      } else {
+        snprintf(rate, sizeof(rate), "%+d ft/min", static_cast<int>(p.baro_rate));
+      }
+    }
+    char hdg[16] = "";
+    if (p.gs_knots > 30.0f) {
+      snprintf(hdg, sizeof(hdg), "Hdg %03d\xC2\xB0",
+               static_cast<int>(lroundf(p.track_deg)) % 360);
+    }
+    pairRow(rate, radar::kColorTagAltitude, hdg, radar::kColorLabel);
+  }
+
+  // How far away and which way to look, with the aircraft type.
   {
     float lat = 0.0f;
     float lon = 0.0f;
@@ -1474,16 +1537,14 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     radar::formatDistance(dist, d, sizeof(d));
     char line[24];
     snprintf(line, sizeof(line), "%s %s", d, dir);
-    textRow(line, radar::kColorLabel, false);
+    pairRow(line, radar::kColorLabel, p.type, radar::kColorTagType);
   }
-  // Aircraft type and registration (the type alone if both don't fit).
+
+  // Registration and squawk code.
   {
-    char line[24];
-    snprintf(line, sizeof(line), "%s%s%s", p.type,
-             (p.type[0] != '\0' && p.reg[0] != '\0') ? "  " : "", p.reg);
-    if (!textRow(line, radar::kColorTagType, false)) {
-      textRow(p.type, radar::kColorTagType, false);
-    }
+    char sq[12] = "";
+    if (p.squawk[0] != '\0') snprintf(sq, sizeof(sq), "Sq %s", p.squawk);
+    pairRow(p.reg, radar::kColorTagType, sq, radar::kColorLabel);
   }
   s_draw->setTextDatum(textdatum_t::top_left);
 }
@@ -1518,6 +1579,22 @@ void drawHoldHint() {
   s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
   s_draw->drawString(l2, radar::kCenterX, top + px(6) + line_h);
   s_draw->setTextDatum(textdatum_t::top_left);
+}
+
+/** Anti-aliased ring (a circle of short wide-line segments): drawCircle in a
+ *  loop looked jagged, especially on the L. */
+void drawSmoothRing(int x, int y, int r, float half_width, uint16_t color) {
+  constexpr int kSegments = 28;
+  constexpr float kStep = 6.2831853f / kSegments;
+  float px0 = x + static_cast<float>(r);
+  float py0 = static_cast<float>(y);
+  for (int k = 1; k <= kSegments; ++k) {
+    const float px1 = x + r * cosf(k * kStep);
+    const float py1 = y + r * sinf(k * kStep);
+    s_draw->drawWideLine(px0, py0, px1, py1, half_width, color);
+    px0 = px1;
+    py0 = py1;
+  }
 }
 
 void sortDrawItemsFarFirst(AircraftDrawItem* items, size_t count) {
@@ -1689,15 +1766,11 @@ void drawAircraft() {
       drawAircraftSymbol(x, y, nose, aircraftColor(planes[i]), kind);
     }
     if (emergency && blink_on) {
-      for (int k = radar::px(2); k <= radar::px(3); ++k) {
-        s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + k,
-                           radar::kColorEmergency);
-      }
+      drawSmoothRing(x, y, radar::kMilitaryRingRadiusPx + radar::px(2) + radar::px(1) / 2,
+                     radar::pxf(1.1f), radar::kColorEmergency);
     } else if (isWatched(planes[i]) || showAsMilitary(planes[i])) {
-      for (int k = 0; k <= radar::px(1); ++k) {
-        s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + k,
-                           radar::kColorWatch);
-      }
+      drawSmoothRing(x, y, radar::kMilitaryRingRadiusPx + radar::px(1) / 2,
+                     radar::pxf(0.9f), radar::kColorWatch);
     }
     if (static_cast<int>(d) == focus_item) {
       drawFocusBrackets(x, y);
@@ -1819,6 +1892,15 @@ void drawCardinalLabels() {
                     textdatum_t::bottom_center);
   drawCardinalLabel(kDirs[(f + 3) % 4], 0, cy, textdatum_t::middle_left);
   drawCardinalLabel(kDirs[(f + 1) % 4], edge, cy, textdatum_t::middle_right);
+}
+
+/** Just the left and right labels (redrawn over the plane info card's edge). */
+void drawSideLabels() {
+  static const char* const kDirs[] = {"N", "E", "S", "W"};
+  const uint8_t f = radar::facing();
+  drawCardinalLabel(kDirs[(f + 3) % 4], 0, radar::kCenterY, textdatum_t::middle_left);
+  drawCardinalLabel(kDirs[(f + 1) % 4], radar::kSize - 1, radar::kCenterY,
+                    textdatum_t::middle_right);
 }
 
 int scaleLabelAnchorX(int cx, int outer_radius) {
