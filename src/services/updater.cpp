@@ -221,7 +221,7 @@ void check() {
   // The published version's manifest.
   uint8_t manifest[384];
   size_t manifest_len = 0;
-  int code = fetchSmall(updateUrl("manifest.json"), manifest,
+  int code = fetchSmall(updateUrl(config::kUpdateManifest), manifest,
                         sizeof(manifest) - 1, &manifest_len);
   if (code == HTTP_CODE_NOT_FOUND) {
     fail("No update published yet");
@@ -255,7 +255,7 @@ void check() {
   // downloads they won't match; the next check gets a matching pair.)
   uint8_t sig[160];
   size_t sig_len = 0;
-  code = fetchSmall(updateUrl("manifest.sig"), sig, sizeof(sig), &sig_len);
+  code = fetchSmall(updateUrl(config::kUpdateSignature), sig, sizeof(sig), &sig_len);
   if (code != HTTP_CODE_OK) {
     fail("The update has no signature");
     return;

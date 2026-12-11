@@ -99,11 +99,14 @@ jobs:
         if: steps.version.outputs.skip != 'true'
         run: |
           pip install --upgrade platformio
-          pio run -e esp32dev
-          pio run -t merge -e esp32dev
+          for ENV in esp32dev esp32dev_xl; do
+            pio run -e "${ENV}"
+            pio run -t merge -e "${ENV}"
+          done
 
-      # The radar installs an update only if manifest.json is signed with the
-      # key in this secret and matches keys/update_public_key.pem.
+      # A radar installs an update only if its manifest is signed with the
+      # key in this secret and matches keys/update_public_key.pem. Each model
+      # has its own manifest: manifest.json (small) and manifest-xl.json (XL).
       - name: Sign and assemble the site
         if: steps.version.outputs.skip != 'true'
         env:
@@ -119,22 +122,28 @@ jobs:
             exit 1
           fi
           mkdir -p site
-          OTA="plane-radar-v${VERSION}-ota.bin"
-          FULL="plane-radar-v${VERSION}-full.bin"
-          cp .pio/build/esp32dev/firmware.bin "site/${OTA}"
-          cp .pio/build/esp32dev/firmware-merged.bin "site/${FULL}"
-          SIZE=$(stat -c%s "site/${OTA}")
-          SHA=$(sha256sum "site/${OTA}" | cut -d' ' -f1)
-          printf '{"version":"%s","file":"%s","size":%s,"sha256":"%s"}\n' \
-            "${VERSION}" "${OTA}" "${SIZE}" "${SHA}" > site/manifest.json
           umask 077
           printf '%s\n' "${UPDATE_SIGNING_KEY}" > "${RUNNER_TEMP}/signing-key.pem"
-          openssl dgst -sha256 -sign "${RUNNER_TEMP}/signing-key.pem" \
-            -out site/manifest.sig site/manifest.json
+          umask 022
+          # env  file prefix  manifest name
+          for MODEL in "esp32dev plane-radar manifest" "esp32dev_xl plane-radar-xl manifest-xl"; do
+            read -r ENV NAME MANIFEST <<< "${MODEL}"
+            OTA="${NAME}-v${VERSION}-ota.bin"
+            FULL="${NAME}-v${VERSION}-full.bin"
+            cp ".pio/build/${ENV}/firmware.bin" "site/${OTA}"
+            cp ".pio/build/${ENV}/firmware-merged.bin" "site/${FULL}"
+            SIZE=$(stat -c%s "site/${OTA}")
+            SHA=$(sha256sum "site/${OTA}" | cut -d' ' -f1)
+            printf '{"version":"%s","file":"%s","size":%s,"sha256":"%s"}\n' \
+              "${VERSION}" "${OTA}" "${SIZE}" "${SHA}" > "site/${MANIFEST}.json"
+            openssl dgst -sha256 -sign "${RUNNER_TEMP}/signing-key.pem" \
+              -out "site/${MANIFEST}.sig" "site/${MANIFEST}.json"
+            # Check with the public key the firmware was built with.
+            openssl dgst -sha256 -verify keys/update_public_key.pem \
+              -signature "site/${MANIFEST}.sig" "site/${MANIFEST}.json"
+            cat "site/${MANIFEST}.json"
+          done
           rm -f "${RUNNER_TEMP}/signing-key.pem"
-          # Check with the public key the firmware was built with.
-          openssl dgst -sha256 -verify keys/update_public_key.pem \
-            -signature site/manifest.sig site/manifest.json
           (cd site && sha256sum *.bin > SHA256SUMS)
           # Which commit this was built from (used by the Release button).
           git rev-parse HEAD > site/commit.txt
@@ -142,14 +151,18 @@ jobs:
           <!doctype html><meta charset=utf-8><title>Plane Radar firmware</title>
           <body style="font-family:sans-serif;max-width:40em;margin:2em auto">
           <h1>Plane Radar v${VERSION}</h1>
-          <p>Radars on v4.0 or later update themselves from here.</p>
-          <ul><li><a href="${FULL}">${FULL}</a>: first install over USB, flashed at 0x0</li>
-          <li><a href="${OTA}">${OTA}</a>: the update image</li>
-          <li><a href="SHA256SUMS">SHA256SUMS</a></li></ul>
-          <p><a href="https://github.com/${{ github.repository }}">Source on GitHub</a></p>
+          <p>Radars on v4.0 or later update themselves from here. For a first
+          install over USB, flash the full image for your radar at 0x0.</p>
+          <h2>1.28" radar (240&times;240)</h2>
+          <ul><li><a href="plane-radar-v${VERSION}-full.bin">plane-radar-v${VERSION}-full.bin</a>: first install</li>
+          <li><a href="plane-radar-v${VERSION}-ota.bin">plane-radar-v${VERSION}-ota.bin</a>: update image</li></ul>
+          <h2>2.1" XL radar (360&times;360)</h2>
+          <ul><li><a href="plane-radar-xl-v${VERSION}-full.bin">plane-radar-xl-v${VERSION}-full.bin</a>: first install</li>
+          <li><a href="plane-radar-xl-v${VERSION}-ota.bin">plane-radar-xl-v${VERSION}-ota.bin</a>: update image</li></ul>
+          <p><a href="SHA256SUMS">SHA256SUMS</a> &middot;
+          <a href="https://github.com/${{ github.repository }}">Source on GitHub</a></p>
           HTML
-          cat site/manifest.json
-          echo "### Published v${VERSION}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Published v${VERSION} (1.28\" and XL)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the site
         if: steps.version.outputs.skip != 'true'

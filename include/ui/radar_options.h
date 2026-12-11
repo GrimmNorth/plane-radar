@@ -80,6 +80,12 @@ struct Settings {
   uint8_t restart_hour = 4;
   /** GitHub updates: 0 off, 1 tell me (install with a click), 2 automatic. */
   uint8_t updates = 1;
+
+  // --- Backlight (XL only; the small radar's backlight isn't dimmable) ---
+  /** Screen brightness in percent. */
+  uint8_t brightness = 100;
+  /** At night: 0 = screen off, otherwise dim to this percent. */
+  uint8_t night_dim = 0;
 };
 
 /** Load saved settings from flash. Call once after boot. */

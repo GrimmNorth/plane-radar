@@ -49,6 +49,8 @@ void sanitize(Settings& s) {
   if (s.night_end > 23) s.night_end = 7;
   if (s.restart_hour > 23) s.restart_hour = 4;
   if (s.updates > 2) s.updates = 1;
+  if (s.brightness < 5 || s.brightness > 100) s.brightness = 100;
+  if (s.night_dim > 60) s.night_dim = 0;
   if (s.label_count > 20 && s.label_count != kNoLabels) s.label_count = 4;
   if (s.text_scale < 80 || s.text_scale > 130) s.text_scale = 100;
   s.tz[sizeof(s.tz) - 1] = '\0';
@@ -94,6 +96,8 @@ void optionsInit() {
     s.medium_airports = p.getBool("midAp", s.medium_airports);
     s.restart_hour = p.getUChar("rstHour", s.restart_hour);
     s.updates = p.getUChar("updMode", s.updates);
+    s.brightness = p.getUChar("bright", s.brightness);
+    s.night_dim = p.getUChar("nightDim", s.night_dim);
   });
   sanitize(s);
   lock();
@@ -153,6 +157,8 @@ void saveSettings(const Settings& in) {
     p.putBool("midAp", s.medium_airports);
     p.putUChar("rstHour", s.restart_hour);
     p.putUChar("updMode", s.updates);
+    p.putUChar("bright", s.brightness);
+    p.putUChar("nightDim", s.night_dim);
   });
   Serial.println("Settings saved");
 }

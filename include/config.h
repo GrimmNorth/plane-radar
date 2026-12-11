@@ -6,18 +6,31 @@
 
 namespace config {
 
+// --- Which radar this build is for ---
+// The XL build (env esp32dev_xl) defines BOARD_XL: a 2.1" 360x360 GC9B72
+// screen with a dimmable backlight. Without it: the 1.28" 240x240 GC9A01.
+#if defined(BOARD_XL)
+constexpr bool kBoardXl = true;
+#else
+constexpr bool kBoardXl = false;
+#endif
+
 // --- Wi-Fi portal ---
-constexpr char kPortalApName[] = "PlaneRadar-Setup";
+// Each model gets its own names so both radars can share a network.
+constexpr const char* kPortalApName = kBoardXl ? "PlaneRadar-XL-Setup" : "PlaneRadar-Setup";
 constexpr char kPortalIp[] = "192.168.4.1";
 /** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
 /** Shown in the boot log, the settings page status and the portal title. */
-constexpr char kFirmwareVersion[] = "4.0.3";
+constexpr char kFirmwareVersion[] = "4.1";
 /** Where signed updates are published (this repository's GitHub Pages site,
  *  by .github/workflows/publish.yml). Must end with a slash. */
 constexpr char kUpdateBaseUrl[] = "https://grimmnorth.github.io/plane-radar/";
 
-constexpr char kPortalHostname[] = "plane-radar";
-constexpr char kPortalHostUrl[] = "plane-radar.local";
+constexpr const char* kPortalHostname = kBoardXl ? "plane-radar-xl" : "plane-radar";
+constexpr const char* kPortalHostUrl = kBoardXl ? "plane-radar-xl.local" : "plane-radar.local";
+/** Update manifest and signature for this model on the update site. */
+constexpr const char* kUpdateManifest = kBoardXl ? "manifest-xl.json" : "manifest.json";
+constexpr const char* kUpdateSignature = kBoardXl ? "manifest-xl.sig" : "manifest.sig";
 
 /** Per-attempt STA connect wait (ms); retried kWifiConnectAttempts times. */
 constexpr unsigned long kWifiConnectAttemptMs = 15000;
@@ -35,21 +48,43 @@ constexpr unsigned long kBootResetHoldMs = 3000UL;
 /** Ignore BOOT taps shorter than this (debounce). */
 constexpr unsigned long kBootTapMinMs = 40UL;
 
-// --- Display: GC9A01 1.28" round 240×240 (SPI) ---
-// ESP32 DevKit (38-pin), VSPI pins
+// --- Display (SPI, VSPI pins) ---
+// Both radars use GPIO 18 (SCL) and 23 (SDA); the XL's screen board orders
+// CS, DC and RST differently, and adds a backlight wire on GPIO 4.
+#if defined(BOARD_XL)
+// 2.1" round GC9B72, 360x360
+constexpr gpio_num_t kDisplayPinRst = GPIO_NUM_5;
+constexpr gpio_num_t kDisplayPinCs = GPIO_NUM_16;
+constexpr gpio_num_t kDisplayPinDc = GPIO_NUM_17;
+constexpr int kDisplayPinBl = 4;  // backlight, active high (PWM dimmable)
+constexpr int kDisplayWidth = 360;
+constexpr int kDisplayHeight = 360;
+constexpr bool kDisplayInvert = false;
+constexpr bool kDisplayRgbOrder = true;
+#else
+// 1.28" round GC9A01, 240x240
 constexpr gpio_num_t kDisplayPinRst = GPIO_NUM_17;
 constexpr gpio_num_t kDisplayPinCs = GPIO_NUM_5;
 constexpr gpio_num_t kDisplayPinDc = GPIO_NUM_16;
-constexpr gpio_num_t kDisplayPinMosi = GPIO_NUM_23;  // display SDA
-constexpr gpio_num_t kDisplayPinSclk = GPIO_NUM_18;  // display SCL
-
+constexpr int kDisplayPinBl = -1;  // backlight wired straight to 3V3
 constexpr int kDisplayWidth = 240;
 constexpr int kDisplayHeight = 240;
-
-constexpr uint32_t kDisplaySpiWriteHz = 40000000;
 // GC9A01 modules often need invert + BGR for correct black/green output
 constexpr bool kDisplayInvert = true;
 constexpr bool kDisplayRgbOrder = true;
+#endif
+constexpr gpio_num_t kDisplayPinMosi = GPIO_NUM_23;  // display SDA
+constexpr gpio_num_t kDisplayPinSclk = GPIO_NUM_18;  // display SCL
+constexpr bool kHasBacklight = kDisplayPinBl >= 0;
+
+/** The layout was designed at 240x240; the XL scales everything by 1.5. */
+constexpr float kUiScale = kDisplayWidth / 240.0f;
+/** A size in pixels from the 240x240 design, scaled for this screen. */
+constexpr int uiPx(int px) { return static_cast<int>(px * kUiScale + 0.5f); }
+constexpr float uiPxF(float px) { return px * kUiScale; }
+
+// The XL has longer jumper wires to a bigger panel: a little slower.
+constexpr uint32_t kDisplaySpiWriteHz = kBoardXl ? 26666666 : 40000000;
 
 // --- Radar center defaults (overridden via WiFi setup portal) ---
 constexpr double kDefaultRadarLat = 52.3676;

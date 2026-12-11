@@ -432,9 +432,31 @@ void handleGet() {
   p.sectionEnd();
 
   // --- Night mode ---
-  p.sectionStart("Night mode", "Turns the screen off overnight. A button tap "
-                               "wakes it for a minute.");
-  p.checkbox("night", "Turn the screen off at night", s.night);
+  if (config::kHasBacklight) {
+    p.sectionStart("Screen &amp; night mode",
+                   "Night mode turns the screen off or dims it overnight. A "
+                   "button tap wakes a switched-off screen for a minute.");
+    p.selectStart("brightness", "Brightness");
+    for (int pct : {100, 80, 60, 40, 25, 10}) {
+      char name[8];
+      snprintf(name, sizeof(name), "%d%%", pct);
+      p.option(pct, name, s.brightness);
+    }
+    p.selectEnd();
+    p.checkbox("night", "Night mode", s.night);
+    p.selectStart("night_dim", "At night");
+    p.option(0, "Turn the screen off", s.night_dim);
+    for (int pct : {5, 10, 20, 40}) {
+      char name[16];
+      snprintf(name, sizeof(name), "Dim to %d%%", pct);
+      p.option(pct, name, s.night_dim);
+    }
+    p.selectEnd();
+  } else {
+    p.sectionStart("Night mode", "Turns the screen off overnight. A button tap "
+                                 "wakes it for a minute.");
+    p.checkbox("night", "Turn the screen off at night", s.night);
+  }
   p.raw("<div class=grid>");
   p.selectStart("night_start", "Off from");
   hourOptions(p, s.night_start);
@@ -672,6 +694,8 @@ void handlePost() {
   s.night = srv.hasArg("night");
   s.night_start = static_cast<uint8_t>(argLong(srv, "night_start", s.night_start));
   s.night_end = static_cast<uint8_t>(argLong(srv, "night_end", s.night_end));
+  s.brightness = static_cast<uint8_t>(argLong(srv, "brightness", s.brightness));
+  s.night_dim = static_cast<uint8_t>(argLong(srv, "night_dim", s.night_dim));
 
   const long tz = argLong(srv, "tz_pick", -1);
   char custom[sizeof(s.tz)] = "";
@@ -768,8 +792,9 @@ void handleBackup() {
            "\"watch\":%s,\"watchlist\":",
            b(s.mil), b(s.mil_flash), b(s.emergency), s.overhead_km, b(s.watch));
   p.jsonString(s.watchlist);
-  p.printf(",\n\"night\":%s,\"night_start\":%u,\"night_end\":%u,\"tz_custom\":",
-           b(s.night), s.night_start, s.night_end);
+  p.printf(",\n\"night\":%s,\"night_start\":%u,\"night_end\":%u,"
+           "\"brightness\":%u,\"night_dim\":%u,\"tz_custom\":",
+           b(s.night), s.night_start, s.night_end, s.brightness, s.night_dim);
   p.jsonString(s.tz);
   p.printf(",\n\"messages\":%s,\"backup_sources\":%s,\"nightly_restart\":%s,"
            "\"restart_hour\":%u,\"updates\":%u\n}\n",

@@ -37,19 +37,20 @@ jobs:
       - name: Install PlatformIO
         run: pip install --upgrade platformio
 
-      - name: Build
-        run: pio run -e esp32dev
-
-      - name: Merge web-flash image
-        run: pio run -t merge -e esp32dev
+      - name: Build both radars
+        run: |
+          for ENV in esp32dev esp32dev_xl; do
+            pio run -e "${ENV}"
+            pio run -t merge -e "${ENV}"
+          done
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: plane-radar-esp32dev
+          name: plane-radar-firmware
           if-no-files-found: error
           path: |
             .pio/build/esp32dev/firmware-merged.bin
             .pio/build/esp32dev/firmware.bin
-            .pio/build/esp32dev/bootloader.bin
-            .pio/build/esp32dev/partitions.bin
+            .pio/build/esp32dev_xl/firmware-merged.bin
+            .pio/build/esp32dev_xl/firmware.bin

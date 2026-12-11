@@ -67,8 +67,151 @@ int s_scale_label_max_w = 0;
 int s_scale_label_h = 0;
 
 lgfx::LovyanGFX* s_draw = &tft;
+
+#if defined(BOARD_XL)
+// --- Strip drawing (XL) ---
+// A whole 360x360 frame would need ~127 KB, which the ESP32 doesn't have to
+// spare. Instead the frame is drawn three times into a 360x120 strip and each
+// strip is sent to the screen in turn. To the drawing code the canvas looks
+// like a full 360x360 sprite: this panel shifts every write by the strip's
+// top row and drops anything outside the strip, so nothing else changes.
+class StripPanel : public lgfx::Panel_Sprite {
+ public:
+  void setLayout(int logical_h, int rows) {
+    logical_h_ = logical_h;
+    rows_ = rows;
+  }
+  void setTop(int top) { top_ = top; }
+
+  void setRotation(uint_fast8_t) override {
+    Panel_Sprite::setRotation(0);
+    _height = logical_h_;  // full height for clipping; buffer holds rows_
+    _ye = logical_h_ - 1;
+  }
+  void drawPixelPreclipped(uint_fast16_t x, uint_fast16_t y,
+                           uint32_t raw) override {
+    const int ly = static_cast<int>(y) - top_;
+    if (ly < 0 || ly >= rows_) return;
+    Panel_Sprite::drawPixelPreclipped(x, ly, raw);
+  }
+  void writeFillRectPreclipped(uint_fast16_t x, uint_fast16_t y,
+                               uint_fast16_t w, uint_fast16_t h,
+                               uint32_t raw) override {
+    int ly = 0, lh = 0, skip = 0;
+    if (!clip(y, h, &ly, &lh, &skip)) return;
+    Panel_Sprite::writeFillRectPreclipped(x, ly, w, lh, raw);
+  }
+  void writeImage(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w,
+                  uint_fast16_t h, lgfx::pixelcopy_t* param,
+                  bool dma) override {
+    int ly = 0, lh = 0, skip = 0;
+    if (!clip(y, h, &ly, &lh, &skip)) return;
+    param->src_y += skip;  // start that many source rows further down
+    Panel_Sprite::writeImage(x, ly, w, lh, param, dma);
+  }
+  void writeImageARGB(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w,
+                      uint_fast16_t h, lgfx::pixelcopy_t* param) override {
+    int ly = 0, lh = 0, skip = 0;
+    if (!clip(y, h, &ly, &lh, &skip)) return;
+    param->src_y += skip;
+    Panel_Sprite::writeImageARGB(x, ly, w, lh, param);
+  }
+  void writeFillRectAlphaPreclipped(uint_fast16_t x, uint_fast16_t y,
+                                    uint_fast16_t w, uint_fast16_t h,
+                                    uint32_t argb) override {
+    // Blends via readRect/writeImage (below) in full-frame coordinates; skip
+    // the rows outside this strip first.
+    const int top = std::max(static_cast<int>(y), top_);
+    const int bottom = std::min(static_cast<int>(y + h), top_ + rows_);
+    if (bottom <= top) return;
+    Panel_Sprite::writeFillRectAlphaPreclipped(x, top, w, bottom - top, argb);
+  }
+  void readRect(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w,
+                uint_fast16_t h, void* dst, lgfx::pixelcopy_t* param) override {
+    // Row by row: rows outside the strip read as black (anything drawn
+    // there is dropped anyway).
+    const int bytes = param->no_convert ? (_write_bits >> 3)
+                                        : (param->dst_bits >> 3);
+    auto* d = static_cast<uint8_t*>(dst);
+    for (uint_fast16_t r = 0; r < h; ++r) {
+      const int ly = static_cast<int>(y + r) - top_;
+      uint8_t* row = d + static_cast<size_t>(r) * w * bytes;
+      if (ly >= 0 && ly < rows_) {
+        Panel_Sprite::readRect(x, ly, w, 1, row, param);
+      } else {
+        memset(row, 0, static_cast<size_t>(w) * bytes);
+      }
+    }
+  }
+  // Not used by the radar's drawing; ignored rather than drawn wrongly.
+  void setWindow(uint_fast16_t, uint_fast16_t, uint_fast16_t,
+                 uint_fast16_t) override {}
+  void writeBlock(uint32_t, uint32_t) override {}
+  void writePixels(lgfx::pixelcopy_t*, uint32_t, bool) override {}
+  void copyRect(uint_fast16_t, uint_fast16_t, uint_fast16_t, uint_fast16_t,
+                uint_fast16_t, uint_fast16_t) override {}
+
+ private:
+  bool clip(uint_fast16_t y, uint_fast16_t h, int* ly, int* lh, int* skip) const {
+    int top = static_cast<int>(y) - top_;
+    int bottom = top + static_cast<int>(h);
+    if (bottom <= 0 || top >= rows_) return false;
+    *skip = top < 0 ? -top : 0;
+    top = std::max(top, 0);
+    bottom = std::min(bottom, rows_);
+    *ly = top;
+    *lh = bottom - top;
+    return true;
+  }
+
+  int logical_h_ = 0;
+  int rows_ = 0;
+  int top_ = 0;
+};
+
+/** An 8-bit sprite that draws through a StripPanel. */
+class StripCanvas : public LGFX_Sprite {
+ public:
+  explicit StripCanvas(lgfx::LovyanGFX* parent) : LGFX_Sprite(parent) {}
+
+  bool create(int w, int logical_h, int rows) {
+    setColorDepth(lgfx::color_depth_t::rgb332_1Byte);
+    if (createSprite(w, rows) == nullptr) return false;
+    strip_.setColorDepth(lgfx::color_depth_t::rgb332_1Byte);
+    strip_.setLayout(logical_h, rows);
+    strip_.setBuffer(getBuffer(), w, rows, getColorConverter());
+    _panel = &strip_;
+    setRotation(0);  // logical size, clip and scroll areas from the strip
+    rows_ = rows;
+    return true;
+  }
+  void setTop(int top) {
+    top_ = top;
+    strip_.setTop(top);
+  }
+  int rows() const { return rows_; }
+  /** Send the current strip to the screen at its place. */
+  void pushStrip() {
+    tft.pushImage(0, top_, config::kDisplayWidth, rows_,
+                  static_cast<const lgfx::rgb332_t*>(getBuffer()));
+  }
+
+ private:
+  StripPanel strip_;
+  int rows_ = 0;
+  int top_ = 0;
+};
+
+constexpr int kStripRows = 120;  // 3 strips of 360x120 = 43 KB
+StripCanvas s_frame(&tft);
+#else
 LGFX_Sprite s_frame(&tft);
+#endif
 bool s_frame_ready = false;
+// The frame is drawn in passes (one per strip on the XL); aircraft are
+// snapshotted, alerts checked and trails updated only on the first pass so
+// every strip shows the same moment.
+bool s_first_pass = true;
 
 class DrawScope {
  public:
@@ -94,7 +237,7 @@ int measureVlwHeight(float size) {
 
 float findVlwSizeForHeight(int target_px) {
   float lo = 0.25f;
-  float hi = 2.0f;  // room for the largest text size
+  float hi = 3.0f;  // room for the largest text size on the XL
   for (int i = 0; i < 16; ++i) {
     const float mid = (lo + hi) * 0.5f;
     if (measureVlwHeight(mid) < target_px) {
@@ -433,12 +576,13 @@ void drawRotorcraft(int cx, int cy, float heading_deg, uint16_t color) {
     const float rad = (heading_deg + 45.0f + 90.0f * k) * kDegToRad;
     const int dx = static_cast<int>(lroundf(sinf(rad) * radar::kRotorBladePx));
     const int dy = static_cast<int>(lroundf(cosf(rad) * radar::kRotorBladePx));
-    s_draw->drawWideLine(cx - dx, cy + dy, cx + dx, cy - dy, 0.8f, color);
+    s_draw->drawWideLine(cx - dx, cy + dy, cx + dx, cy - dy, radar::pxf(0.8f),
+                         color);
   }
   int tip_x = 0;
   int tip_y = 0;
   noseTip(cx, cy, heading_deg, 0.9f, &tip_x, &tip_y);
-  s_draw->drawWideLine(cx, cy, tip_x, tip_y, 1.0f, color);
+  s_draw->drawWideLine(cx, cy, tip_x, tip_y, radar::pxf(1.0f), color);
 }
 
 enum class SymbolKind : uint8_t { kNormal, kLight, kHeavy, kRotor };
@@ -615,7 +759,7 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
 
   const int line_h = s_draw->fontHeight();
   int block_w = 0;
-  constexpr int kArrowW = 9;  // arrow + gap
+  constexpr int kArrowW = radar::px(9);  // arrow + gap
   for (int i = 0; i < count; ++i) {
     const int w = static_cast<int>(s_draw->textWidth(lines[i].text)) +
                   (lines[i].arrow != 0 ? kArrowW : 0);
@@ -631,8 +775,9 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   // and take the first spot that doesn't cover a label already placed
   // (nearest planes are labelled first, so they get the best spots).
   const bool preferred_right = x < radar::kCenterX;
-  const int offsets[] = {0, -(block_h / 2 + 2), block_h / 2 + 2,
-                         -(block_h + 2), block_h + 2};
+  constexpr int g = radar::px(2);
+  const int offsets[] = {0, -(block_h / 2 + g), block_h / 2 + g,
+                         -(block_h + g), block_h + g};
   bool tag_on_right = preferred_right;
   int anchor_x = 0;
   int best_overlap = INT_MAX;
@@ -681,13 +826,15 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
     if (lines[i].arrow != 0) {
       // Small up/down triangle on the outer side of the text.
       const int tw = s_draw->textWidth(lines[i].text);
-      const int ax = tag_on_right ? anchor_x + tw + 2 : anchor_x - tw - kArrowW;
+      const int ax =
+          tag_on_right ? anchor_x + tw + radar::px(2) : anchor_x - tw - kArrowW;
       const int my = ly + line_h / 2;
+      const int a3 = radar::px(3), a4 = radar::px(4), a6 = radar::px(6);
       if (lines[i].arrow > 0) {
-        s_draw->fillTriangle(ax + 3, my - 4, ax, my + 3, ax + 6, my + 3,
+        s_draw->fillTriangle(ax + a3, my - a4, ax, my + a3, ax + a6, my + a3,
                              radar::kColorRoute);
       } else {
-        s_draw->fillTriangle(ax + 3, my + 4, ax, my - 3, ax + 6, my - 3,
+        s_draw->fillTriangle(ax + a3, my + a4, ax, my - a3, ax + a6, my - a3,
                              s_alt_colors[0]);
       }
     }
@@ -791,7 +938,7 @@ void drawEdgeFlash() {
   }
   if ((now / 250UL) % 2UL != 0) return;  // ~2 Hz blink
   const int r = radar::kCenterX - 1;
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < radar::px(4); ++i) {
     s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r - i,
                        s_edge_flash_color);
   }
@@ -903,7 +1050,7 @@ void drawFocusBrackets(int x, int y) {
 // --- Overhead: pulsing ring at the centre ---
 void drawOverheadPulse() {
   const int phase = static_cast<int>((millis() / 50UL) % 24UL);
-  const int r = 5 + phase;
+  const int r = radar::px(5 + phase);
   s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r, radar::kColorWatch);
   s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r + 1, radar::kColorWatch);
 }
@@ -914,8 +1061,8 @@ void drawOverheadPulse() {
 // font and reload it every frame, which fragments the heap that HTTPS needs.
 LGFX_Sprite s_text_sprite;
 bool s_text_sprite_ready = false;
-constexpr int kTextSpriteW = 220;
-constexpr int kTextSpriteH = 46;
+constexpr int kTextSpriteW = radar::px(220);
+constexpr int kTextSpriteH = radar::px(46);
 
 void drawCrispText(const char* text, const lgfx::GFXfont* font, uint16_t color,
                    int cx, int cy) {
@@ -928,7 +1075,7 @@ void drawCrispText(const char* text, const lgfx::GFXfont* font, uint16_t color,
     s_text_sprite_ready = true;
   }
   s_text_sprite.setFont(font);
-  s_text_sprite.setTextSize(1);
+  s_text_sprite.setTextSize(config::kUiScale);  // bitmap font: x1.5 on the XL
   s_text_sprite.setPaletteColor(0, radar::kColorBackground);
   s_text_sprite.setPaletteColor(1, color);
   s_text_sprite.fillSprite(0);
@@ -940,9 +1087,9 @@ void drawCrispText(const char* text, const lgfx::GFXfont* font, uint16_t color,
 }
 
 int crispTextWidth(const char* text, const lgfx::GFXfont* font) {
-  if (!s_text_sprite_ready) return 120;
+  if (!s_text_sprite_ready) return radar::px(120);
   s_text_sprite.setFont(font);
-  s_text_sprite.setTextSize(1);
+  s_text_sprite.setTextSize(config::kUiScale);
   return s_text_sprite.textWidth(text);
 }
 
@@ -960,25 +1107,27 @@ void drawIdleClock() {
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
   const int w = crispTextWidth(hm, &fonts::FreeSansBold24pt7b);
-  s_draw->fillRoundRect(cx - w / 2 - 8, cy - 30, w + 16, 66, 8,
-                        radar::kColorBackground);
-  drawCrispText(hm, &fonts::FreeSansBold24pt7b, radar::kColorClock, cx, cy - 6);
+  using radar::px;
+  s_draw->fillRoundRect(cx - w / 2 - px(8), cy - px(30), w + px(16), px(66),
+                        px(8), radar::kColorBackground);
+  drawCrispText(hm, &fonts::FreeSansBold24pt7b, radar::kColorClock, cx,
+                cy - px(6));
 
   initTagLabelMetrics();
   applyTagStyle();
   s_draw->setTextDatum(textdatum_t::top_center);
   s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-  s_draw->drawString(date, cx, cy + 18);
+  s_draw->drawString(date, cx, cy + px(18));
 
-  int y = cy + 18 + s_draw->fontHeight() + 1;
+  int y = cy + px(18) + s_draw->fontHeight() + px(1);
   const radar::Settings& opts = radar::settings();
   if (opts.idle_stats) {
     const services::stats::DayStats d = services::stats::today();
     char line[24];
     snprintf(line, sizeof(line), "%u planes today", static_cast<unsigned>(d.planes));
     const int lw = s_draw->textWidth(line);
-    s_draw->fillRect(cx - lw / 2 - 4, y - 1, lw + 8, s_draw->fontHeight() + 2,
-                     radar::kColorBackground);
+    s_draw->fillRect(cx - lw / 2 - px(4), y - px(1), lw + px(8),
+                     s_draw->fontHeight() + px(2), radar::kColorBackground);
     s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
     s_draw->drawString(line, cx, y);
   }
@@ -1008,7 +1157,8 @@ void drawMessage() {
   if (!services::remote::currentMessage(msg, sizeof(msg))) return;
   initTagLabelMetrics();
   applyTagStyle();
-  constexpr int kMaxW = 190;
+  using radar::px;
+  constexpr int kMaxW = px(190);
   const int line_h = s_draw->fontHeight();
   // Split into two lines at a space near the middle if it's too wide.
   char line1[64];
@@ -1031,17 +1181,19 @@ void drawMessage() {
   const int lines = line2[0] != '\0' ? 2 : 1;
   int w = s_draw->textWidth(line1);
   if (lines == 2) w = std::max(w, static_cast<int>(s_draw->textWidth(line2)));
-  w = std::min(w, 214);
-  const int h = line_h * lines + 10;
-  const int top = radar::kCenterY + 34;
-  s_draw->fillRoundRect(radar::kCenterX - w / 2 - 8, top, w + 16, h, 8,
-                        radar::kColorBackground);
-  s_draw->drawRoundRect(radar::kCenterX - w / 2 - 8, top, w + 16, h, 8,
-                        radar::kColorFocus);
+  w = std::min(w, px(214));
+  const int h = line_h * lines + px(10);
+  const int top = radar::kCenterY + px(34);
+  s_draw->fillRoundRect(radar::kCenterX - w / 2 - px(8), top, w + px(16), h,
+                        px(8), radar::kColorBackground);
+  s_draw->drawRoundRect(radar::kCenterX - w / 2 - px(8), top, w + px(16), h,
+                        px(8), radar::kColorFocus);
   s_draw->setTextDatum(textdatum_t::top_center);
   s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-  s_draw->drawString(line1, radar::kCenterX, top + 5);
-  if (lines == 2) s_draw->drawString(line2, radar::kCenterX, top + 5 + line_h);
+  s_draw->drawString(line1, radar::kCenterX, top + px(5));
+  if (lines == 2) {
+    s_draw->drawString(line2, radar::kCenterX, top + px(5) + line_h);
+  }
   s_draw->setTextDatum(textdatum_t::top_left);
 }
 
@@ -1073,13 +1225,17 @@ void drawAircraft() {
   initLabelMetrics();
   const radar::Settings& opts = radar::settings();
 
-  // Snapshot under the adsb lock (the fetch may run on another thread).
+  // Snapshot under the adsb lock (the fetch may run on another thread),
+  // once per frame; later strips reuse it.
   services::adsb::Aircraft* planes = services::adsb::loopScratch();
-  unsigned long base_ms = 0;
-  const size_t n = services::adsb::snapshotAircraft(
-      planes, services::adsb::kMaxAircraft, &base_ms);
-  checkAlerts(planes, n);
-  updateTrails(planes, n, base_ms);
+  static unsigned long base_ms = 0;
+  static size_t n = 0;
+  if (s_first_pass) {
+    n = services::adsb::snapshotAircraft(planes, services::adsb::kMaxAircraft,
+                                         &base_ms);
+    checkAlerts(planes, n);
+    updateTrails(planes, n, base_ms);
+  }
 
   static AircraftDrawItem items[services::adsb::kMaxAircraft];
   static BeyondDotDrawItem dots[services::adsb::kMaxAircraft];
@@ -1194,15 +1350,15 @@ void drawAircraft() {
       drawAircraftSymbol(x, y, nose, aircraftColor(planes[i]), kind);
     }
     if (emergency && blink_on) {
-      s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + 2,
-                         radar::kColorEmergency);
-      s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + 3,
-                         radar::kColorEmergency);
+      for (int k = radar::px(2); k <= radar::px(3); ++k) {
+        s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + k,
+                           radar::kColorEmergency);
+      }
     } else if (isWatched(planes[i]) || showAsMilitary(planes[i])) {
-      s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx,
-                         radar::kColorWatch);
-      s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + 1,
-                         radar::kColorWatch);
+      for (int k = 0; k <= radar::px(1); ++k) {
+        s_draw->drawCircle(x, y, radar::kMilitaryRingRadiusPx + k,
+                           radar::kColorWatch);
+      }
     }
     if (static_cast<int>(d) == focus_item) {
       drawFocusBrackets(x, y);
@@ -1259,8 +1415,8 @@ void drawScaleLabelWithBackground(const char* text, int x, int y) {
 
   const int tw = s_draw->textWidth(text);
   const int th = s_draw->fontHeight();
-  constexpr int kPadX = 3;
-  constexpr int kPadY = 2;
+  constexpr int kPadX = radar::px(3);
+  constexpr int kPadY = radar::px(2);
 
   const int left = x - tw - kPadX;
   const int top = y - th / 2 - kPadY;
@@ -1351,8 +1507,12 @@ bool ensureFrameSprite() {
   if (s_frame_ready) {
     return true;
   }
+#if defined(BOARD_XL)
+  if (!s_frame.create(radar::kSize, radar::kSize, kStripRows)) {
+#else
   s_frame.setColorDepth(lgfx::color_depth_t::rgb332_1Byte);
   if (!s_frame.createSprite(radar::kSize, radar::kSize)) {
+#endif
     Serial.println("radar: frame sprite alloc failed");
     return false;
   }
@@ -1364,6 +1524,22 @@ bool ensureFrameSprite() {
 // sprite, then blit it to the panel in a single pushSprite. Because the panel
 // is updated in one pass, labels never show an erase/redraw gap — no flicker.
 void renderFrame() {
+#if defined(BOARD_XL)
+  for (int top = 0; top < radar::kSize; top += s_frame.rows()) {
+    s_frame.setTop(top);
+    s_first_pass = top == 0;
+    drawStaticGrid(s_frame);  // opens its own DrawScope(s_frame)
+    {
+      const DrawScope scope(s_frame);
+      drawAircraft();
+      drawEdgeFlash();
+      drawMessage();
+    }
+    s_frame.pushStrip();
+  }
+  s_first_pass = true;
+#else
+  s_first_pass = true;
   drawStaticGrid(s_frame);  // opens its own DrawScope(s_frame)
   {
     const DrawScope scope(s_frame);
@@ -1372,6 +1548,7 @@ void renderFrame() {
     drawMessage();
   }
   s_frame.pushSprite(0, 0);
+#endif
   tft.setTextDatum(textdatum_t::top_left);
 }
 
@@ -1427,9 +1604,16 @@ void radarDisplayCycleFocus() {
 
 void radarDisplaySleep() {
   tft.fillScreen(TFT_BLACK);
+  if (config::kHasBacklight) tft.setBrightness(0);  // XL: backlight off too
   tft.sleep();
 }
 
-void radarDisplayWake() { tft.wakeup(); }
+void radarDisplayWake() {
+  tft.wakeup();
+  if (config::kHasBacklight) {
+    tft.setBrightness(static_cast<uint8_t>(
+        (radar::settings().brightness * 255U + 50U) / 100U));
+  }
+}
 
 }  // namespace ui

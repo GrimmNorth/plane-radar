@@ -1,8 +1,10 @@
 # Plane Radar
 
-Firmware for an **ESP32 DevKit V1** (classic ESP32, 4 MB flash) and a **1.28″ round GC9A01** display (240×240). It shows a sonar-style **ADS-B radar** of the aircraft around your location, with a WiFi setup portal and a settings page in the browser.
+Firmware for an **ESP32 DevKit V1** (classic ESP32, 4 MB flash) with a round screen: the **1.28″ GC9A01** (240×240) or the **2.1″ GC9B72** (360×360, "XL"). It shows a sonar-style **ADS-B radar** of the aircraft around your location, with a WiFi setup portal and a settings page in the browser.
 
-This is a fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar) (MIT licence), reworked for the ESP32 DevKit. For the original ESP32-C3 Super Mini build and its 3D-printed case, see that project.
+This is a fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar) (MIT licence), reworked for the ESP32 DevKit. For the original ESP32-C3 Super Mini build and its 3D-printed case, see that project. The 360×360 screen support follows the approach of [oldjiberjaber/ESP32-Plane-Radar](https://github.com/oldjiberjaber/ESP32-Plane-Radar) (GC9B72 driver settings, drawing the frame in strips).
+
+**Two builds, one codebase.** Each screen gets its own firmware (PlatformIO env `esp32dev` or `esp32dev_xl`), because the two screens use the same ESP32 pins for different signals. The XL draws everything 1.5× larger, has a dimmable backlight, and uses its own names (`PlaneRadar-XL-Setup`, `plane-radar-xl.local`) so both radars can share a network. Below, names and pins are for the 1.28″ radar unless the XL is mentioned.
 
 ## What it does
 
@@ -51,7 +53,7 @@ The page shows the basics first; the extras sit under **More settings**. Out of 
 | **Display** | Which direction is at the top of the screen, altitude ceiling, how many aircraft to label, text size (80–130%), short labels, colour by altitude, trails, aircraft-type symbols (helicopter / light / heavy), nearest-aircraft highlight with speed, climb/descend arrows, radar sweep, clock when no aircraft are inside the rings (with a “planes today” count) |
 | **Alerts** | Military highlight and new-military flash, emergency squawks (7500/7600/7700: flashing symbol, code in the tag, red screen-edge flash), “overhead” pulse within 1–5 km, watchlist (types, callsign prefixes, registrations or hex codes) |
 | **Routes** | Origin › destination for airline flights ([adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback) |
-| **Night mode** | Screen off between two hours, using NTP time and a selectable time zone |
+| **Night mode** | Screen off between two hours, using NTP time and a selectable time zone. On the XL: a brightness setting, and night mode can dim the screen instead of switching it off |
 | **System** | Backup data feed ([adsb.lol](https://adsb.lol/)) when adsb.fi fails; firmware updates from the browser (off by default); optional nightly restart (default 4am). A watchdog also restarts the radar if no aircraft data arrives for 3 minutes or memory stays very low; after 3 no-data restarts in a row it waits 30 minutes between tries, so a feed outage doesn't cause a restart loop. The status panel shows why it last restarted and turns the memory line amber when it's tight. On-screen messages (see below) |
 
 Restarts the radar does itself (nightly or watchdog) keep today's stats and the spotted log; cutting the power clears them. With night mode on, those restarts also keep the screen dark until the clock is set and night mode has checked the time (pressing the button shows the radar straight away).
@@ -181,30 +183,34 @@ src/
   services/
 ```
 
-## Wiring (GC9A01 ↔ ESP32 DevKit V1)
+## Wiring (ESP32 DevKit V1)
 
-| Display | ESP32 |
-|---------|-------|
-| VCC | 3V3 |
-| GND | GND |
-| SCL (SCLK) | GPIO **18** |
-| SDA (MOSI) | GPIO **23** |
-| CS | GPIO **5** |
-| DC | GPIO **16** |
-| RST | GPIO **17** |
+| Screen pin | 1.28″ GC9A01 | 2.1″ GC9B72 (XL) |
+|------------|--------------|------------------|
+| VCC | 3V3 | 3V3 |
+| GND | GND | GND |
+| SCL (SCLK) | GPIO **18** | GPIO **18** |
+| SDA (MOSI) | GPIO **23** | GPIO **23** |
+| CS | GPIO **5** | GPIO **16** |
+| DC | GPIO **16** | GPIO **17** |
+| RST | GPIO **17** | GPIO **5** |
+| BL (backlight) | 3V3 (if present) | GPIO **4** (PWM, dimmable) |
+| SDO, TE | not used | not used |
 
-The on-board **BOOT** button (GPIO 0) is the only control. The backlight pin, if your module has one, goes to 3V3.
+The on-board **BOOT** button (GPIO 0) is the only control.
 
 ## Build and flash
 
 With [PlatformIO](https://platformio.org/) and the board on USB:
 
 ```bash
-pio run -e esp32dev -t upload
+pio run -e esp32dev -t upload      # 1.28" radar
+pio run -e esp32dev_xl -t upload   # 2.1" XL radar
 pio device monitor
 ```
 
-- PlatformIO env: **`esp32dev`** (the only one)
+- PlatformIO envs: **`esp32dev`** (240×240) and **`esp32dev_xl`** (360×360). Flashing the wrong one leaves the screen blank; reflash the right one.
+- The XL can't hold a whole 360×360 frame in memory, so it draws each frame as three 360×120 strips (43 KB, less than the 1.28″ radar's 58 KB frame).
 - Serial: **115200** baud
 - The first USB flash also writes the two-slot partition table; settings and WiFi live in NVS and survive later flashes
 
@@ -228,8 +234,8 @@ pio run -t merge -e esp32dev
 
 | Workflow | When | Output |
 |----------|------|--------|
-| [Build](.github/workflows/build.yml) | Push / PR to `main` | Artifact `plane-radar-esp32dev` (merged + split `.bin` files, ~90 days) |
-| [Publish update](.github/workflows/publish.yml) | `kFirmwareVersion` changes on `main` | Signed update on the GitHub Pages site: `manifest.json` + `manifest.sig`, `plane-radar-vX-ota.bin`, `plane-radar-vX-full.bin`, `SHA256SUMS` and a small download page |
+| [Build](.github/workflows/build.yml) | Push / PR to `main` | Artifact `plane-radar-firmware` with both builds (~90 days) |
+| [Publish update](.github/workflows/publish.yml) | `kFirmwareVersion` changes on `main` | Signed updates for both radars on the GitHub Pages site: `manifest.json` / `manifest.sig` with `plane-radar-vX-*.bin` (1.28″), `manifest-xl.json` / `manifest-xl.sig` with `plane-radar-xl-vX-*.bin` (XL), `SHA256SUMS` and a small download page |
 
 To publish a version, go to **Actions → Publish update → Run workflow**, type the new version (e.g. `4.0.4`) and run it: it sets `kFirmwareVersion` in `include/config.h`, saves that to `main` and publishes. It refuses a version that isn't newer or isn't in the form `4.0.4`. (Changing `kFirmwareVersion` and pushing to `main` does the same.) The workflow builds the firmware, signs the manifest with the `UPDATE_SIGNING_KEY` secret and puts everything on the Pages site, which radars on v4.0 or later check daily. It refuses to publish if the secret doesn't match `keys/update_public_key.pem`. Pushes that don't change the version publish nothing.
 
@@ -239,7 +245,7 @@ One-time setup: **Settings → Pages → Source: GitHub Actions**, and the `UPDA
 
 Downloads (latest version) are on the [Pages site](https://grimmnorth.github.io/plane-radar/):
 
-- **`-full.bin`**: first install, flashed over USB at **0x0**
+- **`-full.bin`**: first install, flashed over USB at **0x0** (`plane-radar-xl-…` for the XL)
 - **`-ota.bin`**: installed by the radar itself; or upload it on the portal's **Update** page (turn on browser updates first, off again after)
 
 ## Dependencies

@@ -114,6 +114,15 @@ void handleBootButton() {
   }
 }
 
+// XL: set the backlight to the brightness setting, or the night level.
+void applyBrightness(bool night_dim) {
+  if (!config::kHasBacklight) return;
+  const ui::radar::Settings& s = ui::radar::settings();
+  const uint8_t pct = night_dim ? s.night_dim : s.brightness;
+  const uint8_t level = static_cast<uint8_t>((pct * 255U + 50U) / 100U);
+  if (tft.getBrightness() != level) tft.setBrightness(level);
+}
+
 void updateNightMode() {
   if (g_quiet_boot) {
     struct tm now;
@@ -133,16 +142,19 @@ void updateNightMode() {
   g_last_night_check_ms = millis();
   const bool peeking = static_cast<long>(millis() - g_peek_until_ms) < 0;
   const bool night = services::clock::inNightWindow() && !peeking;
-  if (night && !g_asleep) {
+  // XL: night mode can dim the screen instead of switching it off.
+  const bool dim = config::kHasBacklight && ui::radar::settings().night_dim > 0;
+  if (night && !dim && !g_asleep) {
     Serial.println("Screen off (night mode)");
     ui::radarDisplaySleep();
     g_asleep = true;
-  } else if (!night && g_asleep) {
+  } else if ((!night || dim) && g_asleep) {
     Serial.println("Screen on");
     ui::radarDisplayWake();
     g_asleep = false;
     g_radar_visible = false;  // forces a full redraw
   }
+  if (!g_asleep) applyBrightness(night && dim);
 }
 
 // ADS-B fetch runs on its own task: the HTTPS request blocks for ~1-2 s, and
@@ -186,6 +198,7 @@ void setup() {
   bootButtonInit();
   ui::radar::optionsInit();  // before the display: night mode decides quiet boot
   displayInit();
+  applyBrightness(false);
   if (services::watchdog::quietBoot() && ui::radar::settings().night) {
     Serial.println("Quiet boot: screen stays dark until night mode has checked");
     ui::radarDisplaySleep();

@@ -33,8 +33,13 @@ jobs:
           curl -fsSLO "${BASE}/manifest.json"
           curl -fsSLO "${BASE}/manifest.sig"
           VERSION=$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')
-          curl -fsSLO "${BASE}/plane-radar-v${VERSION}-ota.bin"
-          curl -fsSLO "${BASE}/plane-radar-v${VERSION}-full.bin"
+          curl -fsSLO "${BASE}/manifest-xl.json" || true
+          curl -fsSLO "${BASE}/manifest-xl.sig" || true
+          for NAME in plane-radar plane-radar-xl; do
+            for KIND in ota full; do
+              curl -fsSLO "${BASE}/${NAME}-v${VERSION}-${KIND}.bin" || [[ "${NAME}" == plane-radar-xl ]]
+            done
+          done
           curl -fsSLO "${BASE}/SHA256SUMS"
           sha256sum -c SHA256SUMS
           COMMIT=$(curl -fsSL "${BASE}/commit.txt" 2>/dev/null || true)

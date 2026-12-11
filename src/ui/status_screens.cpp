@@ -13,14 +13,15 @@
 
 namespace {
 
-constexpr int kLineGap = 6;
+// Sizes are for the 240x240 screen; config::uiPx() scales them (x1.5 on XL).
+constexpr int kLineGap = config::uiPx(6);
 const int kCenterX = config::kDisplayWidth / 2;
 const int kCenterY = config::kDisplayHeight / 2;
 
 constexpr int kSpinnerDotCount = 10;
-constexpr int kSpinnerRadius = 113;
-constexpr int kSpinnerDotRadius = 2;
-constexpr int kSpinnerEraseRadius = 4;
+constexpr int kSpinnerRadius = config::uiPx(113);
+constexpr int kSpinnerDotRadius = config::uiPx(2);
+constexpr int kSpinnerEraseRadius = config::uiPx(4);
 constexpr float kSpinnerStepDeg = 6.0f;
 
 struct SpinnerDot {
@@ -31,7 +32,7 @@ struct SpinnerDot {
 
 char s_connecting_ssid[33];
 char s_ssid_line[33];
-constexpr int kConnectingTextMaxWidthPx = 220;
+constexpr int kConnectingTextMaxWidthPx = config::uiPx(220);
 float s_spinner_angle_deg = -90.0f;
 SpinnerDot s_spinner_dots[kSpinnerDotCount];
 bool s_connecting_text_drawn = false;
@@ -50,21 +51,30 @@ struct TextLine {
   const lgfx::GFXfont* gfx_font;
 };
 
-int lineHeightGfx(const lgfx::GFXfont* font) {
+// Font helpers that scale text for this build's screen.
+void setSmooth(float size) {
+  displayFontSetSmoothSize(tft, size * config::kUiScale);
+}
+void setBitmap(const lgfx::GFXfont* font) {
   displayFontSetBitmap(tft, font);
+  tft.setTextSize(config::kUiScale);
+}
+
+int lineHeightGfx(const lgfx::GFXfont* font) {
+  setBitmap(font);
   return tft.fontHeight();
 }
 
 int lineHeightVlw(float size) {
-  displayFontSetSmoothSize(tft, size);
+  setSmooth(size);
   return tft.fontHeight();
 }
 
 void applyLineStyle(const TextLine& line) {
   if (displayFontIsSmooth()) {
-    displayFontSetSmoothSize(tft, line.vlw_size);
+    setSmooth(line.vlw_size);
   } else {
-    displayFontSetBitmap(tft, line.gfx_font);
+    setBitmap(line.gfx_font);
   }
 }
 
@@ -100,9 +110,9 @@ constexpr float kConnectingDetailVlw = 0.92f;
 
 void applyConnectingDetailStyle() {
   if (displayFontIsSmooth()) {
-    displayFontSetSmoothSize(tft, kConnectingDetailVlw);
+    setSmooth(kConnectingDetailVlw);
   } else {
-    displayFontSetBitmap(tft, &kConnectingGfxDetail);
+    setBitmap(&kConnectingGfxDetail);
   }
 }
 
@@ -136,7 +146,7 @@ void drawConnectingText() {
   const int detail_h = tft.fontHeight();
   const int total_h = detail_h * 2 + kLineGap;
   const int block_top = (config::kDisplayHeight - total_h) / 2;
-  constexpr int kPanelPadY = 8;
+  constexpr int kPanelPadY = config::uiPx(8);
   tft.fillRect(kCenterX - kConnectingTextMaxWidthPx / 2, block_top - kPanelPadY,
                kConnectingTextMaxWidthPx, total_h + kPanelPadY * 2, config::kColorBlack);
 

@@ -30,7 +30,7 @@ int measureVlwHeight(lgfx::LGFXBase& gfx, float size) {
 
 float findVlwSizeForHeight(lgfx::LGFXBase& gfx, int target_px) {
   float lo = 0.2f;
-  float hi = 2.0f;
+  float hi = 3.0f;
   for (int i = 0; i < 14; ++i) {
     const float mid = (lo + hi) * 0.5f;
     if (measureVlwHeight(gfx, mid) < target_px) {
@@ -163,7 +163,7 @@ bool segmentIntersectsDisc(int x0, int y0, int x1, int y1) {
 void drawBoldRunwayLabel(lgfx::LGFXBase& gfx, const char* ident, int mx, int my) {
   const int tw = gfx.textWidth(ident);
   const int th = gfx.fontHeight();
-  constexpr int kPadX = 2;
+  constexpr int kPadX = radar::px(2);
   constexpr int kPadY = 1;
 
   gfx.setTextDatum(textdatum_t::bottom_center);
