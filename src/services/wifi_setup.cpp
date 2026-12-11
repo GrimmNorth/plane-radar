@@ -24,6 +24,7 @@
 
 portMUX_TYPE s_boot_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile bool s_boot_tap_pending = false;
+volatile bool s_boot_hold_pending = false;  // held 1-3 s, then let go
 volatile bool s_boot_is_down = false;
 volatile unsigned long s_boot_down_ms = 0;
 bool s_long_press_handled = false;
@@ -38,8 +39,11 @@ void IRAM_ATTR onBootButtonIsr() {
     s_boot_down_ms = now;
   } else if (s_boot_is_down) {
     const unsigned long held = now - s_boot_down_ms;
-    if (held >= config::kBootTapMinMs && held < config::kBootResetHoldMs) {
+    if (held >= config::kBootTapMinMs && held < config::kBootInfoHoldMs) {
       s_boot_tap_pending = true;
+    } else if (held >= config::kBootInfoHoldMs &&
+               held < config::kBootResetHoldMs) {
+      s_boot_hold_pending = true;
     }
     s_boot_is_down = false;
   }
@@ -408,6 +412,22 @@ bool bootButtonConsumeTap() {
   }
   portEXIT_CRITICAL(&s_boot_mux);
   return tap;
+}
+
+bool bootButtonConsumeHold() {
+  portENTER_CRITICAL(&s_boot_mux);
+  const bool hold = s_boot_hold_pending;
+  s_boot_hold_pending = false;
+  portEXIT_CRITICAL(&s_boot_mux);
+  return hold;
+}
+
+unsigned long bootButtonHeldMs() {
+  portENTER_CRITICAL(&s_boot_mux);
+  const bool down = s_boot_is_down;
+  const unsigned long since = s_boot_down_ms;
+  portEXIT_CRITICAL(&s_boot_mux);
+  return down ? millis() - since : 0;
 }
 
 void bootButtonPollLongPress() {

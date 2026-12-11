@@ -14,5 +14,9 @@ bool wifiBootButtonPressed();
 void bootButtonInit();
 /** Latched short tap (survives blocking HTTP/display work). */
 bool bootButtonConsumeTap();
+/** Latched hold: pressed for 1-3 s, then let go (plane info). */
+bool bootButtonConsumeHold();
+/** How long the button has been held so far (0 when it's up). */
+unsigned long bootButtonHeldMs();
 /** Call each loop iteration; triggers WiFi reset on long hold. */
 void bootButtonPollLongPress();

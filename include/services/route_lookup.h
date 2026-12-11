@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 namespace services::routes {
 
@@ -25,5 +26,27 @@ bool cachedRoute(const char* callsign, char* out, size_t out_len);
  * `max_lookups` callsigns from the current aircraft list that aren't cached.
  */
 void lookupMissing(size_t max_lookups);
+
+/** Fuller route record for the plane info card. Empty strings when unknown. */
+struct Details {
+  char airline[26];      // e.g. "KLM Royal Dutch Airlines"
+  char airline_code[4];  // ICAO airline code, e.g. "KLM"
+  char from_code[5];     // IATA (else ICAO) airport code, e.g. "AMS"
+  char from_city[18];    // e.g. "Amsterdam"
+  char to_code[5];
+  char to_city[18];
+};
+
+enum class DetailState : uint8_t { kNone, kPending, kFound, kNotFound };
+
+/**
+ * Plane info card: ask for `callsign`'s details. Never blocks: the fetch task
+ * picks the request up within a fraction of a second (lookupWanted). Returns
+ * the current state, filling `out` when found.
+ */
+DetailState details(const char* callsign, Details* out);
+
+/** Fetch task: run any pending details request. Cheap when there's none. */
+void lookupWanted();
 
 }  // namespace services::routes

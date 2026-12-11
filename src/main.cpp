@@ -79,8 +79,61 @@ void onRangeTap() {
   }
 }
 
+// Plane info mode ends after this long without a tap.
+constexpr unsigned long kInfoIdleMs = 20000;
+unsigned long g_info_until_ms = 0;
+bool g_hold_hint = false;
+
+void redrawIfVisible() {
+  if (g_radar_visible && !g_asleep && WiFi.status() == WL_CONNECTED) {
+    ui::radarDisplayRefreshAircraft();
+    g_last_redraw_ms = millis();
+  }
+}
+
 void handleBootButton() {
   bootButtonPollLongPress();
+
+  // While held past the plane info point, say what letting go will do (and
+  // that holding on resets).
+  const unsigned long held = bootButtonHeldMs();
+  const bool hint = g_radar_visible && !g_asleep &&
+                    held >= config::kBootInfoHoldMs &&
+                    held < config::kBootResetHoldMs;
+  if (hint != g_hold_hint) {
+    g_hold_hint = hint;
+    ui::radarSetHoldHint(hint);
+    redrawIfVisible();
+  }
+
+  if (bootButtonConsumeHold()) {
+    if (g_quiet_boot) {
+      endQuietBoot(true);
+      return;
+    }
+    if (g_asleep) {
+      g_peek_until_ms = millis() + kNightPeekMs;
+      g_last_night_check_ms = 0;
+      return;
+    }
+    if (ui::radarInfoActive()) {
+      ui::radarInfoStop();
+      Serial.println("Plane info: off");
+    } else {
+      ui::radarInfoStart();
+      g_info_until_ms = millis() + kInfoIdleMs;
+      Serial.println("Plane info: on");
+    }
+    redrawIfVisible();
+    return;
+  }
+
+  if (ui::radarInfoActive() &&
+      static_cast<long>(millis() - g_info_until_ms) >= 0) {
+    ui::radarInfoStop();
+    redrawIfVisible();
+  }
+
   if (bootButtonConsumeTap()) {
     if (g_quiet_boot) {
       endQuietBoot(true);  // someone's there: show the radar
@@ -90,6 +143,12 @@ void handleBootButton() {
       // Night mode: wake for a minute instead of changing anything.
       g_peek_until_ms = millis() + kNightPeekMs;
       g_last_night_check_ms = 0;
+      return;
+    }
+    if (ui::radarInfoActive()) {
+      ui::radarInfoNext();  // next plane out (past the last one: back to radar)
+      g_info_until_ms = millis() + kInfoIdleMs;
+      redrawIfVisible();
       return;
     }
     onRangeTap();
@@ -166,7 +225,13 @@ void adsbFetchTask(void*) {
       // bytes), to size kFetchTaskStack with a margin.
       services::watchdog::noteFetchStackSpare(uxTaskGetStackHighWaterMark(nullptr));
     }
-    vTaskDelay(pdMS_TO_TICKS(config::kAdsbFetchIntervalMs));
+    // Wait for the next fetch, answering the plane info card's route
+    // requests meanwhile so it doesn't sit "looking up" for seconds.
+    const unsigned long next_ms = millis() + config::kAdsbFetchIntervalMs;
+    while (static_cast<long>(millis() - next_ms) < 0) {
+      if (WiFi.status() == WL_CONNECTED) services::routes::lookupWanted();
+      vTaskDelay(pdMS_TO_TICKS(100));
+    }
   }
 }
 
@@ -203,6 +268,7 @@ void setup() {
   services::stats::init();
 
   const bool online = wifiSetupConnect();
+  bootButtonConsumeHold();  // a press during setup isn't a plane info request
   if (g_quiet_boot) {
     if (online) {
       ui::radarDisplaySleep();  // dark again if the setup portal woke it

@@ -46,6 +46,8 @@ constexpr unsigned long kWifiReconnectIntervalMs = 15000;
 // --- BOOT button (active LOW) ---
 constexpr gpio_num_t kBootPin = GPIO_NUM_0;   // the DevKit's BOOT button
 constexpr unsigned long kBootResetHoldMs = 3000UL;
+// Held this long (but under the reset hold) and let go: plane info mode.
+constexpr unsigned long kBootInfoHoldMs = 800UL;
 /** Ignore BOOT taps shorter than this (debounce). */
 constexpr unsigned long kBootTapMinMs = 40UL;
 

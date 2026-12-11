@@ -38,6 +38,7 @@ Later versions arrive over WiFi (see [Updates](#updates)).
 |---|---|
 | **Tap** | Next range: 5 → 10 → 15 → 25 km |
 | **Tap at night** | Wake a switched-off screen for a minute |
+| **Hold 1 s, let go** | Plane info: highlights the nearest plane and shows its airline, route, altitude, speed, type and distance. Tap for the next plane out; hold again (or wait 20 s) to go back |
 | **Hold 3 s** | Wipe WiFi and all settings, and restart into setup |
 
 Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
@@ -59,7 +60,7 @@ The radar talks only to:
 | Service | What it gets |
 |---|---|
 | adsb.fi (adsb.lol as backup) | Your location and range, every 5 seconds |
-| adsbdb, hexdb.io | Callsigns of nearby aircraft (if routes are on) |
+| adsbdb, hexdb.io | Callsigns of nearby aircraft (if routes are on), and of the plane you pick in plane info |
 | GitHub Pages | A daily version check, and the download when updating (if updates are on) |
 | pool.ntp.org, time.google.com | Time requests |
 | cdnjs, OpenStreetMap | Only if you press **Pick on a map**: your browser loads the map, not the radar |

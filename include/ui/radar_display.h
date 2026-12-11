@@ -14,6 +14,20 @@ void radarDisplayRefreshAircraft();
 
 
 
+/**
+ * Plane info mode: one plane is highlighted and a card on the other half of
+ * the screen shows its airline, route, altitude, speed, type and distance.
+ * Start picks the nearest plane; Next steps one further out, and stepping
+ * past the furthest ends the mode (radarInfoActive() turns false).
+ */
+void radarInfoStart();
+void radarInfoNext();
+void radarInfoStop();
+bool radarInfoActive();
+
+/** Overlay shown while the button is held: "let go for plane info". */
+void radarSetHoldHint(bool on);
+
 /** Blank the panel (night mode) / bring it back. */
 void radarDisplaySleep();
 void radarDisplayWake();

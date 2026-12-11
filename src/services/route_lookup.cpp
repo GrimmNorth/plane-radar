@@ -44,6 +44,17 @@ Entry s_cache[kCacheSize] = {};
 SemaphoreHandle_t s_mutex = nullptr;
 unsigned long s_backoff_until_ms = 0;
 
+// Plane info card: a few full records, fetched only for the plane picked.
+struct DetailEntry {
+  char callsign[9];
+  Details d;
+  DetailState state;  // kFound or kNotFound once looked up; kNone = free
+  unsigned long looked_up_ms;
+};
+constexpr size_t kDetailCacheSize = 6;
+DetailEntry s_details[kDetailCacheSize] = {};
+char s_wanted[9] = "";  // callsign the card is waiting for ("" = none)
+
 void lock() {
   if (s_mutex != nullptr) xSemaphoreTake(s_mutex, portMAX_DELAY);
 }
@@ -239,6 +250,140 @@ bool fetchRoute(const char* callsign) {
   return true;
 }
 
+
+/**
+ * Copy UTF-8 `src` as plain ASCII for the screen font: accented Latin letters
+ * lose their accents ("Líneas" -> "Lineas"), anything else is dropped.
+ */
+void copyAscii(char* dst, size_t len, const char* src) {
+  // Latin-1 Supplement 0xC0-0xFF folded to a base letter ('\0' = drop).
+  static const char kFold[] =
+      "AAAAAAACEEEEIIII" "DNOOOOOxOUUUUYTs"   // 0xC0-0xDF
+      "aaaaaaaceeeeiiii" "dnooooo/ouuuuyty";  // 0xE0-0xFF
+  size_t o = 0;
+  const unsigned char* p = reinterpret_cast<const unsigned char*>(src);
+  while (*p != 0 && o + 1 < len) {
+    if (*p < 0x80) {
+      dst[o++] = static_cast<char>(*p++);
+    } else if (*p == 0xC3 && p[1] >= 0x80 && p[1] <= 0xBF) {
+      dst[o++] = kFold[p[1] - 0x80];  // U+00C0..U+00FF
+      p += 2;
+    } else {
+      ++p;  // skip a multi-byte character we can't show
+      while ((*p & 0xC0) == 0x80) ++p;
+    }
+  }
+  dst[o] = '\0';
+}
+
+int findDetailLocked(const char* callsign) {
+  for (size_t i = 0; i < kDetailCacheSize; ++i) {
+    if (s_details[i].state != DetailState::kNone &&
+        strncmp(s_details[i].callsign, callsign, sizeof(s_details[i].callsign)) == 0) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+void storeDetails(const char* callsign, const Details* d) {
+  lock();
+  int idx = findDetailLocked(callsign);
+  if (idx < 0) {
+    idx = 0;
+    for (size_t i = 0; i < kDetailCacheSize; ++i) {
+      if (s_details[i].state == DetailState::kNone) { idx = static_cast<int>(i); break; }
+      if (s_details[i].looked_up_ms < s_details[idx].looked_up_ms) idx = static_cast<int>(i);
+    }
+  }
+  DetailEntry& e = s_details[idx];
+  strncpy(e.callsign, callsign, sizeof(e.callsign) - 1);
+  e.callsign[sizeof(e.callsign) - 1] = '\0';
+  if (d != nullptr) {
+    e.d = *d;
+    e.state = DetailState::kFound;
+  } else {
+    memset(&e.d, 0, sizeof(e.d));
+    e.state = DetailState::kNotFound;
+  }
+  e.looked_up_ms = millis();
+  unlock();
+}
+
+/** Full adsbdb record (airline, cities), hexdb codes as a fallback. */
+Lookup fetchDetails(const char* callsign, Details* d) {
+  memset(d, 0, sizeof(*d));
+  String url = kApiBase;
+  url += callsign;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  if (!http.begin(client, url)) return Lookup::kError;
+  http.setConnectTimeout(kTimeoutMs);
+  http.setTimeout(kTimeoutMs);
+  const int code = http.GET();
+  if (code != HTTP_CODE_OK && code != HTTP_CODE_NOT_FOUND) {
+    Serial.printf("details: %s HTTP %d\n", callsign, code);
+    http.end();
+    return Lookup::kError;
+  }
+  bool have_route = false;
+  if (code == HTTP_CODE_OK) {
+    JsonDocument filter;
+    JsonObject f = filter["response"]["flightroute"].to<JsonObject>();
+    f["airline"]["name"] = true;
+    f["airline"]["icao"] = true;
+    for (const char* end : {"origin", "destination"}) {
+      f[end]["iata_code"] = true;
+      f[end]["icao_code"] = true;
+      f[end]["municipality"] = true;
+    }
+    JsonDocument doc;
+    const DeserializationError err = deserializeJson(
+        doc, http.getString(), DeserializationOption::Filter(filter));
+    http.end();
+    if (err) return Lookup::kError;
+    JsonObjectConst fr = doc["response"]["flightroute"].as<JsonObjectConst>();
+    if (!fr.isNull()) {
+      copyAscii(d->airline, sizeof(d->airline), fr["airline"]["name"] | "");
+      copyAscii(d->airline_code, sizeof(d->airline_code),
+                fr["airline"]["icao"] | "");
+      pickCode(fr["origin"].as<JsonObjectConst>(), d->from_code,
+               sizeof(d->from_code));
+      pickCode(fr["destination"].as<JsonObjectConst>(), d->to_code,
+               sizeof(d->to_code));
+      copyAscii(d->from_city, sizeof(d->from_city),
+                fr["origin"]["municipality"] | "");
+      copyAscii(d->to_city, sizeof(d->to_city),
+                fr["destination"]["municipality"] | "");
+      have_route = d->from_code[0] != '\0' && d->to_code[0] != '\0';
+    }
+  } else {
+    http.end();
+  }
+  if (!have_route) {
+    // Codes only from hexdb ("AMS>LHR" style comes back as ICAO codes).
+    char route[12];
+    if (fetchHexdb(callsign, route, sizeof(route)) == Lookup::kFound) {
+      const char* gt = strchr(route, '>');
+      if (gt != nullptr) {
+        snprintf(d->from_code, sizeof(d->from_code), "%.*s",
+                 static_cast<int>(gt - route), route);
+        snprintf(d->to_code, sizeof(d->to_code), "%s", gt + 1);
+        have_route = true;
+      }
+    }
+  }
+  if (!have_route && d->airline[0] == '\0') return Lookup::kNotFound;
+  if (have_route) {
+    char route[12];
+    snprintf(route, sizeof(route), "%s>%s", d->from_code, d->to_code);
+    storeResult(callsign, route, true);  // tags can show it too
+  }
+  return Lookup::kFound;
+}
+
 }  // namespace
 
 void init() {
@@ -314,6 +459,50 @@ void lookupMissing(size_t max_lookups) {
       return;
     }
   }
+}
+
+DetailState details(const char* callsign, Details* out) {
+  if (callsign == nullptr || callsign[0] == '\0') return DetailState::kNone;
+  lock();
+  const int idx = findDetailLocked(callsign);
+  DetailState st = DetailState::kPending;
+  if (idx >= 0 && !(s_details[idx].state == DetailState::kNotFound &&
+                    millis() - s_details[idx].looked_up_ms >= kRetryUnknownMs)) {
+    st = s_details[idx].state;
+    if (st == DetailState::kFound && out != nullptr) *out = s_details[idx].d;
+  } else {
+    strncpy(s_wanted, callsign, sizeof(s_wanted) - 1);
+    s_wanted[sizeof(s_wanted) - 1] = '\0';
+  }
+  unlock();
+  return st;
+}
+
+void lookupWanted() {
+  char cs[9];
+  lock();
+  strncpy(cs, s_wanted, sizeof(cs));
+  unlock();
+  if (cs[0] == '\0') return;
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (ESP.getMaxAllocHeap() < 30000) return;  // try again shortly
+  if (s_backoff_until_ms != 0 &&
+      static_cast<long>(millis() - s_backoff_until_ms) < 0) {
+    return;
+  }
+  s_backoff_until_ms = 0;
+
+  Details d;
+  const Lookup r = fetchDetails(cs, &d);
+  if (r == Lookup::kError) {
+    s_backoff_until_ms = millis() + 10000UL;  // brief: someone's waiting
+    return;
+  }
+  storeDetails(cs, r == Lookup::kFound ? &d : nullptr);
+  Serial.printf("details: %s %s\n", cs, r == Lookup::kFound ? "found" : "unknown");
+  lock();
+  if (strncmp(s_wanted, cs, sizeof(cs)) == 0) s_wanted[0] = '\0';
+  unlock();
 }
 
 }  // namespace services::routes
