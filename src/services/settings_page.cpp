@@ -490,8 +490,7 @@ void handleGet() {
   p.checkbox("symbols", "Aircraft type symbols", s.symbols,
              "Helicopters as rotors, light aircraft smaller, heavies larger");
   p.checkbox("focus", "Highlight the nearest aircraft", s.focus,
-             "Brackets plus its speed. Double-tap the button to step "
-             "through others");
+             "Brackets plus its speed");
   p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
              "Green up or orange down arrow next to the altitude");
   p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");

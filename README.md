@@ -18,7 +18,6 @@ After WiFi is saved the radar reconnects by itself. Aircraft data is fetched eve
 | Action | Effect |
 |--------|--------|
 | **Short tap** | Cycle range preset (5 → 10 → 15 → 25 km); saved to flash |
-| **Double tap** | Move the highlight brackets to the next-nearest aircraft (back to the nearest after 30 s) |
 | **Tap at night** | Wake the screen for a minute while night mode has it off |
 | **Hold 3 s** | Clear Wi‑Fi, location, and all settings; reboot into setup portal |
 

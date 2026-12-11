@@ -1025,13 +1025,7 @@ void drawTrail(const services::adsb::Aircraft& plane, int x, int y) {
   }
 }
 
-// --- Focus: brackets on the nearest aircraft, double tap steps outward ---
-constexpr unsigned long kFocusHoldMs = 30000;
-char s_focus_hex[7] = "";
-unsigned long s_focus_until_ms = 0;
-// Hex codes inside the rings from the last frame, nearest first.
-char s_near_order[services::adsb::kMaxAircraft][7] = {};
-size_t s_near_count = 0;
+// --- Focus: brackets on the nearest aircraft ---
 
 void drawFocusBrackets(int x, int y) {
   const int h = radar::kFocusBoxHalfPx;
@@ -1304,30 +1298,9 @@ void drawAircraft() {
 
   sortDrawItemsFarFirst(items, draw_count);
 
-  // Remember the nearest-first order for double-tap cycling.
-  s_near_count = draw_count;
-  for (size_t d = 0; d < draw_count; ++d) {
-    const size_t i = items[draw_count - 1 - d].index;
-    memcpy(s_near_order[d], planes[i].hex, sizeof(s_near_order[d]));
-  }
-
-  // Which aircraft gets the focus brackets: tapped one (for 30 s) or nearest.
-  int focus_item = -1;
-  if (opts.focus && draw_count > 0) {
-    if (s_focus_hex[0] != '\0' &&
-        static_cast<long>(millis() - s_focus_until_ms) < 0) {
-      for (size_t d = 0; d < draw_count; ++d) {
-        if (strncmp(planes[items[d].index].hex, s_focus_hex, 7) == 0) {
-          focus_item = static_cast<int>(d);
-          break;
-        }
-      }
-    }
-    if (focus_item < 0) {
-      s_focus_hex[0] = '\0';
-      focus_item = static_cast<int>(draw_count - 1);  // sorted far-first
-    }
-  }
+  // The nearest aircraft gets the focus brackets (items are sorted far-first).
+  const int focus_item =
+      (opts.focus && draw_count > 0) ? static_cast<int>(draw_count - 1) : -1;
 
   if (opts.trails) {
     for (size_t d = 0; d < draw_count; ++d) {
@@ -1580,26 +1553,6 @@ void radarDisplayRefreshAircraft() {
   }
 
   radarDisplayDraw();
-}
-
-void radarDisplayCycleFocus() {
-  if (s_near_count == 0) return;
-  size_t next = 0;
-  if (s_focus_hex[0] != '\0') {
-    for (size_t k = 0; k < s_near_count; ++k) {
-      if (strncmp(s_near_order[k], s_focus_hex, 7) == 0) {
-        next = (k + 1) % s_near_count;
-        break;
-      }
-    }
-  } else if (s_near_count > 1) {
-    next = 1;  // brackets already show the nearest: step to the 2nd
-  }
-  memcpy(s_focus_hex, s_near_order[next], sizeof(s_focus_hex));
-  s_focus_until_ms = millis() + kFocusHoldMs;
-  Serial.printf("Focus: %s (%u of %u)\n", s_focus_hex,
-                static_cast<unsigned>(next + 1),
-                static_cast<unsigned>(s_near_count));
 }
 
 void radarDisplaySleep() {

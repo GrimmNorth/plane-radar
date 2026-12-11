@@ -28,12 +28,6 @@ unsigned long g_wifi_down_since = 0;
 unsigned long g_last_reconnect_ms = 0;
 unsigned long g_last_redraw_ms = 0;
 
-// Button gestures: a single tap changes range; a double tap moves the
-// highlight to the next aircraft. The single-tap action waits briefly to
-// see whether a second tap follows.
-constexpr unsigned long kDoubleTapWindowMs = 380;
-unsigned long g_pending_tap_ms = 0;
-
 // Night mode: panel off inside the scheduled window; a tap peeks for a minute.
 constexpr unsigned long kNightPeekMs = 60000;
 bool g_asleep = false;
@@ -78,13 +72,6 @@ void onRangeTap() {
   }
 }
 
-void onDoubleTap() {
-  ui::radarDisplayCycleFocus();
-  if (g_radar_visible && WiFi.status() == WL_CONNECTED) {
-    ui::radarDisplayRefreshAircraft();
-  }
-}
-
 void handleBootButton() {
   bootButtonPollLongPress();
   if (bootButtonConsumeTap()) {
@@ -98,18 +85,6 @@ void handleBootButton() {
       g_last_night_check_ms = 0;
       return;
     }
-    if (!ui::radar::settings().focus) {
-      onRangeTap();  // no double-tap action: respond immediately
-    } else if (g_pending_tap_ms != 0) {
-      g_pending_tap_ms = 0;
-      onDoubleTap();
-    } else {
-      g_pending_tap_ms = millis() | 1UL;  // never 0
-    }
-  }
-  if (g_pending_tap_ms != 0 &&
-      millis() - g_pending_tap_ms >= kDoubleTapWindowMs) {
-    g_pending_tap_ms = 0;
     onRangeTap();
   }
 }
