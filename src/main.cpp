@@ -177,13 +177,14 @@ void setup() {
   bootButtonInit();
   ui::radar::optionsInit();  // before the display: night mode decides quiet boot
   displayInit();
-  applyBrightness(false);
   if (services::watchdog::quietBoot() && ui::radar::settings().night) {
     Serial.println("Quiet boot: screen stays dark until night mode has checked");
     ui::radarDisplaySleep();
     g_asleep = true;
     g_quiet_boot = true;
     g_quiet_since_ms = millis();
+  } else {
+    applyBrightness(false);  // L: backlight on at the brightness setting
   }
   if (wifiShowsSetupScreenOnBoot()) {
     statusScreenPortal();

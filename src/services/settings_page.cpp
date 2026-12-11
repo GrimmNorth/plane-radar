@@ -281,7 +281,7 @@ void renderStatus(Page& p) {
     strftime(clock, sizeof(clock), "%H:%M %a %d %b", &t);
   }
   p.printf(
-      "<dl><dt>Firmware</dt><dd>v%s</dd>"
+      "<dl><dt>Firmware</dt><dd>v%s &middot; %s</dd>"
       "<dt>Aircraft</dt><dd>%u in view</dd>"
       "<dt>Network</dt><dd>%s &middot; %s &middot; %d dBm</dd>"
       "<dt>Time</dt><dd>%s</dd><dt>Data feed</dt><dd>%s</dd>"
@@ -289,6 +289,7 @@ void renderStatus(Page& p) {
       "<dt>Last restart</dt><dd>%s</dd>"
       "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd></dl>",
       config::kFirmwareVersion,
+      config::kBoardL ? "L (2.1&Prime;)" : "S (1.28&Prime;)",
       static_cast<unsigned>(services::adsb::aircraftCount()),
       WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
       static_cast<int>(WiFi.RSSI()), clock, services::adsb::activeSourceName(),
