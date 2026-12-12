@@ -1,7 +1,5 @@
-v4.3.3
-- Short routes on the globe zoom in with room for the airport codes.
-- Globe is quicker: skips off-screen drawing and redraws twice a second.
-- Plane behind the globe shows as a dot on the rim.
-- Airport code moves clear of the plane when it is at that airport.
-- Routes are looked up again after an hour (reused callsigns).
-- Smaller land map frees up flash. Globe timing is logged to serial.
+v4.3.4
+- Globe shows land on routes down to about 300 km, zoomed in more.
+- Very short routes show just the route, filling the globe.
+- Planes that aren't on their looked-up route (reused callsigns) no longer get a globe or a route on the card.
+- More room for "to go" under the route on the large screen.

@@ -1222,6 +1222,30 @@ bool looksLikeAirlineCallsign(const services::adsb::Aircraft& p) {
          isdigit(static_cast<unsigned char>(cs[3]));
 }
 
+/** Routes are looked up by callsign, and airlines reuse callsigns, so the
+ *  route found can belong to a different flight. True when the plane can't be
+ *  on it: its distances to the two airports add up to far more than the route
+ *  itself (it is outside a wide ellipse around the route). Unknown positions
+ *  count as a match. */
+bool routeMismatch(const services::adsb::Aircraft& p,
+                   const services::routes::Details& d, unsigned long base_ms) {
+  if (!d.has_coords) return false;
+  float lat = 0.0f;
+  float lon = 0.0f;
+  extrapolatedLatLon(p, base_ms, &lat, &lon);
+  auto km = [](float la1, float lo1, float la2, float lo2) {
+    constexpr float kRad = 0.01745329252f;
+    const float p1 = la1 * kRad, p2 = la2 * kRad;
+    const float dp = p2 - p1, dl = (lo2 - lo1) * kRad;
+    const float a = sinf(dp / 2) * sinf(dp / 2) +
+                    cosf(p1) * cosf(p2) * sinf(dl / 2) * sinf(dl / 2);
+    return 12742.0f * asinf(std::min(1.0f, sqrtf(a)));
+  };
+  const float route = km(d.from_lat, d.from_lon, d.to_lat, d.to_lon);
+  const float via = km(lat, lon, d.from_lat, d.from_lon) +
+                    km(lat, lon, d.to_lat, d.to_lon);
+  return via - route > 100.0f + 0.1f * route;
+}
 
 /** Shorten `buf` with ".." until it fits `max_w` in the current font. */
 void fitText(char* buf, int max_w) {
@@ -1422,7 +1446,8 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   if (found && det.from_code[0] != '\0' && det.to_code[0] != '\0' &&
       strcmp(det.from_code, det.to_code) == 0) {
     textRow("Local flight", radar::kColorRoute);  // circuits: same airport both ends
-  } else if (found && det.from_code[0] != '\0' && det.to_code[0] != '\0') {
+  } else if (found && det.from_code[0] != '\0' && det.to_code[0] != '\0' &&
+             !routeMismatch(p, det, base_ms)) {
     const int y = nextRow(line_h);
     const int w = rowWidth(y, line_h);
     const int arrow_w = px(18);
@@ -1537,7 +1562,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
 
 // Why the globe isn't showing although the button is held in plane info:
 // 0 nothing to say, 1 route still being looked up, 2 no route known,
-// 3 same airport at both ends.
+// 3 same airport at both ends, 4 route found is for another flight.
 int s_globe_note = 0;
 
 void drawGlobeNote() {
@@ -1553,6 +1578,9 @@ void drawGlobeNote() {
   } else if (s_globe_note == 3) {
     l1 = "Local flight";
     l2 = "no route to show";
+  } else if (s_globe_note == 4) {
+    l1 = "Route doesn't";
+    l2 = "match this plane";
   }
   const int line_h = s_draw->fontHeight();
   const int w = std::max(s_draw->textWidth(l1), s_draw->textWidth(l2));
@@ -1755,15 +1783,18 @@ bool build(float la1, float lo1, float la2, float lo2) {
   s_c.lam0 = atan2f(my, mx);
   // Zoom so the route fills a good part of the disc, never less than the
   // whole hemisphere and never so much that the land bitmap goes blocky.
-  // Short routes (under about 1300 km) would be a speck on the globe, and
-  // zoomed in the land bitmap goes blocky: show the route alone, filling the
-  // disc, with no land or graticule.
-  constexpr float kLandMinRad = 0.2f;
+  // Very short routes (under about 300 km) would be a speck on the globe, and
+  // zoomed in that far the land bitmap goes blocky: show the route alone,
+  // filling the disc, with no land or graticule. Anything longer keeps the
+  // land, zoomed in until one bitmap cell is about one dot wide (past that
+  // the dots merge into blobs).
+  constexpr float kLandMinRad = 0.05f;
+  constexpr float kLandMaxZoom = 5.0f;
   s_c.land_on = d >= kLandMinRad;
   const float fit = 0.8f / sinf(std::min(d * 0.5f, 1.2f));
   // Without land, leave room beyond the route ends for the airport codes.
-  const float gr = s_c.land_on ? std::max(1.0f, std::min(2.3f, fit))
-                               : std::min(60.0f, fit * 0.7f);
+  const float gr = s_c.land_on ? std::max(1.0f, std::min(kLandMaxZoom, fit))
+                               : std::min(150.0f, fit * 0.7f);
   s_c.rg = kWinR * gr;
 
   // Land dots on a staggered lattice of screen positions.
@@ -1843,6 +1874,10 @@ bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
   const services::routes::Details& d = s_f.det;
   if (strcmp(d.from_code, d.to_code) == 0) {
     s_why = 3;
+    return false;
+  }
+  if (routeMismatch(p, d, base_ms)) {
+    s_why = 4;  // the route found belongs to another flight
     return false;
   }
   const float key[4] = {d.from_lat, d.from_lon, d.to_lat, d.to_lon};
@@ -2094,7 +2129,7 @@ void paint() {
   {
     initTagLabelMetrics();
     applyTagStyle();
-    const int y = radar::kSize * 855 / 1000;
+    const int y = radar::kSize * 840 / 1000;
     const int arrow_w = px(18);
     const int w = chordAt(y, px(8));
     const services::routes::Details& d = s_f.det;
@@ -2119,7 +2154,7 @@ void paint() {
     // Distance left.
     char line[32];
     snprintf(line, sizeof(line), "%s to go", s_f.dist);
-    const int y2 = radar::kSize * 925 / 1000;
+    const int y2 = radar::kSize * 905 / 1000;
     if (s_draw->textWidth(line) > chordAt(y2 + lh / 2, px(6))) {
       snprintf(line, sizeof(line), "%s", s_f.dist);
     }
