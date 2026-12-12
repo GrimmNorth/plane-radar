@@ -1,4 +1,7 @@
-v4.3.1
-- Plane info: hold the button for a globe of the plane's route, let go to go back (replaces the double-tap from 4.3.0)
-- Tidier globe: lighter land dots, and the header fits the round edge
-- A single tap in plane info steps to the next plane straight away again
+v4.3.2
+- Reset is now a 20 second hold, and only works from the radar view, so holding for the globe can never wipe settings.
+- Reset countdown only shows for the last 10 seconds.
+- Holding on a plane with no globe now says why (looking up, no route, or local flight).
+- Circuits show "Local flight" instead of the same airport twice.
+- Short routes zoom in and show just the route, without blocky land.
+- Flag fits in the globe header on the small screen more often.

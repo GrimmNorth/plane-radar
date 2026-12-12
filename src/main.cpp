@@ -92,16 +92,20 @@ void redrawIfVisible() {
 }
 
 void handleBootButton() {
-  bootButtonPollLongPress();
+  // The 20 s reset only works from the radar view: in plane info a long hold
+  // is for looking at the globe.
+  if (!ui::radarInfoActive()) {
+    bootButtonPollLongPress();
+  }
 
   // While held: say what letting go will do, then count down to the reset.
   // In plane info, holding shows the globe of the plane's route instead, for
   // as long as the button is down.
   const unsigned long held = bootButtonHeldMs();
-  const bool holding = g_radar_visible && !g_asleep && !g_quiet_boot &&
-                       held >= config::kBootInfoHoldMs &&
-                       held < config::kBootResetHoldMs;
-  const bool globe = holding && ui::radarInfoActive();
+  const bool pressed = g_radar_visible && !g_asleep && !g_quiet_boot &&
+                       held >= config::kBootInfoHoldMs;
+  const bool globe = pressed && ui::radarInfoActive();
+  const bool holding = pressed && !globe && held < config::kBootResetHoldMs;
   if (ui::radarInfoGlobe() != globe) {
     ui::radarInfoSetGlobe(globe);
     redrawIfVisible();
@@ -111,10 +115,11 @@ void handleBootButton() {
   }
   int hint = 0;
   if (holding) {
-    if (held >= config::kBootInfoMaxMs) {
-      hint = static_cast<int>((config::kBootResetHoldMs - held + 999UL) / 1000UL);
-    } else if (!globe) {
+    const unsigned long left = config::kBootResetHoldMs - held;
+    if (held < config::kBootInfoMaxMs) {
       hint = -1;
+    } else if (left <= config::kBootResetCountdownMs) {
+      hint = static_cast<int>((left + 999UL) / 1000UL);  // only the last stretch
     }
   }
   if (hint != g_hold_hint) {

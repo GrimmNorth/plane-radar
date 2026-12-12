@@ -1418,7 +1418,10 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   }
 
   // Route: cities when they fit, else airport codes, with an arrow between.
-  if (found && det.from_code[0] != '\0' && det.to_code[0] != '\0') {
+  if (found && det.from_code[0] != '\0' && det.to_code[0] != '\0' &&
+      strcmp(det.from_code, det.to_code) == 0) {
+    textRow("Local flight", radar::kColorRoute);  // circuits: same airport both ends
+  } else if (found && det.from_code[0] != '\0' && det.to_code[0] != '\0') {
     const int y = nextRow(line_h);
     const int w = rowWidth(y, line_h);
     const int arrow_w = px(18);
@@ -1531,6 +1534,40 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   s_draw->setTextDatum(textdatum_t::top_left);
 }
 
+// Why the globe isn't showing although the button is held in plane info:
+// 0 nothing to say, 1 route still being looked up, 2 no route known,
+// 3 same airport at both ends.
+int s_globe_note = 0;
+
+void drawGlobeNote() {
+  if (s_globe_note == 0) return;
+  initTagLabelMetrics();
+  applyTagStyle();
+  using radar::px;
+  const char* l1 = "No route";
+  const char* l2 = "for this plane";
+  if (s_globe_note == 1) {
+    l1 = "Looking up";
+    l2 = "route...";
+  } else if (s_globe_note == 3) {
+    l1 = "Local flight";
+    l2 = "no route to show";
+  }
+  const int line_h = s_draw->fontHeight();
+  const int w = std::max(s_draw->textWidth(l1), s_draw->textWidth(l2));
+  const int h = line_h * 2 + px(12);
+  const int left = radar::kCenterX - w / 2 - px(10);
+  const int top = radar::kCenterY - h / 2;
+  s_draw->fillRoundRect(left, top, w + px(20), h, px(8), radar::kColorBackground);
+  s_draw->drawRoundRect(left, top, w + px(20), h, px(8), radar::kColorFocus);
+  s_draw->setTextDatum(textdatum_t::top_center);
+  s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
+  s_draw->drawString(l1, radar::kCenterX, top + px(6));
+  s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
+  s_draw->drawString(l2, radar::kCenterX, top + px(6) + line_h);
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
 // Shown while the button is held: what letting go will do, then a countdown
 // to the reset.
 void drawHoldHint() {
@@ -1541,7 +1578,8 @@ void drawHoldHint() {
   char l2[32];
   if (s_hold_hint < 0) {
     snprintf(l1, sizeof(l1), "Let go: %s", s_info_active ? "back to radar" : "change range");
-    snprintf(l2, sizeof(l2), "Keep holding: reset");
+    snprintf(l2, sizeof(l2), "Hold %lu s: reset",
+             static_cast<unsigned long>(config::kBootResetHoldMs / 1000UL));
   } else {
     snprintf(l1, sizeof(l1), "Reset in %d...", s_hold_hint);
     snprintf(l2, sizeof(l2), "Let go to cancel");
@@ -1637,6 +1675,7 @@ struct Cache {
   float c0 = 1.0f;
   float lam0 = 0.0f; // longitude there (rad)
   float rg = 1.0f;   // globe radius on screen (px)
+  bool land_on = true;  // short routes: just the route, no land
   uint8_t land[(kSide * kSide + 7) / 8] = {};
   int16_t route[kRoutePts + 1][2] = {};
   int16_t grat[kGratPts][2] = {};
@@ -1657,6 +1696,7 @@ struct Frame {
   char dist[16] = "";
 };
 Frame s_f;
+int s_why = 0;  // when prepare() says no: see s_globe_note
 
 /** Screen position of a point (radians); false when it is on the far side. */
 bool project(float lat, float lon, int16_t* x, int16_t* y) {
@@ -1701,13 +1741,20 @@ bool build(float la1, float lo1, float la2, float lo2) {
   s_c.lam0 = atan2f(my, mx);
   // Zoom so the route fills a good part of the disc, never less than the
   // whole hemisphere and never so much that the land bitmap goes blocky.
-  const float gr = std::max(1.0f, std::min(2.3f, 0.8f / sinf(std::min(d * 0.5f, 1.2f))));
+  // Short routes (under about 1300 km) would be a speck on the globe, and
+  // zoomed in the land bitmap goes blocky: show the route alone, filling the
+  // disc, with no land or graticule.
+  constexpr float kLandMinRad = 0.2f;
+  s_c.land_on = d >= kLandMinRad;
+  const float fit = 0.8f / sinf(std::min(d * 0.5f, 1.2f));
+  const float gr = s_c.land_on ? std::max(1.0f, std::min(2.3f, fit))
+                               : std::min(60.0f, fit);
   s_c.rg = kWinR * gr;
 
   // Land dots on a staggered lattice of screen positions.
   memset(s_c.land, 0, sizeof(s_c.land));
   const float lim = static_cast<float>(kWinR - 2) * (kWinR - 2);
-  for (int iy = -kK; iy <= kK; ++iy) {
+  for (int iy = -kK; iy <= kK && s_c.land_on; ++iy) {
     for (int ix = -kK; ix <= kK; ++ix) {
       const float x = ix * kStep + ((iy & 1) ? kStep * 0.5f : 0.0f);
       const float y = static_cast<float>(iy * kStep);
@@ -1767,17 +1814,29 @@ float distanceKm(float la1, float lo1, float la2, float lo2) {
  *  globe can be drawn for this plane. */
 bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
   s_f.ok = false;
+  s_why = 2;
   if (!looksLikeAirlineCallsign(p)) return false;
-  if (services::routes::details(p.callsign, &s_f.det) !=
-          services::routes::DetailState::kFound ||
-      !s_f.det.has_coords) {
+  const services::routes::DetailState st = services::routes::details(p.callsign, &s_f.det);
+  if (st == services::routes::DetailState::kPending ||
+      st == services::routes::DetailState::kNone) {
+    s_why = 1;
+    return false;
+  }
+  if (st != services::routes::DetailState::kFound || !s_f.det.has_coords) {
     return false;
   }
   const services::routes::Details& d = s_f.det;
+  if (strcmp(d.from_code, d.to_code) == 0) {
+    s_why = 3;
+    return false;
+  }
   const float key[4] = {d.from_lat, d.from_lon, d.to_lat, d.to_lon};
   if (!s_c.valid || memcmp(key, s_c.key, sizeof(key)) != 0) {
     s_c.valid = false;
-    if (!build(d.from_lat, d.from_lon, d.to_lat, d.to_lon)) return false;
+    if (!build(d.from_lat, d.from_lon, d.to_lat, d.to_lon)) {
+      s_why = 3;  // practically the same spot
+      return false;
+    }
   }
 
   strncpy(s_f.callsign, p.callsign, sizeof(s_f.callsign) - 1);
@@ -1866,7 +1925,7 @@ void paint() {
 
   // Land.
   const int dot = std::max(2, px(2));  // about half the dot spacing
-  for (int iy = -kK; iy <= kK; ++iy) {
+  for (int iy = -kK; iy <= kK && s_c.land_on; ++iy) {
     for (int ix = -kK; ix <= kK; ++ix) {
       const int cell = (iy + kK) * kSide + (ix + kK);
       if (!(s_c.land[cell >> 3] & (1u << (cell & 7)))) continue;
@@ -1878,7 +1937,7 @@ void paint() {
 
   // Graticule.
   int n = 0;
-  for (int l = 0; l < kLatLines + kLonLines; ++l) {
+  for (int l = 0; l < kLatLines + kLonLines && s_c.land_on; ++l) {
     const int pts = l < kLatLines ? kLatPts : kLonPts;
     for (int i = 1; i < pts; ++i) {
       const int16_t* a = s_c.grat[n + i - 1];
@@ -1939,15 +1998,27 @@ void paint() {
                        ends[e][1] + static_cast<int>(vy / len * px(14)));
   }
 
-  // Header: flag and callsign, as on the info card.
+  // Header: flag and callsign, as on the info card. The top of a round screen
+  // is narrow, so try the callsign in the big font with the flag, then in the
+  // smaller font with the flag, and only then drop the flag.
   {
-    const lgfx::GFXfont* big = &fonts::FreeSansBold12pt7b;
-    const int y = radar::kSize * 125 / 1000;
-    const int call_w = crispTextWidth(s_f.callsign, big);
-    const bool flag_fits =
-        flags::kFlagW + px(8) + call_w <= chordAt(y - px(9), px(4));
-    const bool show_flag = s_f.flag != nullptr && flag_fits;
-    const int badge_w = show_flag ? flags::kFlagW + px(8) : 0;
+    const int y = radar::kSize * 140 / 1000;
+    const int gap = px(6);
+    const int avail = chordAt(y - std::max(px(9), flags::kFlagH / 2 + 1), px(2));
+    const lgfx::GFXfont* font = &fonts::FreeSansBold12pt7b;
+    int call_w = crispTextWidth(s_f.callsign, font);
+    bool show_flag = s_f.flag != nullptr;
+    if (show_flag && flags::kFlagW + gap + call_w > avail) {
+      const lgfx::GFXfont* small = &fonts::FreeSansBold9pt7b;
+      const int small_w = crispTextWidth(s_f.callsign, small);
+      if (flags::kFlagW + gap + small_w <= avail) {
+        font = small;
+        call_w = small_w;
+      } else {
+        show_flag = false;
+      }
+    }
+    const int badge_w = show_flag ? flags::kFlagW + gap : 0;
     int x = radar::kCenterX - (badge_w + call_w) / 2;
     if (show_flag) {
       const int fy = y - flags::kFlagH / 2;
@@ -1957,7 +2028,7 @@ void paint() {
                        panelColor(70, 80, 90));
       x += badge_w;
     }
-    drawCrispText(s_f.callsign, big, radar::kColorLabel, x + call_w / 2, y);
+    drawCrispText(s_f.callsign, font, radar::kColorLabel, x + call_w / 2, y);
   }
 
   // Route text: cities when they fit, else airport codes (as on the card).
@@ -2129,9 +2200,12 @@ void drawAircraft() {
   }
 
   // Held-button globe view: replaces the radar while the route is known.
-  if (s_info_active && s_globe_wanted && s_info_index >= 0 &&
-      drawRouteGlobe(planes[s_info_index], base_ms)) {
-    return;
+  if (s_first_pass) s_globe_note = 0;
+  if (s_info_active && s_globe_wanted && s_info_index >= 0) {
+    if (drawRouteGlobe(planes[s_info_index], base_ms)) {
+      return;
+    }
+    s_globe_note = globe::s_why;  // say why, on top of the radar
   }
 
   // The nearest aircraft gets the focus brackets (items are sorted far-first),
@@ -2400,6 +2474,7 @@ void renderFrame() {
       drawEdgeFlash();
       drawMessage();
       if (s_hold_hint != 0) drawHoldHint();
+      drawGlobeNote();
     }
     s_frame.pushStrip(dx, dy);
   }
@@ -2469,7 +2544,10 @@ void radarInfoStop() {
   s_globe_wanted = false;
 }
 
-void radarInfoSetGlobe(bool on) { s_globe_wanted = on; }
+void radarInfoSetGlobe(bool on) {
+  s_globe_wanted = on;
+  if (!on) s_globe_note = 0;
+}
 
 bool radarInfoGlobe() { return s_globe_wanted; }
 
