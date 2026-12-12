@@ -360,7 +360,9 @@ void loop() {
     } else if (!g_radar_visible) {
       g_ip_screen_until_ms = 0;
       showRadarIfConnected();
-    } else if (millis() - g_last_redraw_ms >= config::kRadarRedrawIntervalMs) {
+    } else if (millis() - g_last_redraw_ms >=
+               (ui::radarInfoGlobe() ? config::kGlobeRedrawIntervalMs
+                                     : config::kRadarRedrawIntervalMs)) {
       // Redraw at 4 Hz with dead-reckoned positions; the ADS-B fetch runs on
       // its own task (adsbFetchTask).
       g_last_redraw_ms = millis();

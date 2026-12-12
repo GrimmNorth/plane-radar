@@ -28,6 +28,9 @@ constexpr int kTimeoutMs = 5000;
 constexpr size_t kCacheSize = 48;
 /** Retry an unknown/failed callsign after this long. */
 constexpr unsigned long kRetryUnknownMs = 30UL * 60UL * 1000UL;
+/** Look a known route up again after this long: callsigns get reused for
+ *  other flights over the day. */
+constexpr unsigned long kRefreshFoundMs = 60UL * 60UL * 1000UL;
 /** Back off after a network/server error before trying any lookup again. */
 constexpr unsigned long kErrorBackoffMs = 60UL * 1000UL;
 
@@ -119,7 +122,9 @@ bool needsLookup(const char* callsign) {
   if (idx >= 0) {
     const Entry& e = s_cache[idx];
     needed = (e.state == State::kUnknown &&
-              millis() - e.looked_up_ms >= kRetryUnknownMs);
+              millis() - e.looked_up_ms >= kRetryUnknownMs) ||
+             (e.state == State::kFound &&
+              millis() - e.looked_up_ms >= kRefreshFoundMs);
   }
   unlock();
   return needed;
@@ -504,6 +509,12 @@ DetailState details(const char* callsign, Details* out) {
                     millis() - s_details[idx].looked_up_ms >= kRetryUnknownMs)) {
     st = s_details[idx].state;
     if (st == DetailState::kFound && out != nullptr) *out = s_details[idx].d;
+    if (st == DetailState::kFound &&
+        millis() - s_details[idx].looked_up_ms >= kRefreshFoundMs) {
+      // Keep showing it, but fetch it again in the background.
+      strncpy(s_wanted, callsign, sizeof(s_wanted) - 1);
+      s_wanted[sizeof(s_wanted) - 1] = '\0';
+    }
   } else {
     strncpy(s_wanted, callsign, sizeof(s_wanted) - 1);
     s_wanted[sizeof(s_wanted) - 1] = '\0';

@@ -1,7 +1,7 @@
-v4.3.2
-- Reset is now a 20 second hold, and only works from the radar view, so holding for the globe can never wipe settings.
-- Reset countdown only shows for the last 10 seconds.
-- Holding on a plane with no globe now says why (looking up, no route, or local flight).
-- Circuits show "Local flight" instead of the same airport twice.
-- Short routes zoom in and show just the route, without blocky land.
-- Flag fits in the globe header on the small screen more often.
+v4.3.3
+- Short routes on the globe zoom in with room for the airport codes.
+- Globe is quicker: skips off-screen drawing and redraws twice a second.
+- Plane behind the globe shows as a dot on the rim.
+- Airport code moves clear of the plane when it is at that airport.
+- Routes are looked up again after an hour (reused callsigns).
+- Smaller land map frees up flash. Globe timing is logged to serial.

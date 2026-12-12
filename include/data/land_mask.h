@@ -6,12 +6,14 @@
 
 namespace data::land {
 
-// 0.5 degree land/sea bitmap (see scripts/build_land_mask.py).
+// 0.5 degree land/sea map, run-length encoded per row (see
+// scripts/build_land_mask.py): row y's runs, alternating sea, land, sea...,
+// start at kRuns[kRowStart[y]] and add up to kW.
 constexpr int kW = 720;
 constexpr int kH = 360;
-constexpr size_t kBytes = static_cast<size_t>(kW) * kH / 8;
 
-extern const uint8_t kBits[kBytes];
+extern const uint16_t kRowStart[kH + 1];
+extern const uint16_t kRuns[];
 
 /** True when the point is land. Latitude -90..90, longitude any (wrapped). */
 inline bool isLand(float lat_deg, float lon_deg) {
@@ -22,8 +24,14 @@ inline bool isLand(float lat_deg, float lon_deg) {
   if (lon < 0.0f) lon += 360.0f;
   int x = static_cast<int>(lon * (kW / 360.0f));
   if (x >= kW) x = kW - 1;
-  const size_t bit = static_cast<size_t>(y) * kW + static_cast<size_t>(x);
-  return (kBits[bit >> 3] >> (7 - (bit & 7))) & 1;
+  const uint16_t* run = kRuns + kRowStart[y];
+  int end = 0;
+  bool land = false;
+  for (;;) {
+    end += *run++;
+    if (x < end) return land;
+    land = !land;
+  }
 }
 
 }  // namespace data::land

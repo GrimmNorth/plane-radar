@@ -192,6 +192,7 @@ class StripCanvas : public LGFX_Sprite {
     strip_.setTop(top);
   }
   int rows() const { return rows_; }
+  int top() const { return top_; }
   /** Send the current strip to the screen at its place (moved by dx, dy). */
   void pushStrip(int dx, int dy) {
     tft.pushImage(dx, top_ + dy, config::kDisplayWidth, rows_,
@@ -1693,6 +1694,9 @@ struct Frame {
   int plane_x = 0;
   int plane_y = 0;
   int split = 0;     // route points up to here are "flown"
+  bool edge = false; // plane off the visible disc: marker on the rim instead
+  int edge_x = 0;
+  int edge_y = 0;
   char dist[16] = "";
 };
 Frame s_f;
@@ -1713,6 +1717,16 @@ bool project(float lat, float lon, int16_t* x, int16_t* y) {
   *x = static_cast<int16_t>(lroundf(kCx + s_c.rg * cl * sinf(dl)));
   *y = static_cast<int16_t>(lroundf(kCy - s_c.rg * (s_c.c0 * sl - s_c.s0 * cl * cd)));
   return true;
+}
+
+/** Direction of a point from the globe centre (unit-sphere x right, y up),
+ *  also for points on the far side. */
+void rawXY(float lat, float lon, float* x, float* y) {
+  const float dl = lon - s_c.lam0;
+  const float sl = sinf(lat);
+  const float cl = cosf(lat);
+  *x = cl * sinf(dl);
+  *y = s_c.c0 * sl - s_c.s0 * cl * cosf(dl);
 }
 
 /** Build the per-route cache. False when the two ends are the same place or
@@ -1747,8 +1761,9 @@ bool build(float la1, float lo1, float la2, float lo2) {
   constexpr float kLandMinRad = 0.2f;
   s_c.land_on = d >= kLandMinRad;
   const float fit = 0.8f / sinf(std::min(d * 0.5f, 1.2f));
+  // Without land, leave room beyond the route ends for the airport codes.
   const float gr = s_c.land_on ? std::max(1.0f, std::min(2.3f, fit))
-                               : std::min(60.0f, fit);
+                               : std::min(60.0f, fit * 0.7f);
   s_c.rg = kWinR * gr;
 
   // Land dots on a staggered lattice of screen positions.
@@ -1853,6 +1868,22 @@ bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
   s_f.plane_y = y;
   const int dx0 = x - kCx, dy0 = y - kCy;
   if (dx0 * dx0 + dy0 * dy0 > kWinR * kWinR) s_f.plane_vis = false;
+  s_f.edge = false;
+  if (!s_f.plane_vis) {
+    // Behind the globe or off its edge: show which way it went.
+    float rx, ry;
+    rawXY(lat * kDeg2Rad, lon * kDeg2Rad, &rx, &ry);
+    float len = sqrtf(rx * rx + ry * ry);
+    if (len < 1e-4f) {
+      rx = 0.0f;
+      ry = -1.0f;
+      len = 1.0f;
+    }
+    const float r = static_cast<float>(kWinR - radar::px(3));
+    s_f.edge_x = kCx + static_cast<int>(lroundf(rx / len * r));
+    s_f.edge_y = kCy - static_cast<int>(lroundf(ry / len * r));
+    s_f.edge = true;
+  }
 
   // Flown part of the route: up to the route point nearest the plane.
   s_f.split = 0;
@@ -1875,8 +1906,25 @@ bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
   return true;
 }
 
+/** Rows of the screen the current strip covers (everything when drawing
+ *  straight to the panel). Lets paint() skip what can't show in this strip. */
+void stripRange(int* top, int* bottom) {
+  if (s_draw == &s_frame) {
+    *top = s_frame.top();
+    *bottom = *top + s_frame.rows();
+  } else {
+    *top = 0;
+    *bottom = radar::kSize;
+  }
+}
+
 /** A line clipped to the globe disc (so nothing spills past the rim). */
 void clippedLine(int x0, int y0, int x1, int y1, uint16_t color, float half_width) {
+  {
+    int st, sb;
+    stripRange(&st, &sb);
+    if (std::max(y0, y1) < st - 4 || std::min(y0, y1) > sb + 4) return;
+  }
   const float R = static_cast<float>(kWinR - 1);
   const float fx = static_cast<float>(x0 - kCx), fy = static_cast<float>(y0 - kCy);
   const float dx = static_cast<float>(x1 - x0), dy = static_cast<float>(y1 - y0);
@@ -1925,7 +1973,11 @@ void paint() {
 
   // Land.
   const int dot = std::max(2, px(2));  // about half the dot spacing
-  for (int iy = -kK; iy <= kK && s_c.land_on; ++iy) {
+  int strip_top, strip_bottom;
+  stripRange(&strip_top, &strip_bottom);
+  const int iy0 = std::max(-kK, (strip_top - dot - kCy) / kStep - 1);
+  const int iy1 = std::min(kK, (strip_bottom + dot - kCy) / kStep + 1);
+  for (int iy = iy0; iy <= iy1 && s_c.land_on; ++iy) {
     for (int ix = -kK; ix <= kK; ++ix) {
       const int cell = (iy + kK) * kSide + (ix + kK);
       if (!(s_c.land[cell >> 3] & (1u << (cell & 7)))) continue;
@@ -1985,6 +2037,9 @@ void paint() {
     s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(5), TFT_BLACK);
     s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(4), s_f.plane_color);
     drawFocusBrackets(s_f.plane_x, s_f.plane_y);
+  } else if (s_f.edge) {
+    s_draw->fillCircle(s_f.edge_x, s_f.edge_y, px(4), TFT_BLACK);
+    s_draw->fillCircle(s_f.edge_x, s_f.edge_y, px(3), s_f.plane_color);
   }
 
   // Airport codes last, on the far side of each ring from the route, so the
@@ -1994,8 +2049,12 @@ void paint() {
     const float vx = static_cast<float>(ends[e][0] - (others[e][0] == kHidden ? kCx : others[e][0]));
     const float vy = static_cast<float>(ends[e][1] - (others[e][0] == kHidden ? kCy : others[e][1]));
     const float len = std::max(1.0f, sqrtf(vx * vx + vy * vy));
-    s_draw->drawString(codes[e], ends[e][0] + static_cast<int>(vx / len * px(20)),
-                       ends[e][1] + static_cast<int>(vy / len * px(14)));
+    // Plane right at this airport: push the code out so its brackets don't sit on it.
+    const int pdx = s_f.plane_x - ends[e][0];
+    const int pdy = s_f.plane_y - ends[e][1];
+    const float k = (s_f.plane_vis && pdx * pdx + pdy * pdy <= px(16) * px(16)) ? 1.5f : 1.0f;
+    s_draw->drawString(codes[e], ends[e][0] + static_cast<int>(vx / len * px(20) * k),
+                       ends[e][1] + static_cast<int>(vy / len * px(14) * k));
   }
 
   // Header: flag and callsign, as on the info card. The top of a round screen
@@ -2464,6 +2523,7 @@ void renderFrame() {
     last_dx = dx;
     last_dy = dy;
   }
+  const unsigned long frame_start_ms = millis();
   for (int top = 0; top < radar::kSize; top += s_frame.rows()) {
     s_frame.setTop(top);
     s_first_pass = top == 0;
@@ -2480,6 +2540,22 @@ void renderFrame() {
   }
   s_first_pass = true;
   tft.setTextDatum(textdatum_t::top_left);
+
+  // Globe screen timing, to the serial log every 10 frames while it is up.
+  if (s_globe_wanted) {
+    static unsigned long sum_ms = 0;
+    static unsigned long max_ms = 0;
+    static int frames = 0;
+    const unsigned long dt = millis() - frame_start_ms;
+    sum_ms += dt;
+    if (dt > max_ms) max_ms = dt;
+    if (++frames >= 10) {
+      Serial.printf("globe frame: avg %lu ms, max %lu ms\n", sum_ms / frames, max_ms);
+      sum_ms = 0;
+      max_ms = 0;
+      frames = 0;
+    }
+  }
 }
 
 }  // namespace
