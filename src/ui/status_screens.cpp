@@ -250,6 +250,18 @@ void statusScreenWifiReset() {
                 sizeof(lines) / sizeof(lines[0]));
 }
 
+void statusScreenUpdating(int percent) {
+  static char pct_line[8];
+  snprintf(pct_line, sizeof(pct_line), "%d%%", percent < 0 ? 0 : percent > 100 ? 100 : percent);
+  const TextLine lines[] = {
+      {"Updating", 1.15f, &kPortalGfxTitle},
+      {pct_line, 1.3f, &kPortalGfxEmphasis},
+      {"Please wait", 0.95f, &kGfxBody},
+  };
+  drawTextBlock(config::kColorBlack, config::kTextOnBlack, lines,
+                sizeof(lines) / sizeof(lines[0]));
+}
+
 void statusScreenConnected(const char* ip, const char* host) {
   // Black like the radar, so it reads as part of starting up.
   const TextLine lines[] = {

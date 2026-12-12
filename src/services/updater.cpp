@@ -390,6 +390,7 @@ void install() {
     last_pct = pct;
     setProgress(pct);
   }
+  const bool was_connected = http.connected();
   http.end();
 
   uint8_t hash[32];
@@ -397,6 +398,13 @@ void install() {
   mbedtls_sha256_free(&sha);
 
   if (!ok || received != m.size) {
+    Serial.printf("update: stopped at %lu of %lu bytes, %lu ms since data, "
+                  "connected=%d, wifi %d dBm, free heap %lu\n",
+                  static_cast<unsigned long>(received),
+                  static_cast<unsigned long>(m.size),
+                  static_cast<unsigned long>(millis() - last_data),
+                  was_connected ? 1 : 0, WiFi.RSSI(),
+                  static_cast<unsigned long>(ESP.getFreeHeap()));
     Update.abort();
     remote::showSystemMessage("Update failed", 10);
     fail("The download was cut short");

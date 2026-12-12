@@ -38,6 +38,7 @@ unsigned long g_ip_screen_until_ms = 0;
 // Night mode: panel off inside the scheduled window; a tap peeks for a minute.
 constexpr unsigned long kNightPeekMs = 60000;
 bool g_asleep = false;
+int g_update_pct = -1;  // last percentage drawn on the update screen (-1 none)
 unsigned long g_peek_until_ms = 0;
 unsigned long g_last_night_check_ms = 0;
 // Quiet boot: after an unattended restart (nightly, watchdog) with night mode
@@ -352,6 +353,9 @@ void loop() {
     g_wifi_down_since = 0;
     services::clock::begin();  // no-op once started
     updateNightMode();
+    const bool downloading = services::updater::status().state ==
+                             services::updater::State::kDownloading;
+    if (!downloading) g_update_pct = -1;  // next download draws its screen again
     if (g_ip_screen_until_ms != 0 &&
         static_cast<long>(millis() - g_ip_screen_until_ms) < 0 && !g_asleep) {
       // Still showing the IP address screen.
@@ -361,6 +365,15 @@ void loop() {
     } else if (!g_radar_visible) {
       g_ip_screen_until_ms = 0;
       showRadarIfConnected();
+    } else if (downloading) {
+      // Firmware download: a still screen with the percentage, redrawn every
+      // 10%, so all the processor time goes to the download. The radar comes
+      // back by itself if the update fails.
+      const int pct = services::updater::status().progress;
+      if (g_update_pct < 0 || pct / 10 != g_update_pct / 10) {
+        statusScreenUpdating(pct);
+        g_update_pct = pct;
+      }
     } else if (millis() - g_last_redraw_ms >=
                (ui::radarInfoGlobe()
                     ? config::kGlobeRedrawIntervalMs

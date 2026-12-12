@@ -213,6 +213,9 @@ bool s_frame_ready = false;
 // snapshotted, alerts checked and trails updated only on the first pass so
 // every strip shows the same moment.
 bool s_first_pass = true;
+// The moment this frame started. Animation (sweep, pulse) is drawn from this,
+// not from millis() per strip, so every strip shows the same instant.
+unsigned long s_frame_ms = 0;
 
 class DrawScope {
  public:
@@ -1226,7 +1229,7 @@ void drawFocusBrackets(int x, int y) {
 
 // --- Overhead: pulsing ring at the centre ---
 void drawOverheadPulse() {
-  const int phase = static_cast<int>((millis() / 50UL) % 24UL);
+  const int phase = static_cast<int>((s_frame_ms / 50UL) % 24UL);
   const int r = radar::px(5 + phase);
   s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r, radar::kColorWatch);
   s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r + 1, radar::kColorWatch);
@@ -1325,7 +1328,7 @@ void drawIdleClock() {
 void drawSweep() {
   constexpr float kDegToRad = 0.01745329252f;
   constexpr unsigned long kPeriodMs = 4000;
-  const float a0 = 360.0f * static_cast<float>(millis() % kPeriodMs) / kPeriodMs;
+  const float a0 = 360.0f * static_cast<float>(s_frame_ms % kPeriodMs) / kPeriodMs;
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
   const int r = radar::kGridOuterRadius - 1;
@@ -1473,7 +1476,7 @@ bool routeMismatch(const services::adsb::Aircraft& p,
 /** `base` followed by 0-3 dots that cycle (padded with spaces to a fixed
  *  width, so centred text doesn't shift): shows a lookup is in progress. */
 const char* withBusyDots(const char* base, char* buf, size_t len) {
-  const int n = static_cast<int>((millis() / 350UL) % 4UL);
+  const int n = static_cast<int>((s_frame_ms / 350UL) % 4UL);
   snprintf(buf, len, "%s%.*s%.*s", base, n, "...", 3 - n, "   ");
   return buf;
 }
@@ -2355,8 +2358,23 @@ void paint() {
     const int pdx = s_f.plane_x - ends[e][0];
     const int pdy = s_f.plane_y - ends[e][1];
     const float k = (s_f.plane_vis && pdx * pdx + pdy * pdy <= px(16) * px(16)) ? 1.5f : 1.0f;
-    s_draw->drawString(codes[e], ends[e][0] + static_cast<int>(vx / len * px(20) * k),
-                       ends[e][1] + static_cast<int>(vy / len * px(14) * k));
+    int lx = ends[e][0] + static_cast<int>(vx / len * px(20) * k);
+    int ly = ends[e][1] + static_cast<int>(vy / len * px(14) * k);
+    // Keep the code out of the callsign header above and the route text
+    // below: an airport near the top or bottom of the globe would otherwise
+    // be drawn on top of them.
+    const int y_min = radar::kSize * 140 / 1000 + px(18) + lh / 2;
+    const int y_max = radar::kSize * 840 / 1000 - lh - px(2);
+    if (y_min < y_max && (ly < y_min || ly > y_max)) {
+      ly = std::max(y_min, std::min(y_max, ly));
+      // Pushed back over its own ring? Move it sideways, away from the route.
+      const int half_w = s_draw->textWidth(codes[e]) / 2;
+      const int reach = half_w + px(5) + px(4);
+      if (std::abs(lx - ends[e][0]) < reach && std::abs(ly - ends[e][1]) < lh / 2 + px(5)) {
+        lx = ends[e][0] + (vx >= 0.0f ? reach : -reach);
+      }
+    }
+    s_draw->drawString(codes[e], lx, ly);
   }
 
   // Header: flag and callsign, as on the info card. The top of a round screen
@@ -2825,7 +2843,7 @@ void renderFrame() {
     last_dx = dx;
     last_dy = dy;
   }
-  const unsigned long frame_start_ms = millis();
+  s_frame_ms = millis();
   for (int top = 0; top < radar::kSize; top += s_frame.rows()) {
     s_frame.setTop(top);
     s_first_pass = top == 0;
@@ -2842,22 +2860,6 @@ void renderFrame() {
   }
   s_first_pass = true;
   tft.setTextDatum(textdatum_t::top_left);
-
-  // Globe screen timing, to the serial log every 10 frames while it is up.
-  if (s_globe_wanted) {
-    static unsigned long sum_ms = 0;
-    static unsigned long max_ms = 0;
-    static int frames = 0;
-    const unsigned long dt = millis() - frame_start_ms;
-    sum_ms += dt;
-    if (dt > max_ms) max_ms = dt;
-    if (++frames >= 10) {
-      Serial.printf("globe frame: avg %lu ms, max %lu ms\n", sum_ms / frames, max_ms);
-      sum_ms = 0;
-      max_ms = 0;
-      frames = 0;
-    }
-  }
 }
 
 }  // namespace
@@ -2890,6 +2892,7 @@ void radarDisplayDraw() {
   }
 
   // Fallback when the sprite can't be allocated: draw straight to the panel.
+  s_frame_ms = millis();
   const DrawScope scope(tft);
   drawStaticGrid(tft);
   drawAircraft();

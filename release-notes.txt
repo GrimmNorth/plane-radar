@@ -1,7 +1,5 @@
-v4.4.1
-- Plane info card: full aircraft name (e.g. Boeing 737-800), plane-style icon, rows centred on the rotated axis.
-- Wrong routes (reused callsigns) are hidden on tags too, and a heading check catches flights going the other way.
-- "Local flight" replaced by "Round trip" (only when the plane is near that airport).
-- Smoother radar sweep.
-- Changing the location refreshes the radar straight away.
-- Settings page regrouped: units, labels and screen position in their own sections.
+v4.4.2
+- Firmware downloads show a still "Updating" screen, so the whole processor goes to the download.
+- A failed update now logs where and why it stopped.
+- Smoother radar sweep on the L: every strip of the screen now draws the same instant.
+- Airport codes on the route globe stay clear of the callsign and route text.
