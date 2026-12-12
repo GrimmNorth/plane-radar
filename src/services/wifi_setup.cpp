@@ -35,7 +35,9 @@ bool s_long_press_handled = false;
 bool s_boot_interrupt_attached = false;
 
 // BOOT or the optional external button: either one counts as "the button".
-inline bool IRAM_ATTR anyButtonDown() {
+// Always inlined: it is used from the interrupt handler, which lives in IRAM,
+// and a separate IRAM copy can't reach its constants at link time.
+inline __attribute__((always_inline)) bool anyButtonDown() {
   return digitalRead(config::kBootPin) == LOW ||
          digitalRead(config::kExtButtonPin) == LOW;
 }
