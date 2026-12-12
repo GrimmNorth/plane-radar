@@ -1,7 +1,5 @@
-v4.2.4
-- Button: tap for plane info, hold 1 s to change the range
-- Plane info dims the other planes so the picked one stands out
-- Country flag on the plane info card, in place of the airline badge
-- More on the card: climb rate, heading, registration and squawk
-- The card lines up with the radar, including any rotation you've set
-- Smoother rings around military, watched and emergency planes
+v4.3.0
+- Double-tap in plane info for a globe of the plane's route
+- Optional external button between D13 and GND, same gestures as BOOT
+- In plane info a single tap now waits a moment, so a double-tap isn't also a tap
+- Planes with data over 30 s old are dropped from the radar
