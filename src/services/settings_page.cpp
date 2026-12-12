@@ -426,8 +426,8 @@ void handleGet() {
   }
   p.raw("<form method=post action=/radar>");
 
-  // --- Location & range ---
-  p.sectionStart("Location &amp; range",
+  // --- Location & time zone ---
+  p.sectionStart("Location &amp; time zone",
                  "The point the radar is centred on. Type the coordinates or "
                  "pick the spot on a map.");
   char lat[16];
@@ -469,6 +469,19 @@ void handleGet() {
         "m.on('click',function(e){pin.setLatLng(e.latlng);set(e.latlng);});"
         "};document.head.appendChild(js);};"
         "</script>");
+  const int tz = tzIndex(s.tz);
+  p.selectStart("tz_pick", "Time zone");
+  for (int i = 0; i < kTzCount; ++i) {
+    p.option(i, kTimeZones[i].label, tz);
+  }
+  p.option(-1, "Custom (below)", tz);
+  p.selectEnd();
+  p.input("tz_custom", "Custom POSIX time zone (optional)", "text",
+          tz < 0 ? s.tz : "", "placeholder=\"e.g. NZST-12NZDT,M9.5.0,M4.1.0/3\"");
+  p.sectionEnd();
+
+  // --- Range & units ---
+  p.sectionStart("Range &amp; units");
   p.raw("<div class=grid>");
   const bool miles = ui::radar::useMiles();
   p.selectStart("range", "Range (3rd ring)");
@@ -495,13 +508,10 @@ void handleGet() {
   p.raw("</div>");
   p.raw("<p class=hint>On the radar: tap the button for plane info (tap again "
         "for the next plane); hold it for a second to change the range.</p>");
-  p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
-  p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
-             "Regional airports too, not just the big ones");
   p.sectionEnd();
 
-  // --- Display (the basics) ---
-  p.sectionStart("Display");
+  // --- Display ---
+  p.sectionStart("Display", "What is drawn on the radar and how it looks.");
   p.raw("<div class=grid>");
   p.selectStart("facing", "Top of the screen faces");
   p.option(0, "North", s.facing);
@@ -523,6 +533,28 @@ void handleGet() {
   }
   p.selectEnd();
   p.raw("</div>");
+  p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
+  p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
+             "Regional airports too, not just the big ones");
+  p.checkbox("alt_colours", "Colour by altitude", s.alt_colours,
+             "Orange low &rarr; yellow &rarr; green &rarr; cyan &rarr; violet "
+             "high");
+  p.checkbox("trails", "Trails", s.trails,
+             "A short line showing where each aircraft has been");
+  p.selectStart("plane_style", "Aircraft style");
+  p.option(0, "Arrows", s.plane_style);
+  p.option(1, "Planes", s.plane_style);
+  p.selectEnd();
+  p.checkbox("symbols", "Aircraft type symbols", s.symbols,
+             "Helicopters as rotors, light aircraft smaller, heavies larger. "
+             "With Planes, each type gets its own shape");
+  p.checkbox("clock", "Clock when the sky is empty", s.idle_clock);
+  p.checkbox("idle_stats", "&ldquo;Planes today&rdquo; under the clock",
+             s.idle_stats);
+  p.sectionEnd();
+
+  // --- Labels ---
+  p.sectionStart("Labels");
   p.selectStart("label_count", "Label");
   p.option(3, "Nearest 3 aircraft", s.label_count);
   p.option(4, "Nearest 4 aircraft", s.label_count);
@@ -544,7 +576,6 @@ void handleGet() {
   p.checkbox("routes", "Show flight routes", s.routes,
              "Origin &gt; destination for airline flights, from adsbdb with "
              "hexdb.io as a backup");
-  p.checkbox("clock", "Clock when the sky is empty", s.idle_clock);
   p.sectionEnd();
 
   // --- Alerts (the basics) ---
@@ -603,15 +634,6 @@ void handleGet() {
   hourOptions(p, s.night_end);
   p.selectEnd();
   p.raw("</div>");
-  const int tz = tzIndex(s.tz);
-  p.selectStart("tz_pick", "Time zone");
-  for (int i = 0; i < kTzCount; ++i) {
-    p.option(i, kTimeZones[i].label, tz);
-  }
-  p.option(-1, "Custom (below)", tz);
-  p.selectEnd();
-  p.input("tz_custom", "Custom POSIX time zone (optional)", "text",
-          tz < 0 ? s.tz : "", "placeholder=\"e.g. NZST-12NZDT,M9.5.0,M4.1.0/3\"");
   p.sectionEnd();
 
   // Everything below is folded away. Closed <details> still submits its
@@ -620,25 +642,15 @@ void handleGet() {
 
   // --- Display extras ---
   p.sectionStart("Display extras");
-  p.checkbox("alt_colours", "Colour by altitude", s.alt_colours,
-             "Orange low &rarr; yellow &rarr; green &rarr; cyan &rarr; violet "
-             "high");
-  p.checkbox("trails", "Trails", s.trails,
-             "A short line showing where each aircraft has been");
-  p.selectStart("plane_style", "Aircraft style");
-  p.option(0, "Arrows", s.plane_style);
-  p.option(1, "Planes", s.plane_style);
-  p.selectEnd();
-  p.checkbox("symbols", "Aircraft type symbols", s.symbols,
-             "Helicopters as rotors, light aircraft smaller, heavies larger. "
-             "With Planes, each type gets its own shape");
   p.checkbox("focus", "Highlight the nearest aircraft", s.focus,
              "Brackets plus its speed");
   p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
              "Green up or orange down arrow next to the altitude");
   p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
-  p.checkbox("idle_stats", "&ldquo;Planes today&rdquo; under the clock",
-             s.idle_stats);
+  p.sectionEnd();
+
+  // --- Screen position ---
+  p.sectionStart("Screen position");
   {
     char x[8];
     char y[8];
@@ -689,10 +701,10 @@ void handleGet() {
              "Upload <code>firmware.bin</code> on the <a href=/update>update "
              "page</a> instead of plugging in USB. Leave off unless updating: "
              "anyone on your WiFi could use it");
-  p.checkbox("nightly_restart", "Restart every night", s.nightly_restart,
-             "A quick, quiet reboot to start each day with fresh memory");
   p.checkbox("messages", "Show messages on the screen", s.messages,
              "Sent with <code>/radar/message?text=Hello</code>");
+  p.checkbox("nightly_restart", "Restart every night", s.nightly_restart,
+             "A quick, quiet reboot to start each day with fresh memory");
   p.selectStart("restart_hour", "Restart at");
   hourOptions(p, s.restart_hour);
   p.selectEnd();
@@ -836,6 +848,8 @@ void handlePost() {
     if (lat != cur_lat || lon != cur_lon) {
       if (!services::location::saveFromStrings(lat.c_str(), lon.c_str())) {
         Serial.println("settings: invalid lat/lon ignored");
+      } else {
+        services::adsb::refreshNow();  // show the new area without the wait
       }
     }
   }

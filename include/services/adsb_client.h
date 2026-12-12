@@ -93,6 +93,12 @@ unsigned long lastUpdateMs();
 using PollFn = void (*)();
 void setPollFn(PollFn fn);
 
+/** The radar's centre moved: drop the old aircraft now and have the fetch
+ *  task fetch again straight away instead of waiting out its interval. */
+void refreshNow();
+/** Fetch task: true once after refreshNow(); wake from the wait if so. */
+bool takeRefreshRequest();
+
 /**
  * Fetch aircraft within fetch_radius_km of center_lat/lon. Uses adsb.fi, and
  * (if enabled in settings) adsb.lol while adsb.fi is failing.

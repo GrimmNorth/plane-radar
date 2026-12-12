@@ -26,7 +26,7 @@ Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-R
 1. Download the **full** image for your model from the [download page](https://grimmnorth.github.io/plane-radar/): `plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`.
 2. Flash it at offset **0x0**, with [esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge, or:
    ```bash
-   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.4.0-full.bin
+   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.4.1-full.bin
    ```
 3. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location.
 
@@ -48,7 +48,7 @@ Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
 
 **External button (optional):** wire any momentary push button between **D13** and the **GND** pin next to it, on the header that also carries EN and VIN (the left-hand header when the USB socket is at the bottom; these are the 2nd and 3rd pins up from the USB end). It does exactly what BOOT does, so the radar can be used without reaching BOOT. Dupont jumpers are enough: no resistor and no soldering. Unlike BOOT, holding it while the power goes on is harmless.
 
-Everything else is on the **settings page**. Changes apply when you save; the extras are under **More settings**. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under Display extras. **Backup → Download settings** saves everything to a file you can restore later, on either model.
+Everything else is on the **settings page**. Changes apply when you save; the extras are under **More settings**. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under Screen position (in More settings). **Backup → Download settings** saves everything to a file you can restore later, on either model.
 
 ## Updates
 

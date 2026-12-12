@@ -252,6 +252,7 @@ void adsbFetchTask(void*) {
     // requests meanwhile so it doesn't sit "looking up" for seconds.
     const unsigned long next_ms = millis() + config::kAdsbFetchIntervalMs;
     while (static_cast<long>(millis() - next_ms) < 0) {
+      if (services::adsb::takeRefreshRequest()) break;  // location changed
       if (WiFi.status() == WL_CONNECTED) services::routes::lookupWanted();
       vTaskDelay(pdMS_TO_TICKS(100));
     }
@@ -361,8 +362,11 @@ void loop() {
       g_ip_screen_until_ms = 0;
       showRadarIfConnected();
     } else if (millis() - g_last_redraw_ms >=
-               (ui::radarInfoGlobe() ? config::kGlobeRedrawIntervalMs
-                                     : config::kRadarRedrawIntervalMs)) {
+               (ui::radarInfoGlobe()
+                    ? config::kGlobeRedrawIntervalMs
+                    : (ui::radar::settings().sweep && !ui::radarInfoActive())
+                          ? config::kRadarSweepRedrawIntervalMs
+                          : config::kRadarRedrawIntervalMs)) {
       // Redraw at 4 Hz with dead-reckoned positions; the ADS-B fetch runs on
       // its own task (adsbFetchTask).
       g_last_redraw_ms = millis();

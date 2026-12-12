@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "config.h"
+#include "data/aircraft_types.h"
 #include "data/land_mask.h"
 #include "hardware/display.h"
 #include "hardware/display_font.h"
@@ -748,10 +749,10 @@ float symbolScale(SymbolKind kind) {
 }
 
 void drawPlaneIcon(int cx, int cy, float heading_deg, uint16_t color,
-                   SymbolKind kind) {
+                   SymbolKind kind, float enlarge = 1.0f) {
   constexpr float kDegToRad = 0.01745329252f;
   const IconDef& def = iconFor(kind);
-  const float u = iconUnit(def);
+  const float u = iconUnit(def) * enlarge;
   const float rad = heading_deg * kDegToRad;
   const float c = cosf(rad);
   const float sn = sinf(rad);
@@ -864,6 +865,10 @@ struct TagLine {
   int8_t arrow;  // +1 climbing, -1 descending, 0 none
 };
 
+bool routeMismatchEnds(const services::adsb::Aircraft& p,
+                       unsigned long base_ms, float from_lat, float from_lon,
+                       float to_lat, float to_lon);
+
 void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
                      bool focused) {
   initTagLabelMetrics();
@@ -905,6 +910,12 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane,
   if (radar::showRoutes() && plane.has_flight) {
     char route[12] = "";
     services::routes::cachedRoute(plane.callsign, route, sizeof(route));
+    // A route that can't be this plane's (callsign reused) is better left off.
+    float e[4];
+    if (route[0] != '\0' && services::routes::cachedRouteEnds(plane.callsign, e) &&
+        routeMismatchEnds(plane, 0, e[0], e[1], e[2], e[3])) {
+      route[0] = '\0';
+    }
     add(route, radar::kColorRoute);
   }
   if (full) add(plane.type, radar::kColorTagType);
@@ -1318,13 +1329,34 @@ void drawSweep() {
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
   const int r = radar::kGridOuterRadius - 1;
-  // Fading tail behind the leading edge.
-  for (int k = 5; k >= 0; --k) {
-    const float a = (a0 - k * 4.0f) * kDegToRad;
-    const int ex = cx + static_cast<int>(lroundf(sinf(a) * r));
-    const int ey = cy - static_cast<int>(lroundf(cosf(a) * r));
-    s_draw->drawLine(cx, cy, ex, ey, k == 0 ? radar::kColorSweep : radar::kColorGrid);
+  // Fading tail behind the leading edge: a filled wedge of thin slices, each
+  // a little dimmer than the one in front. Slices overlap slightly so no gaps
+  // show at the rim, however far the sweep has moved since the last redraw.
+  constexpr int kSlices = 14;
+  constexpr float kSliceDeg = 3.0f;
+  const uint16_t bg = radar::kColorBackground;
+  const uint16_t fg = radar::kColorSweep;
+  auto mix = [&](int num) -> uint16_t {  // num/16 of the way from fg to bg
+    const int r = ((fg >> 11) * (16 - num) + (bg >> 11) * num) / 16;
+    const int g = (((fg >> 5) & 0x3F) * (16 - num) + ((bg >> 5) & 0x3F) * num) / 16;
+    const int b = ((fg & 0x1F) * (16 - num) + (bg & 0x1F) * num) / 16;
+    return static_cast<uint16_t>((r << 11) | (g << 5) | b);
+  };
+  const float rr = static_cast<float>(r);
+  for (int k = kSlices; k >= 1; --k) {
+    const float a_hi = (a0 - (k - 1) * kSliceDeg) * kDegToRad;
+    const float a_lo = (a0 - k * kSliceDeg - 0.6f) * kDegToRad;
+    // Fade to ~15% of the sweep colour at the far end of the tail.
+    const uint16_t c = mix(1 + (13 * k) / kSlices);
+    s_draw->fillTriangle(cx, cy,
+                         cx + static_cast<int>(lroundf(sinf(a_hi) * rr)),
+                         cy - static_cast<int>(lroundf(cosf(a_hi) * rr)),
+                         cx + static_cast<int>(lroundf(sinf(a_lo) * rr)),
+                         cy - static_cast<int>(lroundf(cosf(a_lo) * rr)), c);
   }
+  const float a = a0 * kDegToRad;
+  s_draw->drawLine(cx, cy, cx + static_cast<int>(lroundf(sinf(a) * rr)),
+                   cy - static_cast<int>(lroundf(cosf(a) * rr)), fg);
 }
 
 // --- Message banner (web endpoint) ---
@@ -1396,9 +1428,9 @@ bool looksLikeAirlineCallsign(const services::adsb::Aircraft& p) {
  *  on it: its distances to the two airports add up to far more than the route
  *  itself (it is outside a wide ellipse around the route). Unknown positions
  *  count as a match. */
-bool routeMismatch(const services::adsb::Aircraft& p,
-                   const services::routes::Details& d, unsigned long base_ms) {
-  if (!d.has_coords) return false;
+bool routeMismatchEnds(const services::adsb::Aircraft& p,
+                       unsigned long base_ms, float from_lat, float from_lon,
+                       float to_lat, float to_lon) {
   float lat = 0.0f;
   float lon = 0.0f;
   extrapolatedLatLon(p, base_ms, &lat, &lon);
@@ -1410,10 +1442,32 @@ bool routeMismatch(const services::adsb::Aircraft& p,
                     cosf(p1) * cosf(p2) * sinf(dl / 2) * sinf(dl / 2);
     return 12742.0f * asinf(std::min(1.0f, sqrtf(a)));
   };
-  const float route = km(d.from_lat, d.from_lon, d.to_lat, d.to_lon);
-  const float via = km(lat, lon, d.from_lat, d.from_lon) +
-                    km(lat, lon, d.to_lat, d.to_lon);
-  return via - route > 100.0f + 0.1f * route;
+  const float route = km(from_lat, from_lon, to_lat, to_lon);
+  const float d_from = km(lat, lon, from_lat, from_lon);
+  const float d_to = km(lat, lon, to_lat, to_lon);
+  // 1) Position: far outside the ellipse around the route.
+  if (d_from + d_to - route > 100.0f + 0.1f * route) return true;
+  // 2) Heading: mid-flight and clearly flying away from the destination
+  //    (catches the same route flown the other way, or a different leg that
+  //    runs along the same line). Not near either end, where turns are normal.
+  if (!p.on_ground && p.gs_knots > 100.0f && d_from > 60.0f && d_to > 60.0f) {
+    constexpr float kRad = 0.01745329252f;
+    const float dl = (to_lon - lon) * kRad;
+    const float y = sinf(dl) * cosf(to_lat * kRad);
+    const float x = cosf(lat * kRad) * sinf(to_lat * kRad) -
+                    sinf(lat * kRad) * cosf(to_lat * kRad) * cosf(dl);
+    const float bearing = atan2f(y, x) / kRad;  // plane -> destination
+    const float diff = fabsf(fmodf(p.track_deg - bearing + 540.0f, 360.0f) - 180.0f);
+    if (diff > 110.0f) return true;
+  }
+  return false;
+}
+
+bool routeMismatch(const services::adsb::Aircraft& p,
+                   const services::routes::Details& d, unsigned long base_ms) {
+  if (!d.has_coords) return false;
+  return routeMismatchEnds(p, base_ms, d.from_lat, d.from_lon, d.to_lat,
+                           d.to_lon);
 }
 
 /** `base` followed by 0-3 dots that cycle (padded with spaces to a fixed
@@ -1487,6 +1541,15 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     used += h;
     return y;
   };
+  // Horizontal centre for a row at y..y+h: on the radar's N-S axis, which the
+  // Rotate setting tilts (the text itself stays level), so the card lines up
+  // with the line below it.
+  auto midX = [&](int y, int h) {
+    int x = cx;
+    int ym = y + h / 2;
+    radar::rotateScreenPoint(cx, cy, &x, &ym);
+    return x;
+  };
   // Usable width of a row at y..y+h on the round screen.
   auto rowWidth = [&](int y, int h) {
     const int far = std::max(std::abs(y - cy), std::abs(y + h - cy));
@@ -1514,7 +1577,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     buf[sizeof(buf) - 1] = '\0';
     fitText(buf, w);
     s_draw->setTextColor(color, radar::kColorBackground);
-    s_draw->drawString(buf, cx, y);
+    s_draw->drawString(buf, midX(y, line_h), y);
     return true;
   };
 
@@ -1531,7 +1594,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     const int y = top ? edge - used - line_h : edge + used;
     if (aw + gap + bw <= rowWidth(y, line_h)) {
       nextRow(line_h);
-      const int x = cx - (aw + gap + bw) / 2;
+      const int x = midX(y, line_h) - (aw + gap + bw) / 2;
       s_draw->setTextDatum(textdatum_t::top_left);
       s_draw->setTextColor(ca, radar::kColorBackground);
       s_draw->drawString(a, x, y);
@@ -1573,7 +1636,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   const int call_w = crispTextWidth(p.callsign, big);
   const int badge_w = flag != nullptr ? flags::kFlagW : 0;
   const int total = icon_w + px(6) + (badge_w > 0 ? badge_w + px(6) : 0) + call_w;
-  int x = cx - total / 2;
+  int x = midX(head_y, head_h) - total / 2;
 
   const uint16_t icon_color = aircraftColor(p);
   const float heading = radar::screenHeadingDeg(p.nose_deg);
@@ -1590,6 +1653,9 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
       s_draw->drawWideLine(ix - dx, mid + dy, ix + dx, mid - dy, radar::pxf(1.2f),
                            icon_color);
     }
+  } else if (isPlaneKind(symbolFor(p))) {
+    // Plane style: the same shape as on the radar, enlarged to fill the badge.
+    drawPlaneIcon(x + icon_w / 2, mid, heading, icon_color, symbolFor(p), 1.15f);
   } else {
     const bool light = (cat[0] == 'A' && cat[1] == '1') ||
                        (cat[0] == 'B' && (cat[1] == '1' || cat[1] == '4' || cat[1] == '6'));
@@ -1621,10 +1687,21 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     textRow("Military", radar::kColorWatch);
   }
 
+  // Aircraft type in full ("Boeing 737-800") when we know the name; the bare
+  // code stays further down for types that aren't in the table.
+  const char* type_name = data::aircraftTypeName(p.type);
+  if (type_name != nullptr) textRow(type_name, radar::kColorTagType);
+
   // Route: cities when they fit, else airport codes, with an arrow between.
   if (found && det.from_code[0] != '\0' && det.to_code[0] != '\0' &&
       strcmp(det.from_code, det.to_code) == 0) {
-    textRow("Local flight", radar::kColorRoute);  // circuits: same airport both ends
+    // Same airport at both ends (circuits, or a callsign reused elsewhere):
+    // only say so if the plane really is around there.
+    if (!routeMismatch(p, det, base_ms)) {
+      char rt[24];
+      snprintf(rt, sizeof(rt), "Round trip: %s", det.from_code);
+      textRow(rt, radar::kColorRoute);
+    }
   } else if (found && det.from_code[0] != '\0' && det.to_code[0] != '\0' &&
              !routeMismatch(p, det, base_ms)) {
     const int y = nextRow(line_h);
@@ -1639,7 +1716,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     const int fw = s_draw->textWidth(from);
     const int tw = s_draw->textWidth(to);
     if (fw + tw + arrow_w <= w) {
-      int rx = cx - (fw + tw + arrow_w) / 2;
+      int rx = midX(y, line_h) - (fw + tw + arrow_w) / 2;
       s_draw->setTextDatum(textdatum_t::top_left);
       s_draw->setTextColor(radar::kColorRoute, radar::kColorBackground);
       s_draw->drawString(from, rx, y);
@@ -1670,7 +1747,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
       const int aw = arrow ? px(10) : 0;
       if (w >= s_draw->textWidth(line) + aw) {
         const int lw = s_draw->textWidth(line);
-        const int lx = cx - (lw + aw) / 2;
+        const int lx = midX(y, line_h) - (lw + aw) / 2;
         if (arrow) {
           const int ay = y + line_h / 2 - px(1);
           const int a = px(4);
@@ -1690,8 +1767,15 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     }
   }
 
-  // Climb or descent rate, and which way it's heading.
-  {
+  // Climb or descent rate, and which way it's heading. With the full type
+  // name on the card there is a row less to spare: the rate is then left to
+  // the arrow beside the altitude, and the heading joins the distance row.
+  char hdg[16] = "";
+  if (p.gs_knots > 30.0f) {
+    snprintf(hdg, sizeof(hdg), "Hdg %03d\xC2\xB0",
+             static_cast<int>(lroundf(p.track_deg)) % 360);
+  }
+  if (type_name == nullptr) {
     char rate[20] = "";
     if (p.rate_known && std::abs(p.baro_rate) >= 100 && !p.on_ground) {
       if (radar::settings().alt_unit == 1) {
@@ -1700,15 +1784,10 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
         snprintf(rate, sizeof(rate), "%+d ft/min", static_cast<int>(p.baro_rate));
       }
     }
-    char hdg[16] = "";
-    if (p.gs_knots > 30.0f) {
-      snprintf(hdg, sizeof(hdg), "Hdg %03d\xC2\xB0",
-               static_cast<int>(lroundf(p.track_deg)) % 360);
-    }
     pairRow(rate, radar::kColorTagAltitude, hdg, radar::kColorLabel);
   }
 
-  // How far away and which way to look, with the aircraft type.
+  // How far away and which way to look, with the aircraft type (or heading).
   {
     float lat = 0.0f;
     float lon = 0.0f;
@@ -1727,7 +1806,11 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     radar::formatDistance(dist, d, sizeof(d));
     char line[24];
     snprintf(line, sizeof(line), "%s %s", d, dir);
-    pairRow(line, radar::kColorLabel, p.type, radar::kColorTagType);
+    if (type_name != nullptr) {
+      pairRow(line, radar::kColorLabel, hdg, radar::kColorLabel);
+    } else {
+      pairRow(line, radar::kColorLabel, p.type, radar::kColorTagType);
+    }
   }
 
   // Registration and squawk code.
@@ -1741,7 +1824,8 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
 
 // Why the globe isn't showing although the button is held in plane info:
 // 0 nothing to say, 1 route still being looked up, 2 no route known,
-// 3 same airport at both ends, 4 route found is for another flight.
+// 3 same airport at both ends, 4 route found is for another flight,
+// 5 the two airports are too close together to draw.
 int s_globe_note = 0;
 
 void drawGlobeNote() {
@@ -1756,8 +1840,11 @@ void drawGlobeNote() {
     l1 = "Looking up";
     l2 = withBusyDots("route", busy, sizeof(busy));
   } else if (s_globe_note == 3) {
-    l1 = "Local flight";
+    l1 = "Round trip";
     l2 = "no route to show";
+  } else if (s_globe_note == 5) {
+    l1 = "Airports too close";
+    l2 = "to draw a route";
   } else if (s_globe_note == 4) {
     l1 = "Route doesn't";
     l2 = "match this plane";
@@ -2052,19 +2139,19 @@ bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
     return false;
   }
   const services::routes::Details& d = s_f.det;
-  if (strcmp(d.from_code, d.to_code) == 0) {
-    s_why = 3;
-    return false;
-  }
   if (routeMismatch(p, d, base_ms)) {
     s_why = 4;  // the route found belongs to another flight
+    return false;
+  }
+  if (strcmp(d.from_code, d.to_code) == 0) {
+    s_why = 3;  // leaves from and returns to the same airport
     return false;
   }
   const float key[4] = {d.from_lat, d.from_lon, d.to_lat, d.to_lon};
   if (!s_c.valid || memcmp(key, s_c.key, sizeof(key)) != 0) {
     s_c.valid = false;
     if (!build(d.from_lat, d.from_lon, d.to_lat, d.to_lon)) {
-      s_why = 3;  // practically the same spot
+      s_why = 5;  // two airports too close together to draw
       return false;
     }
   }
@@ -2430,10 +2517,6 @@ void drawAircraft() {
     ++dot_count;
   }
 
-  if (opts.sweep) {
-    drawSweep();
-  }
-
   sortBeyondDotsFarFirst(dots, dot_count);
   for (size_t d = 0; d < dot_count; ++d) {
     drawBeyondRingDot(dots[d].x, dots[d].y, dots[d].color);
@@ -2701,6 +2784,10 @@ void drawStaticGrid(Gfx& gfx) {
   const int grid_r = radar::kGridOuterRadius;
 
   gfx.fillScreen(radar::kColorBackground);
+  // Under the rings, crosshairs and planes so the wedge never hides them.
+  if (radar::settings().sweep) {
+    drawSweep();
+  }
   drawRings(cx, cy, grid_r);
   drawCrosshairs(cx, cy, grid_r, radar::kColorGrid);
   initPalette();

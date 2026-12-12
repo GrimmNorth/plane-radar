@@ -40,6 +40,8 @@ struct Entry {
   char callsign[9];
   char route[12];
   State state;
+  bool has_ends;
+  float ends[4];  // from_lat, from_lon, to_lat, to_lon (valid when has_ends)
   unsigned long looked_up_ms;
   unsigned long last_used_ms;
 };
@@ -87,7 +89,8 @@ size_t slotForInsertLocked() {
   return oldest;
 }
 
-void storeResult(const char* callsign, const char* route, bool found) {
+void storeResult(const char* callsign, const char* route, bool found,
+                 const float* ends = nullptr) {
   lock();
   int idx = findLocked(callsign);
   if (idx < 0) idx = static_cast<int>(slotForInsertLocked());
@@ -101,6 +104,8 @@ void storeResult(const char* callsign, const char* route, bool found) {
     e.route[0] = '\0';
   }
   e.state = found ? State::kFound : State::kUnknown;
+  e.has_ends = found && ends != nullptr;
+  if (e.has_ends) memcpy(e.ends, ends, sizeof(e.ends));
   e.looked_up_ms = millis();
   e.last_used_ms = millis();
   unlock();
@@ -205,7 +210,17 @@ Lookup fetchHexdb(const char* callsign, char* route, size_t route_len) {
 bool tryFallback(const char* callsign) {
   char route[12];
   if (fetchHexdb(callsign, route, sizeof(route)) == Lookup::kFound) {
-    storeResult(callsign, route, true);
+    float ends[4];
+    bool have_ends = false;
+    const char* gt = strchr(route, '>');
+    if (gt != nullptr && gt - route == 4) {
+      char from[5];
+      memcpy(from, route, 4);
+      from[4] = '\0';
+      have_ends = icaoPosition(from, &ends[0], &ends[1]) &&
+                  icaoPosition(gt + 1, &ends[2], &ends[3]);
+    }
+    storeResult(callsign, route, true, have_ends ? ends : nullptr);
     Serial.printf("route: %s %s (hexdb)\n", callsign, route);
   } else {
     storeResult(callsign, "", false);
@@ -243,6 +258,10 @@ bool fetchRoute(const char* callsign) {
   filter["response"]["flightroute"]["origin"]["icao_code"] = true;
   filter["response"]["flightroute"]["destination"]["iata_code"] = true;
   filter["response"]["flightroute"]["destination"]["icao_code"] = true;
+  filter["response"]["flightroute"]["origin"]["latitude"] = true;
+  filter["response"]["flightroute"]["origin"]["longitude"] = true;
+  filter["response"]["flightroute"]["destination"]["latitude"] = true;
+  filter["response"]["flightroute"]["destination"]["longitude"] = true;
 
   JsonDocument doc;
   const DeserializationError err = deserializeJson(
@@ -266,7 +285,19 @@ bool fetchRoute(const char* callsign) {
   }
   char route[12];
   snprintf(route, sizeof(route), "%s>%s", from, to);
-  storeResult(callsign, route, true);
+  float ends[4];
+  JsonObjectConst o = fr["origin"].as<JsonObjectConst>();
+  JsonObjectConst t = fr["destination"].as<JsonObjectConst>();
+  const bool have_ends =
+      o["latitude"].is<float>() && o["longitude"].is<float>() &&
+      t["latitude"].is<float>() && t["longitude"].is<float>();
+  if (have_ends) {
+    ends[0] = o["latitude"].as<float>();
+    ends[1] = o["longitude"].as<float>();
+    ends[2] = t["latitude"].as<float>();
+    ends[3] = t["longitude"].as<float>();
+  }
+  storeResult(callsign, route, true, have_ends ? ends : nullptr);
   Serial.printf("route: %s %s\n", callsign, route);
   return true;
 }
@@ -418,7 +449,8 @@ Lookup fetchDetails(const char* callsign, Details* d) {
   if (have_route) {
     char route[12];
     snprintf(route, sizeof(route), "%s>%s", d->from_code, d->to_code);
-    storeResult(callsign, route, true);  // tags can show it too
+    const float ends[4] = {d->from_lat, d->from_lon, d->to_lat, d->to_lon};
+    storeResult(callsign, route, true, d->has_coords ? ends : nullptr);  // tags can show it too
   }
   return Lookup::kFound;
 }
@@ -448,6 +480,16 @@ bool cachedRoute(const char* callsign, char* out, size_t out_len) {
   return found;
 }
 
+bool cachedRouteEnds(const char* callsign, float out[4]) {
+  if (callsign == nullptr || callsign[0] == '\0') return false;
+  lock();
+  const int idx = findLocked(callsign);
+  const bool ok = idx >= 0 && s_cache[idx].state == State::kFound &&
+                  s_cache[idx].has_ends;
+  if (ok) memcpy(out, s_cache[idx].ends, sizeof(s_cache[idx].ends));
+  unlock();
+  return ok;
+}
 
 void lookupMissing(size_t max_lookups) {
   if (WiFi.status() != WL_CONNECTED) return;

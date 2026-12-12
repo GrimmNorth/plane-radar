@@ -1,5 +1,7 @@
-v4.4.0
-- New "Aircraft style" setting: arrows or plane shapes (airliner, four-engine, turboprop, small jet, light prop, fast jet, glider).
-- "Looking up route" dots animate.
-- Restoring a backup from the other screen size keeps this radar's night mode, brightness, position and text size.
-- Night mode note on the S (it can't dim, so it switches off).
+v4.4.1
+- Plane info card: full aircraft name (e.g. Boeing 737-800), plane-style icon, rows centred on the rotated axis.
+- Wrong routes (reused callsigns) are hidden on tags too, and a heading check catches flights going the other way.
+- "Local flight" replaced by "Round trip" (only when the plane is near that airport).
+- Smoother radar sweep.
+- Changing the location refreshes the radar straight away.
+- Settings page regrouped: units, labels and screen position in their own sections.

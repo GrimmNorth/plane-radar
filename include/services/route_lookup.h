@@ -21,6 +21,10 @@ void init();
  */
 bool cachedRoute(const char* callsign, char* out, size_t out_len);
 
+/** Airport positions behind a cached route: out = {from_lat, from_lon,
+ *  to_lat, to_lon}. False when the route or its positions are unknown. */
+bool cachedRouteEnds(const char* callsign, float out[4]);
+
 /**
  * Queue-free lookup step, called from the fetch task: looks up at most
  * `max_lookups` callsigns from the current aircraft list that aren't cached.

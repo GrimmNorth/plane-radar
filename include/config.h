@@ -22,7 +22,7 @@ constexpr const char* kPortalApName = kBoardL ? "PlaneRadar-L-Setup" : "PlaneRad
 constexpr char kPortalIp[] = "192.168.4.1";
 /** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
 /** Shown in the boot log, the settings page status and the portal title. */
-constexpr char kFirmwareVersion[] = "4.4.0";
+constexpr char kFirmwareVersion[] = "4.4.1";
 /** Where signed updates are published (this repository's GitHub Pages site,
  *  by .github/workflows/publish.yml). Must end with a slash. */
 constexpr char kUpdateBaseUrl[] = "https://grimmnorth.github.io/plane-radar/";
@@ -121,6 +121,8 @@ constexpr unsigned long kAdsbStaleAfterMs = 30000;
  *  is smooth. ~4 Hz = 250 ms (panel scanout caps at ~24 Hz; the full-frame
  *  recompose+present is the practical limit ~10-15 Hz). */
 constexpr unsigned long kRadarRedrawIntervalMs = 250;
+/** Faster redraw while the sweep line is on, so it moves smoothly. */
+constexpr unsigned long kRadarSweepRedrawIntervalMs = 100;
 /** The globe screen is mostly still, so it redraws less often. */
 constexpr unsigned long kGlobeRedrawIntervalMs = 500;
 /** Legacy scale unused — fetch uses radar::fetchRadiusKm() to screen edge. */

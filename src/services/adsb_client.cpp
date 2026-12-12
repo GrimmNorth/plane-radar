@@ -308,6 +308,21 @@ void init() {
 
 void setPollFn(PollFn fn) { s_poll_fn = fn; }
 
+namespace {
+volatile bool s_refresh_requested = false;
+}  // namespace
+
+void refreshNow() {
+  publish(nullptr, 0);  // the old spot's planes mean nothing at the new one
+  s_refresh_requested = true;
+}
+
+bool takeRefreshRequest() {
+  const bool requested = s_refresh_requested;
+  s_refresh_requested = false;
+  return requested;
+}
+
 size_t aircraftCount() { return s_aircraft_count; }
 
 void visitAircraft(VisitFn fn, void* ctx) {
