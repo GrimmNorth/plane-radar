@@ -1,5 +1,4 @@
-v4.3.0
-- Double-tap in plane info for a globe of the plane's route
-- Optional external button between D13 and GND, same gestures as BOOT
-- In plane info a single tap now waits a moment, so a double-tap isn't also a tap
-- Planes with data over 30 s old are dropped from the radar
+v4.3.1
+- Plane info: hold the button for a globe of the plane's route, let go to go back (replaces the double-tap from 4.3.0)
+- Tidier globe: lighter land dots, and the header fits the round edge
+- A single tap in plane info steps to the next plane straight away again

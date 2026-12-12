@@ -14,11 +14,6 @@ bool wifiBootButtonPressed();
 void bootButtonInit();
 /** Latched short tap (survives blocking HTTP/display work). */
 bool bootButtonConsumeTap();
-/** Latched double-tap: two quick taps (the first is not reported as a tap). */
-bool bootButtonConsumeDoubleTap();
-/** While true, a lone tap is only reported once the double-tap window has
- *  passed with no second tap (so a double-tap doesn't also count as a tap). */
-void bootButtonDeferTaps(bool defer);
 /** Latched hold: pressed for ~1-3 s, then let go (change range). */
 bool bootButtonConsumeHold();
 /** How long the button has been held so far (0 when it's up). */

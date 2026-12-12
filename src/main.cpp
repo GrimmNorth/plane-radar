@@ -95,13 +95,27 @@ void handleBootButton() {
   bootButtonPollLongPress();
 
   // While held: say what letting go will do, then count down to the reset.
+  // In plane info, holding shows the globe of the plane's route instead, for
+  // as long as the button is down.
   const unsigned long held = bootButtonHeldMs();
+  const bool holding = g_radar_visible && !g_asleep && !g_quiet_boot &&
+                       held >= config::kBootInfoHoldMs &&
+                       held < config::kBootResetHoldMs;
+  const bool globe = holding && ui::radarInfoActive();
+  if (ui::radarInfoGlobe() != globe) {
+    ui::radarInfoSetGlobe(globe);
+    redrawIfVisible();
+  }
+  if (globe) {
+    g_info_until_ms = millis() + kInfoIdleMs;  // don't time out while looking
+  }
   int hint = 0;
-  if (g_radar_visible && !g_asleep && held >= config::kBootInfoHoldMs &&
-      held < config::kBootResetHoldMs) {
-    hint = held < config::kBootInfoMaxMs
-               ? -1
-               : static_cast<int>((config::kBootResetHoldMs - held + 999UL) / 1000UL);
+  if (holding) {
+    if (held >= config::kBootInfoMaxMs) {
+      hint = static_cast<int>((config::kBootResetHoldMs - held + 999UL) / 1000UL);
+    } else if (!globe) {
+      hint = -1;
+    }
   }
   if (hint != g_hold_hint) {
     g_hold_hint = hint;
@@ -119,11 +133,10 @@ void handleBootButton() {
       g_last_night_check_ms = 0;
       return;
     }
-    // Hold: change the range, or leave plane info if it's open.
+    // Hold: change the range. (In plane info the hold showed the globe while
+    // it lasted; letting go just goes back to the card.)
     if (ui::radarInfoActive()) {
-      ui::radarInfoStop();
-      Serial.println("Plane info: off");
-      redrawIfVisible();
+      g_info_until_ms = millis() + kInfoIdleMs;
     } else {
       onRangeTap();
     }
@@ -134,31 +147,6 @@ void handleBootButton() {
       static_cast<long>(millis() - g_info_until_ms) >= 0) {
     ui::radarInfoStop();
     redrawIfVisible();
-  }
-
-  // In plane info a lone tap waits a moment so a double-tap isn't also a tap.
-  bootButtonDeferTaps(ui::radarInfoActive() && !g_asleep && !g_quiet_boot);
-
-  if (bootButtonConsumeDoubleTap()) {
-    if (g_quiet_boot) {
-      endQuietBoot(true);
-      return;
-    }
-    if (g_asleep) {
-      g_peek_until_ms = millis() + kNightPeekMs;
-      g_last_night_check_ms = 0;
-      return;
-    }
-    // Double-tap: flip the highlighted plane between the radar and the
-    // globe of its route (plane info opens first if it wasn't already).
-    if (!ui::radarInfoActive()) {
-      ui::radarInfoStart();
-      Serial.println("Plane info: on");
-    }
-    ui::radarInfoToggleGlobe();
-    g_info_until_ms = millis() + kInfoIdleMs;
-    redrawIfVisible();
-    return;
   }
 
   if (bootButtonConsumeTap()) {
@@ -299,7 +287,6 @@ void setup() {
 
   const bool online = wifiSetupConnect();
   bootButtonConsumeHold();  // a press during setup isn't a plane info request
-  bootButtonConsumeDoubleTap();
   if (g_quiet_boot) {
     if (online) {
       ui::radarDisplaySleep();  // dark again if the setup portal woke it

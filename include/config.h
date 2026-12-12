@@ -22,7 +22,7 @@ constexpr const char* kPortalApName = kBoardL ? "PlaneRadar-L-Setup" : "PlaneRad
 constexpr char kPortalIp[] = "192.168.4.1";
 /** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
 /** Shown in the boot log, the settings page status and the portal title. */
-constexpr char kFirmwareVersion[] = "4.3.0";
+constexpr char kFirmwareVersion[] = "4.3.1";
 /** Where signed updates are published (this repository's GitHub Pages site,
  *  by .github/workflows/publish.yml). Must end with a slash. */
 constexpr char kUpdateBaseUrl[] = "https://grimmnorth.github.io/plane-radar/";
@@ -62,8 +62,6 @@ constexpr unsigned long kBootInfoHoldMs = 800UL;
 constexpr unsigned long kBootInfoMaxMs = 3000UL;
 /** Ignore BOOT taps shorter than this (debounce). */
 constexpr unsigned long kBootTapMinMs = 40UL;
-/** Two taps whose releases are this close together are a double-tap. */
-constexpr unsigned long kDoubleTapMs = 400UL;
 
 // --- Display (SPI, VSPI pins) ---
 // Both radars use GPIO 18 (SCL) and 23 (SDA); the L's screen board orders

@@ -1604,7 +1604,7 @@ void sortBeyondDotsFarFirst(BeyondDotDrawItem* items, size_t count) {
 }
 
 // --- Route globe ---
-// A double-tap in plane info swaps the radar for a globe showing where the
+// Holding the button in plane info swaps the radar for a globe showing where the
 // highlighted plane is on its route: dotted land, the great-circle route
 // (solid where it has flown, dotted ahead), both airports and the plane. It
 // only shows once the route's airport positions are known; until then (or
@@ -1615,9 +1615,9 @@ namespace globe {
 
 constexpr float kDeg2Rad = 0.01745329252f;
 constexpr float kRad2Deg = 57.2957795f;
-constexpr int kWinR = radar::kSize * 335 / 1000;     // visible disc radius
+constexpr int kWinR = radar::kSize * 31 / 100;       // visible disc radius
 constexpr int kCx = radar::kCenterX;
-constexpr int kCy = radar::kSize * 475 / 1000;       // a little above centre
+constexpr int kCy = radar::kSize * 50 / 100;
 constexpr int kStep = radar::px(4);                  // land dot spacing
 constexpr int kK = kWinR / kStep + 1;                // lattice half-size
 constexpr int kSide = 2 * kK + 1;
@@ -1859,20 +1859,20 @@ int chordAt(int y, int margin) {
 void paint() {
   using radar::px;
   const uint16_t bg = radar::kColorBackground;
-  const uint16_t land_col = panelColor(90, 125, 160);
+  const uint16_t land_col = radar::kColorTrail;
   const uint16_t grat_col = panelColor(radar::kGridR * 6 / 10, radar::kGridG * 6 / 10,
                                        radar::kGridB * 6 / 10);
   s_draw->fillScreen(bg);
 
   // Land.
-  const int dot_r = std::max(1, px(1));
+  const int dot = std::max(2, px(2));  // about half the dot spacing
   for (int iy = -kK; iy <= kK; ++iy) {
     for (int ix = -kK; ix <= kK; ++ix) {
       const int cell = (iy + kK) * kSide + (ix + kK);
       if (!(s_c.land[cell >> 3] & (1u << (cell & 7)))) continue;
       const int x = kCx + ix * kStep + ((iy & 1) ? kStep / 2 : 0);
       const int y = kCy + iy * kStep;
-      s_draw->fillCircle(x, y, dot_r, land_col);
+      s_draw->fillRect(x - dot / 2, y - dot / 2, dot, dot, land_col);
     }
   }
 
@@ -1919,11 +1919,6 @@ void paint() {
     const int r = px(5);
     s_draw->fillCircle(x, y, r, radar::kColorLabel);
     s_draw->fillCircle(x, y, std::max(1, r - px(2)), bg);
-    float vx = static_cast<float>(x - (others[e][0] == kHidden ? kCx : others[e][0]));
-    float vy = static_cast<float>(y - (others[e][0] == kHidden ? kCy : others[e][1]));
-    const float len = std::max(1.0f, sqrtf(vx * vx + vy * vy));
-    s_draw->drawString(codes[e], x + static_cast<int>(vx / len * px(20)),
-                       y + static_cast<int>(vy / len * px(14)));
   }
 
   // The plane.
@@ -1933,14 +1928,28 @@ void paint() {
     drawFocusBrackets(s_f.plane_x, s_f.plane_y);
   }
 
+  // Airport codes last, on the far side of each ring from the route, so the
+  // plane's brackets don't cover them.
+  for (int e = 0; e < 2; ++e) {
+    if (ends[e][0] == kHidden) continue;
+    const float vx = static_cast<float>(ends[e][0] - (others[e][0] == kHidden ? kCx : others[e][0]));
+    const float vy = static_cast<float>(ends[e][1] - (others[e][0] == kHidden ? kCy : others[e][1]));
+    const float len = std::max(1.0f, sqrtf(vx * vx + vy * vy));
+    s_draw->drawString(codes[e], ends[e][0] + static_cast<int>(vx / len * px(20)),
+                       ends[e][1] + static_cast<int>(vy / len * px(14)));
+  }
+
   // Header: flag and callsign, as on the info card.
   {
     const lgfx::GFXfont* big = &fonts::FreeSansBold12pt7b;
-    const int y = radar::kSize * 85 / 1000;
+    const int y = radar::kSize * 125 / 1000;
     const int call_w = crispTextWidth(s_f.callsign, big);
-    const int badge_w = s_f.flag != nullptr ? flags::kFlagW + px(8) : 0;
+    const bool flag_fits =
+        flags::kFlagW + px(8) + call_w <= chordAt(y - px(9), px(4));
+    const bool show_flag = s_f.flag != nullptr && flag_fits;
+    const int badge_w = show_flag ? flags::kFlagW + px(8) : 0;
     int x = radar::kCenterX - (badge_w + call_w) / 2;
-    if (s_f.flag != nullptr) {
+    if (show_flag) {
       const int fy = y - flags::kFlagH / 2;
       s_draw->pushImage(x, fy, flags::kFlagW, flags::kFlagH,
                         reinterpret_cast<const lgfx::rgb332_t*>(s_f.flag));
@@ -2119,7 +2128,7 @@ void drawAircraft() {
     }
   }
 
-  // Double-tapped globe view: replaces the radar while the route is known.
+  // Held-button globe view: replaces the radar while the route is known.
   if (s_info_active && s_globe_wanted && s_info_index >= 0 &&
       drawRouteGlobe(planes[s_info_index], base_ms)) {
     return;
@@ -2460,7 +2469,9 @@ void radarInfoStop() {
   s_globe_wanted = false;
 }
 
-void radarInfoToggleGlobe() { s_globe_wanted = !s_globe_wanted; }
+void radarInfoSetGlobe(bool on) { s_globe_wanted = on; }
+
+bool radarInfoGlobe() { return s_globe_wanted; }
 
 bool radarInfoActive() { return s_info_active; }
 
