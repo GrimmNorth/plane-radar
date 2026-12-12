@@ -585,11 +585,145 @@ void drawRotorcraft(int cx, int cy, float heading_deg, uint16_t color) {
   s_draw->drawWideLine(cx, cy, tip_x, tip_y, radar::pxf(1.0f), color);
 }
 
-enum class SymbolKind : uint8_t { kNormal, kLight, kHeavy, kRotor };
+// Arrow styles first, then the plane shapes (kAirliner and later).
+enum class SymbolKind : uint8_t {
+  kNormal, kLight, kHeavy, kRotor,
+  kAirliner, kWidebody, kFourEngine, kTurboprop, kSmallJet, kLightProp, kFast,
+  kGlider,
+};
+
+// --- Plane shapes: a few convex polygons per type, nose up, in units of about
+// a pixel on the 240 px screen. Right half only where `mirror` is set. ---
+struct IconPoly {
+  uint8_t n;
+  bool mirror;
+  float p[6][2];
+};
+struct IconDef {
+  const IconPoly* polys;
+  uint8_t count;
+  float nose;   // distance from the centre to the nose tip, in the same units
+  float scale;  // relative size
+};
+
+constexpr IconPoly kAirlinerPolys[] = {
+    {6, false, {{0, -9}, {1.4f, -6.5f}, {1.4f, 6.5f}, {0, 9}, {-1.4f, 6.5f}, {-1.4f, -6.5f}}},
+    {4, true, {{1, -1.5f}, {9, 3.5f}, {9, 5.2f}, {1, 3.2f}}},
+    {4, true, {{1, 6.2f}, {4.2f, 9.2f}, {4.2f, 10.4f}, {1, 8.6f}}},
+};
+constexpr IconPoly kFourEnginePolys[] = {
+    {6, false, {{0, -10.5f}, {1.6f, -7.5f}, {1.6f, 7.5f}, {0, 10.5f}, {-1.6f, 7.5f}, {-1.6f, -7.5f}}},
+    {4, true, {{1, -2.5f}, {10.5f, 4}, {10.5f, 5.8f}, {1, 3.6f}}},
+    {4, true, {{1, 7}, {4.4f, 10}, {4.4f, 11.2f}, {1, 9.4f}}},
+    {4, true, {{4.2f, 0.3f}, {5.4f, 0.3f}, {5.4f, 2.6f}, {4.2f, 2.6f}}},
+    {4, true, {{7.6f, 2.2f}, {8.8f, 2.2f}, {8.8f, 4.5f}, {7.6f, 4.5f}}},
+};
+constexpr IconPoly kTurbopropPolys[] = {
+    {6, false, {{0, -8}, {1.3f, -6}, {1.3f, 6}, {0, 8.5f}, {-1.3f, 6}, {-1.3f, -6}}},
+    {4, true, {{1, -2.2f}, {10, -2.2f}, {10, -0.2f}, {1, 0.6f}}},
+    {4, true, {{4.6f, -4}, {5.8f, -4}, {5.8f, -1.5f}, {4.6f, -1.5f}}},
+    {4, true, {{1, 5.6f}, {4, 5.8f}, {4, 7.2f}, {1, 7.2f}}},
+};
+constexpr IconPoly kSmallJetPolys[] = {
+    {6, false, {{0, -8}, {1.2f, -5.5f}, {1.2f, 6}, {0, 8.5f}, {-1.2f, 6}, {-1.2f, -5.5f}}},
+    {4, true, {{1, 0}, {7, 4.6f}, {7, 5.8f}, {1, 3.4f}}},
+    {4, true, {{1, 5.8f}, {3.2f, 7.8f}, {3.2f, 8.8f}, {1, 7.8f}}},
+};
+constexpr IconPoly kLightPropPolys[] = {
+    {6, false, {{0, -6}, {1.3f, -4}, {1.1f, 5}, {0, 7}, {-1.1f, 5}, {-1.3f, -4}}},
+    {4, true, {{1, -3}, {9, -3}, {9, -0.8f}, {1, 0.6f}}},
+    {4, true, {{1, 5}, {3.6f, 5.4f}, {3.6f, 6.8f}, {1, 6.6f}}},
+};
+constexpr IconPoly kFastPolys[] = {
+    {6, false, {{0, -10}, {1.1f, -6}, {1.4f, 5}, {0, 8}, {-1.4f, 5}, {-1.1f, -6}}},
+    {4, true, {{1, -1}, {7, 6.5f}, {7, 7.5f}, {1.3f, 6}}},
+    {4, true, {{1, 5.5f}, {3, 7.8f}, {3, 8.6f}, {1, 7.8f}}},
+};
+constexpr IconPoly kGliderPolys[] = {
+    {6, false, {{0, -5}, {0.9f, -3}, {0.9f, 6}, {0, 7}, {-0.9f, 6}, {-0.9f, -3}}},
+    {4, true, {{1, -2}, {12, -1.4f}, {12, 0.3f}, {1, 0.8f}}},
+    {4, true, {{0.8f, 5.6f}, {3.4f, 5.8f}, {3.4f, 6.8f}, {0.8f, 6.8f}}},
+};
+
+#define PR_ICON(arr, nose, scale) {arr, sizeof(arr) / sizeof(arr[0]), nose, scale}
+// Index = SymbolKind - kAirliner. Overall size 0.8 is applied when drawing.
+constexpr IconDef kIcons[] = {
+    PR_ICON(kAirlinerPolys, 9.0f, 1.0f),    // kAirliner
+    PR_ICON(kAirlinerPolys, 9.0f, 1.25f),   // kWidebody
+    PR_ICON(kFourEnginePolys, 10.5f, 1.0f), // kFourEngine
+    PR_ICON(kTurbopropPolys, 8.0f, 1.0f),   // kTurboprop
+    PR_ICON(kSmallJetPolys, 8.0f, 1.0f),    // kSmallJet
+    PR_ICON(kLightPropPolys, 6.0f, 0.8f),   // kLightProp
+    PR_ICON(kFastPolys, 10.0f, 1.0f),       // kFast
+    PR_ICON(kGliderPolys, 5.0f, 0.9f),      // kGlider
+};
+#undef PR_ICON
+
+constexpr float kIconBaseScale = 0.8f;
+
+bool isPlaneKind(SymbolKind kind) { return kind >= SymbolKind::kAirliner; }
+
+const IconDef& iconFor(SymbolKind kind) {
+  return kIcons[static_cast<int>(kind) - static_cast<int>(SymbolKind::kAirliner)];
+}
+
+/** Pixels per icon unit for this shape on this screen. */
+float iconUnit(const IconDef& def) { return kIconBaseScale * def.scale * radar::pxf(1.0f); }
+
+// ICAO type codes that pick a shape (the rest fall back to the category).
+constexpr const char* kFourEngineTypes[] = {
+    "B741", "B742", "B743", "B744", "B748", "A388", "A342", "A343", "A345",
+    "A346", "A124", "A225", "IL96", "C17",  "C5M",  "B703", "B720", "DC85",
+    "DC86", "DC87", "B461", "B462", "B463", "K35R", "B52",  "E3TF", "A400"};
+constexpr const char* kTurbopropTypes[] = {
+    "AT43", "AT44", "AT45", "AT46", "AT72", "AT73", "AT75", "AT76", "DH8A",
+    "DH8B", "DH8C", "DH8D", "SF34", "SB20", "JS31", "JS32", "JS41", "B190",
+    "BE20", "BE9L", "BE99", "C208", "PC12", "E120", "F50",  "F27",  "L410",
+    "D328", "AN26", "AN24", "AN32", "SH36", "SH33", "DHC6", "DHC7", "C130",
+    "C30J", "P180", "TBM7", "TBM8", "TBM9", "AC90", "B350", "SW4",  "DH2T"};
+constexpr const char* kFastTypes[] = {
+    "F16",  "F15",  "F18",  "F18H", "F18S", "F35",  "F22",  "EUFI", "TORN",
+    "JAGR", "RFAL", "MIR2", "F4",   "F5",   "A10",  "HAWK", "T38",  "M346"};
+constexpr const char* kSmallJetTypes[] = {
+    "C25A", "C25B", "C25C", "C25M", "C510", "C525", "C550", "C560", "C56X",
+    "C680", "C68A", "C700", "C750", "E50P", "E55P", "E545", "E550", "GLF2",
+    "GLF3", "GLF4", "GLF5", "GLF6", "FA10", "FA20", "FA50", "FA7X", "FA8X",
+    "F2TH", "F900", "CL30", "CL35", "CL60", "LJ35", "LJ45", "LJ60", "LJ75",
+    "H25B", "H25C", "ASTR", "G150", "G280", "PRM1", "SF50", "EA50", "HDJT",
+    "BE40", "C650", "GALX", "GLEX"};
+
+template <size_t N>
+bool typeIn(const char* type, const char* const (&list)[N]) {
+  if (type[0] == '\0') return false;
+  for (size_t i = 0; i < N; ++i) {
+    if (strncmp(type, list[i], 4) == 0) return true;
+  }
+  return false;
+}
 
 SymbolKind symbolFor(const services::adsb::Aircraft& plane) {
-  if (!radar::settings().symbols) return SymbolKind::kNormal;
   const char* c = plane.category;
+  if (radar::settings().plane_style == 1) {
+    if (!radar::settings().symbols) return SymbolKind::kAirliner;
+    if (c[0] == 'A' && c[1] == '7') return SymbolKind::kRotor;
+    if (c[0] == 'B') {
+      if (c[1] == '1') return SymbolKind::kGlider;
+      if (c[1] == '4') return SymbolKind::kLightProp;  // ultralight
+      return SymbolKind::kLight;  // balloon, parachutist, drone: small arrow
+    }
+    if (typeIn(plane.type, kFourEngineTypes)) return SymbolKind::kFourEngine;
+    if (typeIn(plane.type, kTurbopropTypes)) return SymbolKind::kTurboprop;
+    if (typeIn(plane.type, kFastTypes)) return SymbolKind::kFast;
+    if (typeIn(plane.type, kSmallJetTypes)) return SymbolKind::kSmallJet;
+    if (c[0] == 'A') {
+      if (c[1] == '1') return SymbolKind::kLightProp;
+      if (c[1] == '2') return SymbolKind::kSmallJet;
+      if (c[1] == '5') return SymbolKind::kWidebody;
+      if (c[1] == '6') return SymbolKind::kFast;
+    }
+    return SymbolKind::kAirliner;
+  }
+  if (!radar::settings().symbols) return SymbolKind::kNormal;
   if (c[0] == 'A' && c[1] == '7') return SymbolKind::kRotor;
   if (c[0] == 'A' && c[1] == '5') return SymbolKind::kHeavy;
   if ((c[0] == 'A' && c[1] == '1') ||
@@ -599,7 +733,13 @@ SymbolKind symbolFor(const services::adsb::Aircraft& plane) {
   return SymbolKind::kNormal;
 }
 
+/** Size factor for the speed line's start (the nose tip): the arrow scale,
+ *  or for plane shapes the factor that puts it at the icon's nose. */
 float symbolScale(SymbolKind kind) {
+  if (isPlaneKind(kind)) {
+    const IconDef& def = iconFor(kind);
+    return def.nose * iconUnit(def) / static_cast<float>(radar::kAircraftNoseLenPx);
+  }
   switch (kind) {
     case SymbolKind::kLight: return radar::kLightAircraftScale;
     case SymbolKind::kHeavy: return radar::kHeavyAircraftScale;
@@ -607,10 +747,39 @@ float symbolScale(SymbolKind kind) {
   }
 }
 
+void drawPlaneIcon(int cx, int cy, float heading_deg, uint16_t color,
+                   SymbolKind kind) {
+  constexpr float kDegToRad = 0.01745329252f;
+  const IconDef& def = iconFor(kind);
+  const float u = iconUnit(def);
+  const float rad = heading_deg * kDegToRad;
+  const float c = cosf(rad);
+  const float sn = sinf(rad);
+  auto place = [&](float x, float y, int* ox, int* oy) {
+    *ox = cx + static_cast<int>(lroundf((x * c - y * sn) * u));
+    *oy = cy + static_cast<int>(lroundf((x * sn + y * c) * u));
+  };
+  for (uint8_t k = 0; k < def.count; ++k) {
+    const IconPoly& poly = def.polys[k];
+    for (int side = 0; side < (poly.mirror ? 2 : 1); ++side) {
+      const float sx = side == 0 ? 1.0f : -1.0f;
+      int x0, y0, x1, y1, x2, y2;
+      place(poly.p[0][0] * sx, poly.p[0][1], &x0, &y0);
+      for (uint8_t i = 1; i + 1 < poly.n; ++i) {
+        place(poly.p[i][0] * sx, poly.p[i][1], &x1, &y1);
+        place(poly.p[i + 1][0] * sx, poly.p[i + 1][1], &x2, &y2);
+        s_draw->fillTriangle(x0, y0, x1, y1, x2, y2, color);
+      }
+    }
+  }
+}
+
 void drawAircraftSymbol(int cx, int cy, float heading_deg, uint16_t color,
                         SymbolKind kind) {
   if (kind == SymbolKind::kRotor) {
     drawRotorcraft(cx, cy, heading_deg, color);
+  } else if (isPlaneKind(kind)) {
+    drawPlaneIcon(cx, cy, heading_deg, color, kind);
   } else {
     drawHeadingTriangle(cx, cy, heading_deg, color, symbolScale(kind));
   }
@@ -1247,6 +1416,14 @@ bool routeMismatch(const services::adsb::Aircraft& p,
   return via - route > 100.0f + 0.1f * route;
 }
 
+/** `base` followed by 0-3 dots that cycle (padded with spaces to a fixed
+ *  width, so centred text doesn't shift): shows a lookup is in progress. */
+const char* withBusyDots(const char* base, char* buf, size_t len) {
+  const int n = static_cast<int>((millis() / 350UL) % 4UL);
+  snprintf(buf, len, "%s%.*s%.*s", base, n, "...", 3 - n, "   ");
+  return buf;
+}
+
 /** Shorten `buf` with ".." until it fits `max_w` in the current font. */
 void fitText(char* buf, int max_w) {
   size_t len = strlen(buf);
@@ -1437,7 +1614,9 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   if (found && det.airline[0] != '\0') {
     textRow(det.airline, radar::kColorLabel);
   } else if (det_state == services::routes::DetailState::kPending) {
-    textRow("Looking up route...", radar::kColorTagType);
+    char busy[32];
+    textRow(withBusyDots("Looking up route", busy, sizeof(busy)),
+            radar::kColorTagType);
   } else if (showAsMilitary(p)) {
     textRow("Military", radar::kColorWatch);
   }
@@ -1572,9 +1751,10 @@ void drawGlobeNote() {
   using radar::px;
   const char* l1 = "No route";
   const char* l2 = "for this plane";
+  char busy[24];
   if (s_globe_note == 1) {
     l1 = "Looking up";
-    l2 = "route...";
+    l2 = withBusyDots("route", busy, sizeof(busy));
   } else if (s_globe_note == 3) {
     l1 = "Local flight";
     l2 = "no route to show";

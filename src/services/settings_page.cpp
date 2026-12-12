@@ -586,8 +586,10 @@ void handleGet() {
     }
     p.selectEnd();
   } else {
-    p.sectionStart("Night mode", "Turns the screen off overnight. A button tap "
-                                 "wakes it for a minute.");
+    p.sectionStart("Night mode",
+                   "This screen can't dim, so night mode switches it fully off "
+                   "(from sunset in winter afternoons, if that option is on). "
+                   "A button press wakes it for a minute.");
     p.checkbox("night", "Turn the screen off at night", s.night);
   }
   p.checkbox("night_sun", "From sunset to sunrise", s.night_sun,
@@ -623,8 +625,13 @@ void handleGet() {
              "high");
   p.checkbox("trails", "Trails", s.trails,
              "A short line showing where each aircraft has been");
+  p.selectStart("plane_style", "Aircraft style");
+  p.option(0, "Arrows", s.plane_style);
+  p.option(1, "Planes", s.plane_style);
+  p.selectEnd();
   p.checkbox("symbols", "Aircraft type symbols", s.symbols,
-             "Helicopters as rotors, light aircraft smaller, heavies larger");
+             "Helicopters as rotors, light aircraft smaller, heavies larger. "
+             "With Planes, each type gets its own shape");
   p.checkbox("focus", "Highlight the nearest aircraft", s.focus,
              "Brackets plus its speed");
   p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
@@ -712,11 +719,20 @@ void handleGet() {
         "e.target.value='';if(!f)return;"
         "try{const b=JSON.parse(await f.text());"
         "if(b._format!=='plane-radar-settings')throw 0;"
-        "if(!confirm('Replace the current settings with this backup?'))return;"
         // Start from the current settings so a backup from an older version
         // keeps today's values for anything it doesn't mention.
         "const cur=await(await fetch('/radar/backup.json',{cache:'no-store'}))"
-        ".json(),all=Object.assign(cur,b),q=new URLSearchParams();"
+        ".json(),x=b._model&&cur._model&&b._model!==cur._model;"
+        // A backup from the other screen size: keep this radar's own
+        // screen-specific settings (the S can't dim, the L has a backlight).
+        "if(!confirm(x?'This backup is from the '+b._model+' radar. Night "
+        "mode, brightness, screen position and text size keep this radar\\'s "
+        "own values; everything else is replaced. Continue?':"
+        "'Replace the current settings with this backup?'))return;"
+        "if(x)for(const k of['night','night_start','night_end','night_sun',"
+        "'night_dim','brightness','shift_x','shift_y','rotate_deg','text_scale'])"
+        "delete b[k];"
+        "const all=Object.assign(cur,b),q=new URLSearchParams();"
         "for(const[k,v]of Object.entries(all)){if(k[0]==='_'||v===false)continue;"
         "q.append(k,v===true?'on':String(v))}"
         "const r=await fetch('/radar',{method:'POST',body:q});"
@@ -834,6 +850,7 @@ void handlePost() {
   s.alt_colours = srv.hasArg("alt_colours");
   s.trails = srv.hasArg("trails");
   s.symbols = srv.hasArg("symbols");
+  s.plane_style = static_cast<uint8_t>(argLong(srv, "plane_style", s.plane_style) == 1 ? 1 : 0);
   s.focus = srv.hasArg("focus");
   s.idle_clock = srv.hasArg("clock");
   s.mil = srv.hasArg("mil");
@@ -931,18 +948,19 @@ void handleBackup() {
                  "attachment; filename=\"plane-radar-settings.json\"");
   Page p(srv);
   p.begin("application/json");
-  p.printf("{\n\"_format\":\"plane-radar-settings\",\"_firmware\":\"%s\",\n",
-           config::kFirmwareVersion);
+  p.printf("{\n\"_format\":\"plane-radar-settings\",\"_firmware\":\"%s\","
+           "\"_model\":\"%s\",\n",
+           config::kFirmwareVersion, config::kBoardL ? "L" : "S");
   p.printf("\"lat\":\"%.6f\",\"lon\":\"%.6f\",\"range\":%u,\"units\":%d,"
            "\"runways\":%s,\n",
            services::location::lat(), services::location::lon(),
            static_cast<unsigned>(ui::radar::rangeIndex()),
            ui::radar::useMiles() ? 1 : 0, b(ui::radar::showRunways()));
   p.printf("\"facing\":%u,\"max_alt\":%ld,\"alt_colours\":%s,\"trails\":%s,"
-           "\"symbols\":%s,\"focus\":%s,\"clock\":%s,\"idle_stats\":%s,"
+           "\"symbols\":%s,\"plane_style\":%u,\"focus\":%s,\"clock\":%s,\"idle_stats\":%s,"
            "\"climb\":%s,\"sweep\":%s,\n",
            s.facing, static_cast<long>(s.max_alt_ft), b(s.alt_colours),
-           b(s.trails), b(s.symbols), b(s.focus), b(s.idle_clock),
+           b(s.trails), b(s.symbols), s.plane_style, b(s.focus), b(s.idle_clock),
            b(s.idle_stats), b(s.climb_arrows), b(s.sweep));
   p.printf("\"shift_x\":%d,\"shift_y\":%d,\"rotate_deg\":%d,", s.shift_x,
            s.shift_y, s.rotate_deg);

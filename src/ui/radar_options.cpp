@@ -47,6 +47,7 @@ void readString(Preferences& p, const char* key, char* out, size_t len) {
 
 void sanitize(Settings& s) {
   if (s.facing > 3) s.facing = 0;
+  if (s.plane_style > 1) s.plane_style = 0;
   if (s.max_alt_ft < 0 || s.max_alt_ft > 60000) s.max_alt_ft = 0;
   if (s.overhead_km > 10) s.overhead_km = 0;
   if (s.night_start > 23) s.night_start = 23;
@@ -93,6 +94,7 @@ void optionsInit() {
     s.alt_colours = p.getBool("altCol", s.alt_colours);
     s.trails = p.getBool("trails", s.trails);
     s.symbols = p.getBool("symbols", s.symbols);
+    s.plane_style = p.getUChar("planeStyle", s.plane_style);
     s.focus = p.getBool("focus", s.focus);
     s.idle_clock = p.getBool("clock", s.idle_clock);
     s.emergency = p.getBool("emerg", s.emergency);
@@ -162,6 +164,7 @@ void saveSettings(const Settings& in) {
     p.putBool("altCol", s.alt_colours);
     p.putBool("trails", s.trails);
     p.putBool("symbols", s.symbols);
+    p.putUChar("planeStyle", s.plane_style);
     p.putBool("focus", s.focus);
     p.putBool("clock", s.idle_clock);
     p.putBool("emerg", s.emergency);

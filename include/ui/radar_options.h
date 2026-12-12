@@ -52,6 +52,8 @@ struct Settings {
   bool trails = false;
   /** Different symbols for helicopters, light aircraft and heavies. */
   bool symbols = true;
+  /** Aircraft drawn as 0 = arrows, 1 = plane shapes (by type). */
+  uint8_t plane_style = 0;
   /** Brackets around the nearest (or tapped-to) aircraft, with its speed. */
   bool focus = true;
   /** Show a clock when nothing is inside the rings. */
