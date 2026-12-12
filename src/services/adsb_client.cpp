@@ -87,7 +87,8 @@ int performGetWithPoll(HTTPClient& http) {
   const unsigned long deadline = millis() + kRequestTimeoutMs;
   // A failed TLS connect (e.g. no memory) also reports "refused"; retrying
   // in a tight loop just churns the heap, so try a few times, spaced out.
-  for (int attempt = 0; attempt < 3 && millis() < deadline; ++attempt) {
+  for (int attempt = 0; attempt < 3 && static_cast<long>(millis() - deadline) < 0;
+       ++attempt) {
     pollNetwork();
     const int code = http.GET();
     if (code > 0) {
@@ -133,7 +134,7 @@ class PollingSocketSource {
   bool refill() {
     pos_ = 0;
     len_ = 0;
-    while (millis() < deadline_) {
+    while (static_cast<long>(millis() - deadline_) < 0) {
       pollNetwork();
       const int available = stream_->available();
       if (available > 0) {

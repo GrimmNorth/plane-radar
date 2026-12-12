@@ -48,6 +48,10 @@ constexpr unsigned long kWifiReconnectIntervalMs = 15000;
 
 // --- BOOT button (active LOW) ---
 constexpr gpio_num_t kBootPin = GPIO_NUM_0;   // the DevKit's BOOT button
+// Optional external button: any momentary switch between this pin and GND
+// (no resistor needed) works exactly like BOOT. D13 sits next to a GND pin on
+// the EN/VIN header (2nd and 3rd pin up from the USB end). Leave the switch off and it does nothing.
+constexpr gpio_num_t kExtButtonPin = GPIO_NUM_13;
 // Held this long: wipe WiFi and settings. Long, so a slow plane info press
 // can't get there by accident; a countdown shows from kBootInfoMaxMs.
 constexpr unsigned long kBootResetHoldMs = 10000UL;
@@ -58,6 +62,8 @@ constexpr unsigned long kBootInfoHoldMs = 800UL;
 constexpr unsigned long kBootInfoMaxMs = 3000UL;
 /** Ignore BOOT taps shorter than this (debounce). */
 constexpr unsigned long kBootTapMinMs = 40UL;
+/** Two taps whose releases are this close together are a double-tap. */
+constexpr unsigned long kDoubleTapMs = 400UL;
 
 // --- Display (SPI, VSPI pins) ---
 // Both radars use GPIO 18 (SCL) and 23 (SDA); the L's screen board orders
@@ -108,6 +114,9 @@ constexpr double kDefaultRadarLon = 4.9041;
 
 /** Poll adsb.fi (API public limit: 1 req/s). */
 constexpr unsigned long kAdsbFetchIntervalMs = 5000;
+/** No successful fetch for this long (feed or network down): the radar shows
+ *  an empty scope instead of planes dead-reckoned ever further from reality. */
+constexpr unsigned long kAdsbStaleAfterMs = 30000;
 /** Redraw cadence; aircraft are dead-reckoned along their track/speed so motion
  *  is smooth. ~4 Hz = 250 ms (panel scanout caps at ~24 Hz; the full-frame
  *  recompose+present is the practical limit ~10-15 Hz). */

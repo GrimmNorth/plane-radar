@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "config.h"
+#include "data/land_mask.h"
 #include "hardware/display.h"
 #include "hardware/display_font.h"
 #include "services/adsb_client.h"
@@ -1602,6 +1603,407 @@ void sortBeyondDotsFarFirst(BeyondDotDrawItem* items, size_t count) {
   }
 }
 
+// --- Route globe ---
+// A double-tap in plane info swaps the radar for a globe showing where the
+// highlighted plane is on its route: dotted land, the great-circle route
+// (solid where it has flown, dotted ahead), both airports and the plane. It
+// only shows once the route's airport positions are known; until then (or
+// for planes without a route) the normal radar and card stay up.
+bool s_globe_wanted = false;
+
+namespace globe {
+
+constexpr float kDeg2Rad = 0.01745329252f;
+constexpr float kRad2Deg = 57.2957795f;
+constexpr int kWinR = radar::kSize * 335 / 1000;     // visible disc radius
+constexpr int kCx = radar::kCenterX;
+constexpr int kCy = radar::kSize * 475 / 1000;       // a little above centre
+constexpr int kStep = radar::px(4);                  // land dot spacing
+constexpr int kK = kWinR / kStep + 1;                // lattice half-size
+constexpr int kSide = 2 * kK + 1;
+constexpr int kRoutePts = 48;
+constexpr int kLatLines = 5;                         // -60..60 every 30
+constexpr int kLatPts = 46;                          // -180..180 every 8
+constexpr int kLonLines = 12;                        // every 30 degrees
+constexpr int kLonPts = 19;                          // -90..90 every 10
+constexpr int kGratPts = kLatLines * kLatPts + kLonLines * kLonPts;
+constexpr int16_t kHidden = INT16_MIN;               // x of an unseen point
+
+// Everything that only depends on the route, built once per route.
+struct Cache {
+  bool valid = false;
+  float key[4] = {};
+  float s0 = 0.0f;   // sin / cos of the latitude at the middle of the route
+  float c0 = 1.0f;
+  float lam0 = 0.0f; // longitude there (rad)
+  float rg = 1.0f;   // globe radius on screen (px)
+  uint8_t land[(kSide * kSide + 7) / 8] = {};
+  int16_t route[kRoutePts + 1][2] = {};
+  int16_t grat[kGratPts][2] = {};
+};
+Cache s_c;
+
+// Per-frame values (the plane moves; the route doesn't).
+struct Frame {
+  bool ok = false;
+  services::routes::Details det = {};
+  char callsign[9] = "";
+  uint16_t plane_color = 0;
+  const uint8_t* flag = nullptr;
+  bool plane_vis = false;
+  int plane_x = 0;
+  int plane_y = 0;
+  int split = 0;     // route points up to here are "flown"
+  char dist[16] = "";
+};
+Frame s_f;
+
+/** Screen position of a point (radians); false when it is on the far side. */
+bool project(float lat, float lon, int16_t* x, int16_t* y) {
+  const float dl = lon - s_c.lam0;
+  const float sl = sinf(lat);
+  const float cl = cosf(lat);
+  const float cd = cosf(dl);
+  const float c = s_c.s0 * sl + s_c.c0 * cl * cd;
+  if (c <= 0.0f) {
+    *x = kHidden;
+    *y = 0;
+    return false;
+  }
+  *x = static_cast<int16_t>(lroundf(kCx + s_c.rg * cl * sinf(dl)));
+  *y = static_cast<int16_t>(lroundf(kCy - s_c.rg * (s_c.c0 * sl - s_c.s0 * cl * cd)));
+  return true;
+}
+
+/** Build the per-route cache. False when the two ends are the same place or
+ *  opposite sides of the world. */
+bool build(float la1, float lo1, float la2, float lo2) {
+  const float p1 = la1 * kDeg2Rad, l1 = lo1 * kDeg2Rad;
+  const float p2 = la2 * kDeg2Rad, l2 = lo2 * kDeg2Rad;
+  const float ax = cosf(p1) * cosf(l1), ay = cosf(p1) * sinf(l1), az = sinf(p1);
+  const float bx = cosf(p2) * cosf(l2), by = cosf(p2) * sinf(l2), bz = sinf(p2);
+  const float dot = std::max(-1.0f, std::min(1.0f, ax * bx + ay * by + az * bz));
+  const float d = acosf(dot);
+  if (d < 0.005f || d > 3.10f) return false;
+  const float sd = sinf(d);
+  auto slerp = [&](float t, float* x, float* y, float* z) {
+    const float a = sinf((1.0f - t) * d) / sd;
+    const float b = sinf(t * d) / sd;
+    *x = a * ax + b * bx;
+    *y = a * ay + b * by;
+    *z = a * az + b * bz;
+  };
+
+  float mx, my, mz;
+  slerp(0.5f, &mx, &my, &mz);
+  s_c.s0 = std::max(-1.0f, std::min(1.0f, mz));
+  s_c.c0 = sqrtf(std::max(0.0f, 1.0f - s_c.s0 * s_c.s0));
+  s_c.lam0 = atan2f(my, mx);
+  // Zoom so the route fills a good part of the disc, never less than the
+  // whole hemisphere and never so much that the land bitmap goes blocky.
+  const float gr = std::max(1.0f, std::min(2.3f, 0.8f / sinf(std::min(d * 0.5f, 1.2f))));
+  s_c.rg = kWinR * gr;
+
+  // Land dots on a staggered lattice of screen positions.
+  memset(s_c.land, 0, sizeof(s_c.land));
+  const float lim = static_cast<float>(kWinR - 2) * (kWinR - 2);
+  for (int iy = -kK; iy <= kK; ++iy) {
+    for (int ix = -kK; ix <= kK; ++ix) {
+      const float x = ix * kStep + ((iy & 1) ? kStep * 0.5f : 0.0f);
+      const float y = static_cast<float>(iy * kStep);
+      if (x * x + y * y > lim) continue;
+      const float u = x / s_c.rg;
+      const float w = -y / s_c.rg;
+      const float r2 = u * u + w * w;
+      if (r2 >= 1.0f) continue;
+      const float z = sqrtf(1.0f - r2);
+      const float lat = asinf(std::max(-1.0f, std::min(1.0f, z * s_c.s0 + w * s_c.c0)));
+      const float lon = s_c.lam0 + atan2f(u, z * s_c.c0 - w * s_c.s0);
+      if (data::land::isLand(lat * kRad2Deg, lon * kRad2Deg)) {
+        const int cell = (iy + kK) * kSide + (ix + kK);
+        s_c.land[cell >> 3] |= static_cast<uint8_t>(1u << (cell & 7));
+      }
+    }
+  }
+
+  for (int i = 0; i <= kRoutePts; ++i) {
+    float x, y, z;
+    slerp(static_cast<float>(i) / kRoutePts, &x, &y, &z);
+    project(asinf(std::max(-1.0f, std::min(1.0f, z))), atan2f(y, x),
+            &s_c.route[i][0], &s_c.route[i][1]);
+  }
+
+  int n = 0;
+  for (int l = 0; l < kLatLines; ++l) {
+    const float lat = (-60 + 30 * l) * kDeg2Rad;
+    for (int i = 0; i < kLatPts; ++i, ++n) {
+      project(lat, (-180 + 8 * i) * kDeg2Rad, &s_c.grat[n][0], &s_c.grat[n][1]);
+    }
+  }
+  for (int l = 0; l < kLonLines; ++l) {
+    const float lon = (-180 + 30 * l) * kDeg2Rad;
+    for (int i = 0; i < kLonPts; ++i, ++n) {
+      project((-90 + 10 * i) * kDeg2Rad, lon, &s_c.grat[n][0], &s_c.grat[n][1]);
+    }
+  }
+  s_c.key[0] = la1;
+  s_c.key[1] = lo1;
+  s_c.key[2] = la2;
+  s_c.key[3] = lo2;
+  s_c.valid = true;
+  return true;
+}
+
+/** Great-circle distance in km. */
+float distanceKm(float la1, float lo1, float la2, float lo2) {
+  const float p1 = la1 * kDeg2Rad, p2 = la2 * kDeg2Rad;
+  const float dp = p2 - p1, dl = (lo2 - lo1) * kDeg2Rad;
+  const float a = sinf(dp / 2) * sinf(dp / 2) +
+                  cosf(p1) * cosf(p2) * sinf(dl / 2) * sinf(dl / 2);
+  return 12742.0f * asinf(std::min(1.0f, sqrtf(a)));
+}
+
+/** Once per frame: details, route cache, plane position. True when the
+ *  globe can be drawn for this plane. */
+bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
+  s_f.ok = false;
+  if (!looksLikeAirlineCallsign(p)) return false;
+  if (services::routes::details(p.callsign, &s_f.det) !=
+          services::routes::DetailState::kFound ||
+      !s_f.det.has_coords) {
+    return false;
+  }
+  const services::routes::Details& d = s_f.det;
+  const float key[4] = {d.from_lat, d.from_lon, d.to_lat, d.to_lon};
+  if (!s_c.valid || memcmp(key, s_c.key, sizeof(key)) != 0) {
+    s_c.valid = false;
+    if (!build(d.from_lat, d.from_lon, d.to_lat, d.to_lon)) return false;
+  }
+
+  strncpy(s_f.callsign, p.callsign, sizeof(s_f.callsign) - 1);
+  s_f.callsign[sizeof(s_f.callsign) - 1] = '\0';
+  s_f.plane_color = aircraftColor(p);
+  s_f.flag = flags::flagForHex(p.hex);
+
+  float lat = 0.0f;
+  float lon = 0.0f;
+  extrapolatedLatLon(p, base_ms, &lat, &lon);
+  int16_t x = 0, y = 0;
+  s_f.plane_vis = project(lat * kDeg2Rad, lon * kDeg2Rad, &x, &y);
+  s_f.plane_x = x;
+  s_f.plane_y = y;
+  const int dx0 = x - kCx, dy0 = y - kCy;
+  if (dx0 * dx0 + dy0 * dy0 > kWinR * kWinR) s_f.plane_vis = false;
+
+  // Flown part of the route: up to the route point nearest the plane.
+  s_f.split = 0;
+  if (s_f.plane_vis) {
+    long best = LONG_MAX;
+    for (int i = 0; i <= kRoutePts; ++i) {
+      if (s_c.route[i][0] == kHidden) continue;
+      const long ex = s_c.route[i][0] - x, ey = s_c.route[i][1] - y;
+      if (ex * ex + ey * ey < best) {
+        best = ex * ex + ey * ey;
+        s_f.split = i;
+      }
+    }
+  }
+
+  char dist[12];
+  radar::formatDistance(distanceKm(lat, lon, d.to_lat, d.to_lon), dist, sizeof(dist));
+  snprintf(s_f.dist, sizeof(s_f.dist), "%s", dist);
+  s_f.ok = true;
+  return true;
+}
+
+/** A line clipped to the globe disc (so nothing spills past the rim). */
+void clippedLine(int x0, int y0, int x1, int y1, uint16_t color, float half_width) {
+  const float R = static_cast<float>(kWinR - 1);
+  const float fx = static_cast<float>(x0 - kCx), fy = static_cast<float>(y0 - kCy);
+  const float dx = static_cast<float>(x1 - x0), dy = static_cast<float>(y1 - y0);
+  const float c0 = fx * fx + fy * fy - R * R;
+  const float ex = static_cast<float>(x1 - kCx), ey = static_cast<float>(y1 - kCy);
+  const float c1 = ex * ex + ey * ey - R * R;
+  float ta = 0.0f, tb = 1.0f;
+  if (c0 > 0.0f || c1 > 0.0f) {
+    const float a = dx * dx + dy * dy;
+    if (a < 0.5f) return;
+    const float b = 2.0f * (fx * dx + fy * dy);
+    const float disc = b * b - 4.0f * a * c0;
+    if (disc < 0.0f) return;
+    const float s = sqrtf(disc);
+    ta = std::max(0.0f, (-b - s) / (2.0f * a));
+    tb = std::min(1.0f, (-b + s) / (2.0f * a));
+    if (ta >= tb) return;
+  }
+  const int ax = x0 + static_cast<int>(lroundf(dx * ta));
+  const int ay = y0 + static_cast<int>(lroundf(dy * ta));
+  const int bx = x0 + static_cast<int>(lroundf(dx * tb));
+  const int by = y0 + static_cast<int>(lroundf(dy * tb));
+  if (half_width > 0.0f) {
+    s_draw->drawWideLine(ax, ay, bx, by, half_width, color);
+  } else {
+    s_draw->drawLine(ax, ay, bx, by, color);
+  }
+}
+
+/** Width of the round screen at row y, less a margin. */
+int chordAt(int y, int margin) {
+  const float r = radar::kSize / 2.0f - margin;
+  const float dy = static_cast<float>(y - radar::kCenterY);
+  const float h = r * r - dy * dy;
+  return h <= 0.0f ? 0 : static_cast<int>(2.0f * sqrtf(h));
+}
+
+/** One strip's worth of the globe screen. */
+void paint() {
+  using radar::px;
+  const uint16_t bg = radar::kColorBackground;
+  const uint16_t land_col = panelColor(90, 125, 160);
+  const uint16_t grat_col = panelColor(radar::kGridR * 6 / 10, radar::kGridG * 6 / 10,
+                                       radar::kGridB * 6 / 10);
+  s_draw->fillScreen(bg);
+
+  // Land.
+  const int dot_r = std::max(1, px(1));
+  for (int iy = -kK; iy <= kK; ++iy) {
+    for (int ix = -kK; ix <= kK; ++ix) {
+      const int cell = (iy + kK) * kSide + (ix + kK);
+      if (!(s_c.land[cell >> 3] & (1u << (cell & 7)))) continue;
+      const int x = kCx + ix * kStep + ((iy & 1) ? kStep / 2 : 0);
+      const int y = kCy + iy * kStep;
+      s_draw->fillCircle(x, y, dot_r, land_col);
+    }
+  }
+
+  // Graticule.
+  int n = 0;
+  for (int l = 0; l < kLatLines + kLonLines; ++l) {
+    const int pts = l < kLatLines ? kLatPts : kLonPts;
+    for (int i = 1; i < pts; ++i) {
+      const int16_t* a = s_c.grat[n + i - 1];
+      const int16_t* b = s_c.grat[n + i];
+      if (a[0] != kHidden && b[0] != kHidden) {
+        clippedLine(a[0], a[1], b[0], b[1], grat_col, 0.0f);
+      }
+    }
+    n += pts;
+  }
+  drawSmoothRing(kCx, kCy, kWinR, radar::kGridStrokeHalfWidth, radar::kColorGrid);
+
+  // Route: dotted ahead of the plane, solid behind it.
+  for (int i = 0; i < kRoutePts; ++i) {
+    const int16_t* a = s_c.route[i];
+    const int16_t* b = s_c.route[i + 1];
+    if (a[0] == kHidden || b[0] == kHidden) continue;
+    if (i < s_f.split) {
+      clippedLine(a[0], a[1], b[0], b[1], radar::kColorRoute, radar::pxf(1.4f));
+    } else if (((i / 2) & 1) == 0) {
+      clippedLine(a[0], a[1], b[0], b[1], radar::kColorRoute, radar::pxf(0.7f));
+    }
+  }
+
+  // Airports: a ring each, with its code on the far side from the route.
+  initTagLabelMetrics();
+  applyTagStyle();
+  const int lh = s_draw->fontHeight();
+  s_draw->setTextDatum(textdatum_t::middle_center);
+  s_draw->setTextColor(radar::kColorLabel);
+  const int16_t* ends[2] = {s_c.route[0], s_c.route[kRoutePts]};
+  const int16_t* others[2] = {s_c.route[kRoutePts], s_c.route[0]};
+  const char* codes[2] = {s_f.det.from_code, s_f.det.to_code};
+  for (int e = 0; e < 2; ++e) {
+    if (ends[e][0] == kHidden) continue;
+    const int x = ends[e][0];
+    const int y = ends[e][1];
+    const int r = px(5);
+    s_draw->fillCircle(x, y, r, radar::kColorLabel);
+    s_draw->fillCircle(x, y, std::max(1, r - px(2)), bg);
+    float vx = static_cast<float>(x - (others[e][0] == kHidden ? kCx : others[e][0]));
+    float vy = static_cast<float>(y - (others[e][0] == kHidden ? kCy : others[e][1]));
+    const float len = std::max(1.0f, sqrtf(vx * vx + vy * vy));
+    s_draw->drawString(codes[e], x + static_cast<int>(vx / len * px(20)),
+                       y + static_cast<int>(vy / len * px(14)));
+  }
+
+  // The plane.
+  if (s_f.plane_vis) {
+    s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(5), TFT_BLACK);
+    s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(4), s_f.plane_color);
+    drawFocusBrackets(s_f.plane_x, s_f.plane_y);
+  }
+
+  // Header: flag and callsign, as on the info card.
+  {
+    const lgfx::GFXfont* big = &fonts::FreeSansBold12pt7b;
+    const int y = radar::kSize * 85 / 1000;
+    const int call_w = crispTextWidth(s_f.callsign, big);
+    const int badge_w = s_f.flag != nullptr ? flags::kFlagW + px(8) : 0;
+    int x = radar::kCenterX - (badge_w + call_w) / 2;
+    if (s_f.flag != nullptr) {
+      const int fy = y - flags::kFlagH / 2;
+      s_draw->pushImage(x, fy, flags::kFlagW, flags::kFlagH,
+                        reinterpret_cast<const lgfx::rgb332_t*>(s_f.flag));
+      s_draw->drawRect(x - 1, fy - 1, flags::kFlagW + 2, flags::kFlagH + 2,
+                       panelColor(70, 80, 90));
+      x += badge_w;
+    }
+    drawCrispText(s_f.callsign, big, radar::kColorLabel, x + call_w / 2, y);
+  }
+
+  // Route text: cities when they fit, else airport codes (as on the card).
+  {
+    initTagLabelMetrics();
+    applyTagStyle();
+    const int y = radar::kSize * 855 / 1000;
+    const int arrow_w = px(18);
+    const int w = chordAt(y, px(8));
+    const services::routes::Details& d = s_f.det;
+    const char* from = d.from_city[0] != '\0' ? d.from_city : d.from_code;
+    const char* to = d.to_city[0] != '\0' ? d.to_city : d.to_code;
+    if (s_draw->textWidth(from) + s_draw->textWidth(to) + arrow_w > w) {
+      from = d.from_code;
+      to = d.to_code;
+    }
+    const int fw = s_draw->textWidth(from);
+    const int tw = s_draw->textWidth(to);
+    if (fw + tw + arrow_w <= w) {
+      int rx = radar::kCenterX - (fw + tw + arrow_w) / 2;
+      s_draw->setTextDatum(textdatum_t::middle_left);
+      s_draw->setTextColor(radar::kColorRoute, bg);
+      s_draw->drawString(from, rx, y);
+      rx += fw;
+      drawRightArrow(rx + px(4), rx + arrow_w - px(4), y, radar::kColorRoute);
+      s_draw->drawString(to, rx + arrow_w, y);
+    }
+
+    // Distance left.
+    char line[32];
+    snprintf(line, sizeof(line), "%s to go", s_f.dist);
+    const int y2 = radar::kSize * 925 / 1000;
+    if (s_draw->textWidth(line) > chordAt(y2 + lh / 2, px(6))) {
+      snprintf(line, sizeof(line), "%s", s_f.dist);
+    }
+    if (s_draw->textWidth(line) <= chordAt(y2 + lh / 2, px(6))) {
+      s_draw->setTextDatum(textdatum_t::middle_center);
+      s_draw->setTextColor(radar::kColorTagAltitude, bg);
+      s_draw->drawString(line, radar::kCenterX, y2);
+    }
+  }
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
+}  // namespace globe
+
+/** Draw the globe screen for the highlighted plane instead of the radar.
+ *  False (nothing drawn) when its route isn't known yet. */
+bool drawRouteGlobe(const services::adsb::Aircraft& plane, unsigned long base_ms) {
+  if (s_first_pass) globe::prepare(plane, base_ms);
+  if (!globe::s_f.ok) return false;
+  globe::paint();
+  return true;
+}
+
 void drawAircraft() {
   initLabelMetrics();
   const radar::Settings& opts = radar::settings();
@@ -1614,6 +2016,12 @@ void drawAircraft() {
   if (s_first_pass) {
     n = services::adsb::snapshotAircraft(planes, services::adsb::kMaxAircraft,
                                          &base_ms);
+    // No fix for a while (feed or network down): show an empty scope rather
+    // than planes dead-reckoned further and further from where they are.
+    if (base_ms != 0 && static_cast<long>(millis() - base_ms) >
+                            static_cast<long>(config::kAdsbStaleAfterMs)) {
+      n = 0;
+    }
     checkAlerts(planes, n);
     updateTrails(planes, n, base_ms);
   }
@@ -1709,6 +2117,12 @@ void drawAircraft() {
       s_info_index = items[draw_count - 1 - want].index;
       memcpy(s_info_hex, planes[s_info_index].hex, sizeof(s_info_hex));
     }
+  }
+
+  // Double-tapped globe view: replaces the radar while the route is known.
+  if (s_info_active && s_globe_wanted && s_info_index >= 0 &&
+      drawRouteGlobe(planes[s_info_index], base_ms)) {
+    return;
   }
 
   // The nearest aircraft gets the focus brackets (items are sorted far-first),
@@ -2034,13 +2448,19 @@ void radarDisplayRefreshAircraft() {
 
 void radarInfoStart() {
   s_info_active = true;
+  s_globe_wanted = false;
   s_info_step = false;
   s_info_hex[0] = '\0';  // starts at the nearest plane
 }
 
 void radarInfoNext() { s_info_step = true; }
 
-void radarInfoStop() { s_info_active = false; }
+void radarInfoStop() {
+  s_info_active = false;
+  s_globe_wanted = false;
+}
+
+void radarInfoToggleGlobe() { s_globe_wanted = !s_globe_wanted; }
 
 bool radarInfoActive() { return s_info_active; }
 

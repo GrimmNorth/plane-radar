@@ -25,13 +25,23 @@
 portMUX_TYPE s_boot_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile bool s_boot_tap_pending = false;
 volatile bool s_boot_hold_pending = false;  // held ~1-3 s, then let go
+volatile bool s_boot_double_pending = false;  // two quick taps
+volatile bool s_boot_last_tap_valid = false;
+volatile unsigned long s_boot_last_tap_ms = 0;  // release time of the last tap
+volatile bool s_tap_defer = false;  // hold a lone tap back to see if a 2nd follows
 volatile bool s_boot_is_down = false;
 volatile unsigned long s_boot_down_ms = 0;
 bool s_long_press_handled = false;
 bool s_boot_interrupt_attached = false;
 
+// BOOT or the optional external button: either one counts as "the button".
+inline bool IRAM_ATTR anyButtonDown() {
+  return digitalRead(config::kBootPin) == LOW ||
+         digitalRead(config::kExtButtonPin) == LOW;
+}
+
 void IRAM_ATTR onBootButtonIsr() {
-  const bool down = digitalRead(config::kBootPin) == LOW;
+  const bool down = anyButtonDown();
   const unsigned long now = millis();
   portENTER_CRITICAL_ISR(&s_boot_mux);
   if (down) {
@@ -40,7 +50,18 @@ void IRAM_ATTR onBootButtonIsr() {
   } else if (s_boot_is_down) {
     const unsigned long held = now - s_boot_down_ms;
     if (held >= config::kBootTapMinMs && held < config::kBootInfoHoldMs) {
-      s_boot_tap_pending = true;
+      if (s_boot_last_tap_valid &&
+          now - s_boot_last_tap_ms <= config::kDoubleTapMs) {
+        // Second tap close behind the first: one double-tap, and the first
+        // tap (if it was still being held back) is dropped.
+        s_boot_double_pending = true;
+        s_boot_tap_pending = false;
+        s_boot_last_tap_valid = false;
+      } else {
+        s_boot_tap_pending = true;
+        s_boot_last_tap_ms = now;
+        s_boot_last_tap_valid = true;
+      }
     } else if (held >= config::kBootInfoHoldMs &&
                held < config::kBootInfoMaxMs) {
       s_boot_hold_pending = true;
@@ -52,11 +73,15 @@ void IRAM_ATTR onBootButtonIsr() {
 
 void initBootButton() {
   pinMode(config::kBootPin, INPUT_PULLUP);
+  pinMode(config::kExtButtonPin, INPUT_PULLUP);
   if (s_boot_interrupt_attached) {
     return;
   }
   attachInterrupt(digitalPinToInterrupt(static_cast<uint8_t>(config::kBootPin)),
                   onBootButtonIsr, CHANGE);
+  attachInterrupt(
+      digitalPinToInterrupt(static_cast<uint8_t>(config::kExtButtonPin)),
+      onBootButtonIsr, CHANGE);
   s_boot_interrupt_attached = true;
 }
 
@@ -399,20 +424,34 @@ bool wifiShowsSetupScreenOnBoot() {
 }
 
 bool wifiBootButtonPressed() {
-  return digitalRead(config::kBootPin) == LOW;
+  return anyButtonDown();
 }
 
 void bootButtonInit() { initBootButton(); }
 
 bool bootButtonConsumeTap() {
   portENTER_CRITICAL(&s_boot_mux);
-  const bool tap = s_boot_tap_pending;
+  bool tap = s_boot_tap_pending;
+  if (tap && s_tap_defer &&
+      millis() - s_boot_last_tap_ms < config::kDoubleTapMs) {
+    tap = false;  // wait: a second tap may still turn this into a double-tap
+  }
   if (tap) {
     s_boot_tap_pending = false;
   }
   portEXIT_CRITICAL(&s_boot_mux);
   return tap;
 }
+
+bool bootButtonConsumeDoubleTap() {
+  portENTER_CRITICAL(&s_boot_mux);
+  const bool dbl = s_boot_double_pending;
+  s_boot_double_pending = false;
+  portEXIT_CRITICAL(&s_boot_mux);
+  return dbl;
+}
+
+void bootButtonDeferTaps(bool defer) { s_tap_defer = defer; }
 
 bool bootButtonConsumeHold() {
   portENTER_CRITICAL(&s_boot_mux);

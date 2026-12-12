@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "data/large_airports.h"
 #include "services/adsb_client.h"
 #include "services/radar_location.h"
 
@@ -130,6 +131,21 @@ void pickCode(JsonObjectConst airport, char* out, size_t out_len) {
   if (code[0] == '\0') code = airport["icao_code"] | "";
   strncpy(out, code, out_len - 1);
   out[out_len - 1] = '\0';
+}
+
+
+/** Position of an airport from its ICAO code, from the built-in table. */
+bool icaoPosition(const char* icao, float* lat, float* lon) {
+  if (strlen(icao) != 4) return false;
+  for (size_t i = 0; i < data::large_airports::kAirportCount; ++i) {
+    const data::large_airports::Airport& a = data::large_airports::kAirports[i];
+    if (strncmp(a.ident, icao, 4) == 0) {
+      *lat = static_cast<float>(a.lat_e7) / 1e7f;
+      *lon = static_cast<float>(a.lon_e7) / 1e7f;
+      return true;
+    }
+  }
+  return false;
 }
 
 enum class Lookup : uint8_t { kFound, kNotFound, kError };
@@ -338,6 +354,8 @@ Lookup fetchDetails(const char* callsign, Details* d) {
       f[end]["iata_code"] = true;
       f[end]["icao_code"] = true;
       f[end]["municipality"] = true;
+      f[end]["latitude"] = true;
+      f[end]["longitude"] = true;
     }
     JsonDocument doc;
     const DeserializationError err = deserializeJson(
@@ -358,6 +376,16 @@ Lookup fetchDetails(const char* callsign, Details* d) {
       copyAscii(d->to_city, sizeof(d->to_city),
                 fr["destination"]["municipality"] | "");
       have_route = d->from_code[0] != '\0' && d->to_code[0] != '\0';
+      JsonObjectConst o = fr["origin"].as<JsonObjectConst>();
+      JsonObjectConst t = fr["destination"].as<JsonObjectConst>();
+      if (o["latitude"].is<float>() && o["longitude"].is<float>() &&
+          t["latitude"].is<float>() && t["longitude"].is<float>()) {
+        d->from_lat = o["latitude"].as<float>();
+        d->from_lon = o["longitude"].as<float>();
+        d->to_lat = t["latitude"].as<float>();
+        d->to_lon = t["longitude"].as<float>();
+        d->has_coords = true;
+      }
     }
   } else {
     http.end();
@@ -374,6 +402,12 @@ Lookup fetchDetails(const char* callsign, Details* d) {
         have_route = true;
       }
     }
+  }
+  // No positions from adsbdb (or only ICAO codes from hexdb): try the
+  // built-in airport table.
+  if (have_route && !d->has_coords) {
+    d->has_coords = icaoPosition(d->from_code, &d->from_lat, &d->from_lon) &&
+                    icaoPosition(d->to_code, &d->to_lat, &d->to_lon);
   }
   if (!have_route && d->airline[0] == '\0') return Lookup::kNotFound;
   if (have_route) {

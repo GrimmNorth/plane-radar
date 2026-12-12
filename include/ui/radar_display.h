@@ -24,6 +24,9 @@ void radarInfoStart();
 void radarInfoNext();
 void radarInfoStop();
 bool radarInfoActive();
+/** Plane info: flip between the radar and the globe of the highlighted
+ *  plane's route (shown once the route's airport positions are known). */
+void radarInfoToggleGlobe();
 
 /** Overlay while the button is held: 0 none, -1 "let go: plane info",
  *  N > 0 "reset in N" countdown. */

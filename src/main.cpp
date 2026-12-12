@@ -136,6 +136,31 @@ void handleBootButton() {
     redrawIfVisible();
   }
 
+  // In plane info a lone tap waits a moment so a double-tap isn't also a tap.
+  bootButtonDeferTaps(ui::radarInfoActive() && !g_asleep && !g_quiet_boot);
+
+  if (bootButtonConsumeDoubleTap()) {
+    if (g_quiet_boot) {
+      endQuietBoot(true);
+      return;
+    }
+    if (g_asleep) {
+      g_peek_until_ms = millis() + kNightPeekMs;
+      g_last_night_check_ms = 0;
+      return;
+    }
+    // Double-tap: flip the highlighted plane between the radar and the
+    // globe of its route (plane info opens first if it wasn't already).
+    if (!ui::radarInfoActive()) {
+      ui::radarInfoStart();
+      Serial.println("Plane info: on");
+    }
+    ui::radarInfoToggleGlobe();
+    g_info_until_ms = millis() + kInfoIdleMs;
+    redrawIfVisible();
+    return;
+  }
+
   if (bootButtonConsumeTap()) {
     if (g_quiet_boot) {
       endQuietBoot(true);  // someone's there: show the radar
@@ -274,6 +299,7 @@ void setup() {
 
   const bool online = wifiSetupConnect();
   bootButtonConsumeHold();  // a press during setup isn't a plane info request
+  bootButtonConsumeDoubleTap();
   if (g_quiet_boot) {
     if (online) {
       ui::radarDisplaySleep();  // dark again if the setup portal woke it

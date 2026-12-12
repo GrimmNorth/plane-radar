@@ -35,6 +35,9 @@ struct Details {
   char from_city[18];    // e.g. "Amsterdam"
   char to_code[5];
   char to_city[18];
+  // Airport positions (degrees) for the route globe; valid when has_coords.
+  float from_lat, from_lon, to_lat, to_lon;
+  bool has_coords;
 };
 
 enum class DetailState : uint8_t { kNone, kPending, kFound, kNotFound };

@@ -16,7 +16,7 @@ Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-R
 - **Alerts:** military and watchlist highlights, emergency squawks (7500/7600/7700) with a flashing screen edge, an "overhead" pulse
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
 - **Night mode:** between set hours or from sunset to sunrise; the S switches off, the L can dim
-- **Plane info:** tap the button to step through the planes on screen, nearest first, with the others dimmed: the flag of the country it's registered in, airline, route, altitude, climb rate, speed, heading, type, registration, squawk and distance
+- **Plane info:** tap the button to step through the planes on screen, nearest first, with the others dimmed: the flag of the country it's registered in, airline, route, altitude, climb rate, speed, heading, type, registration, squawk and distance; double-tap for a globe of its route
 - **Units:** km or miles, feet or metres, knots, mph or km/h
 - **Settings page** in the browser, a live view, a spotted log, daily stats and settings backup/restore
 - **Looks after itself:** backup data feed ([adsb.lol](https://adsb.lol/)), a watchdog, an optional nightly restart, and signed updates from GitHub
@@ -39,11 +39,14 @@ Later versions arrive over WiFi (see [Updates](#updates)).
 | BOOT button (GPIO 0) | |
 |---|---|
 | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
+| **Double-tap** | In plane info: flips the highlighted plane to a globe of its route (airports, how far along it is, distance left), and back again. Tap steps to the next plane as before. Needs the route's airport positions, so it does nothing for planes without a known route |
 | **Tap at night** | Wake a switched-off screen for a minute |
 | **Hold 1 s, let go** | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi (in plane info: back to the radar) |
 | **Hold 10 s** | Wipe WiFi and all settings, and restart into setup (a countdown shows from 3 s; let go to cancel) |
 
 Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
+
+**External button (optional):** wire any momentary push button between **D13** and the **GND** pin next to it, on the header that also carries EN and VIN (the left-hand header when the USB socket is at the bottom; these are the 2nd and 3rd pins up from the USB end). It does exactly what BOOT does, so the radar can be used without reaching BOOT. Dupont jumpers are enough: no resistor and no soldering. Unlike BOOT, holding it while the power goes on is harmless.
 
 Everything else is on the **settings page**. Changes apply when you save; the extras are under **More settings**. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under Display extras. **Backup → Download settings** saves everything to a file you can restore later, on either model.
 
