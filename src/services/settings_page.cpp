@@ -14,6 +14,7 @@
 #include "config.h"
 #include "services/adsb_client.h"
 #include "services/clock.h"
+#include "services/map_picker.h"
 #include "services/radar_location.h"
 #include "services/remote.h"
 #include "services/route_lookup.h"
@@ -441,34 +442,9 @@ void handleGet() {
   // Map picker: loads Leaflet and OpenStreetMap tiles in your browser only
   // when the button is pressed. Tap the map (or drag the pin) to set the
   // coordinates above, then Save.
-  p.raw("<button type=button class=ghost id=mapbtn>Pick on a map</button>"
-        "<div id=map style='display:none;height:300px;border-radius:11px;"
-        "margin-top:10px'></div>"
-        "<p class=hint id=maphint style='display:none'>Tap the map or drag the "
-        "pin, then Save. Map &copy; OpenStreetMap contributors.</p>"
-        "<script>"
-        "document.getElementById('mapbtn').onclick=function(){"
-        "const b=this,box=document.getElementById('map');"
-        "b.style.display='none';box.style.display='block';"
-        "document.getElementById('maphint').style.display='block';"
-        "const css=document.createElement('link');css.rel='stylesheet';"
-        "css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';"
-        "document.head.appendChild(css);"
-        "const js=document.createElement('script');"
-        "js.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';"
-        "js.onerror=function(){box.textContent='Could not load the map (no internet?)';};"
-        "js.onload=function(){"
-        "const la=document.querySelector('[name=lat]'),lo=document.querySelector('[name=lon]');"
-        "const at=[parseFloat(la.value)||0,parseFloat(lo.value)||0];"
-        "const m=L.map(box).setView(at,11);"
-        "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,"
-        "attribution:'&copy; <a href=\\'https://www.openstreetmap.org/copyright\\'>OpenStreetMap</a>'}).addTo(m);"
-        "const pin=L.marker(at,{draggable:true}).addTo(m);"
-        "const set=function(p){la.value=p.lat.toFixed(6);lo.value=p.lng.toFixed(6);};"
-        "pin.on('dragend',function(){set(pin.getLatLng());});"
-        "m.on('click',function(e){pin.setLatLng(e.latlng);set(e.latlng);});"
-        "};document.head.appendChild(js);};"
-        "</script>");
+  p.raw("<button type=button class=ghost id=mapbtn data-lat='[name=lat]' "
+        "data-lon='[name=lon]'>Pick on a map</button>");
+  p.raw(services::map_picker::kTail);
   const int tz = tzIndex(s.tz);
   p.selectStart("tz_pick", "Time zone");
   for (int i = 0; i < kTzCount; ++i) {

@@ -15,6 +15,7 @@
 #endif
 
 #include "config.h"
+#include "services/map_picker.h"
 #include "services/radar_location.h"
 #include "services/settings_page.h"
 #include "ui/radar_display.h"
@@ -91,10 +92,22 @@ constexpr int kCoordParamLen = 20;
 constexpr char kCoordInputAttrs[] =
     " type=\"number\" step=\"0.000001\"";
 
-WiFiManagerParameter s_param_lat("radar_lat", "Latitude (deg)", "0",
-                                kCoordParamLen, kCoordInputAttrs);
-WiFiManagerParameter s_param_lon("radar_lon", "Longitude (deg)", "0",
-                                kCoordParamLen, kCoordInputAttrs);
+// Where the radar is centred: a short explanation, the two fields, and a map
+// to tap instead of typing (the map loads in your browser, so it needs the
+// phone or computer to have internet).
+WiFiManagerParameter s_param_loc_hint(
+    "<h3>Location</h3><p class='hint'>Where the radar is centred. Tap "
+    "<b>Pick on a map</b> and tap your spot, or type the coordinates. The "
+    "map needs internet: on the radar's own setup network, set it later "
+    "from Radar settings.</p>");
+WiFiManagerParameter s_param_lat("radar_lat", "Latitude", "0", kCoordParamLen,
+                                 kCoordInputAttrs);
+WiFiManagerParameter s_param_lon("radar_lon", "Longitude", "0", kCoordParamLen,
+                                 kCoordInputAttrs);
+WiFiManagerParameter s_param_map_btn(
+    "<br/><button type='button' class='ghost' id='mapbtn' "
+    "data-lat='#radar_lat' data-lon='#radar_lon'>Pick on a map</button>");
+WiFiManagerParameter s_param_map_tail(services::map_picker::kTail);
 
 void refreshPortalParamValues() {
   char lat_buf[kCoordParamLen + 1];
@@ -122,8 +135,11 @@ WiFiManagerParameter s_param_more(
 
 void attachPortalParams(WiFiManager& wm) {
   refreshPortalParamValues();
+  wm.addParameter(&s_param_loc_hint);
   wm.addParameter(&s_param_lat);
   wm.addParameter(&s_param_lon);
+  wm.addParameter(&s_param_map_btn);
+  wm.addParameter(&s_param_map_tail);
   wm.addParameter(&s_param_more);
   wm.setSaveParamsCallback(onPortalParamsSaved);
 }
@@ -232,6 +248,27 @@ bool wifiLinkUp() {
          WiFi.localIP() != IPAddress(0, 0, 0, 0);
 }
 
+// The setup pages in the same look as the radar settings page (dark, green
+// accent). This comes after WiFiManager's own style block, so it overrides it.
+constexpr char kPortalCss[] = R"HTML(<style>
+body{background:#04101c;color:#e6f1f8;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:560px;padding:6px 14px 30px}
+h1{font-size:22px;color:#e6f1f8;margin:14px 0 4px}
+h3{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:#32d26a;margin:14px 0 6px}
+a{color:#32d26a}
+label{display:block;margin-top:8px;font-size:13px;color:#8aa4b8}
+.hint{color:#8aa4b8;font-size:13px;margin:4px 0 8px}
+input{background:#061524;color:#e6f1f8;border:1px solid #16405a;border-radius:9px;padding:10px;font-size:16px}
+input[type=checkbox]{width:auto;accent-color:#32d26a}
+button,input[type=submit],input[type=button]{background:#32d26a;color:#002810;font-weight:700;font-size:16px;line-height:1.4;padding:13px;border-radius:11px}
+button.ghost{background:transparent;color:#e6f1f8;border:1px solid #16405a;font-weight:500}
+hr{border:0;border-top:1px solid #16405a;margin:16px 0}
+.msg{background:#0b1d2e;color:#e6f1f8;border:1px solid #16405a;border-left-width:15px;border-radius:11px}
+.msg.S{border-left-color:#32d26a}.msg.D,.msg.P{border-left-color:#ffb020}
+.q{filter:invert(.85)}
+dt{color:#8aa4b8}
+</style>)HTML";
+
 void ensureWifiManager() {
   if (s_wm_configured) {
     return;
@@ -241,6 +278,7 @@ void ensureWifiManager() {
                            IPAddress(255, 255, 255, 0));
   s_wm.setHostname(config::kPortalHostname);
   s_wm.setTitle(String("Plane Radar v") + config::kFirmwareVersion);
+  s_wm.setCustomHeadElement(kPortalCss);
   s_wm.setAPCallback(onConfigPortalApStarted);
   // Radar settings live on their own page (/radar); the menu button links
   // to it and the route is added whenever WiFiManager (re)creates its server.
