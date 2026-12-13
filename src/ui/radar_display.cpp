@@ -2599,7 +2599,7 @@ void paint() {
     const int y2 = radar::kSize * 905 / 1000;
     const int line_w = chordAt(y2 + lh / 2, px(6));
     if (s_f.pct >= 0) {
-      snprintf(line, sizeof(line), "%s to go, %d%%", s_f.dist, s_f.pct);
+      snprintf(line, sizeof(line), "%s, %d%%", s_f.dist, s_f.pct);
     } else {
       snprintf(line, sizeof(line), "%s to go", s_f.dist);
     }
