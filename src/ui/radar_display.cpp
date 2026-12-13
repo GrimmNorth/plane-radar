@@ -1334,28 +1334,27 @@ void drawIdleClock() {
     };
     Record recs[4];
     size_t n = 0;
+    auto addRecord = [&](const char* label, const char* callsign) -> char* {
+      recs[n].label = label;
+      recs[n].callsign = callsign;
+      recs[n].value[0] = '\0';
+      return recs[n++].value;
+    };
     if (d.highest_ft > 0 && d.highest_cs[0] != '\0') {
-      recs[n] = {"Highest today", d.highest_cs, ""};
-      radar::formatAltitude(false, true, d.highest_ft, recs[n].value,
-                            sizeof(recs[n].value));
-      ++n;
+      radar::formatAltitude(false, true, d.highest_ft,
+                            addRecord("Highest today", d.highest_cs), sizeof(recs[0].value));
     }
     if (d.fastest_kt > 0 && d.fastest_cs[0] != '\0') {
-      recs[n] = {"Fastest today", d.fastest_cs, ""};
-      radar::formatSpeed(static_cast<float>(d.fastest_kt), recs[n].value,
-                         sizeof(recs[n].value));
-      ++n;
+      radar::formatSpeed(static_cast<float>(d.fastest_kt),
+                         addRecord("Fastest today", d.fastest_cs), sizeof(recs[0].value));
     }
     if (d.closest_km >= 0.0f && d.closest_cs[0] != '\0') {
-      recs[n] = {"Closest today", d.closest_cs, ""};
-      radar::formatDistance(d.closest_km, recs[n].value, sizeof(recs[n].value));
-      ++n;
+      radar::formatDistance(d.closest_km, addRecord("Closest today", d.closest_cs),
+                            sizeof(recs[0].value));
     }
     if (d.lowest_ft > 0 && d.lowest_cs[0] != '\0') {
-      recs[n] = {"Lowest today", d.lowest_cs, ""};
-      radar::formatAltitude(false, true, d.lowest_ft, recs[n].value,
-                            sizeof(recs[n].value));
-      ++n;
+      radar::formatAltitude(false, true, d.lowest_ft,
+                            addRecord("Lowest today", d.lowest_cs), sizeof(recs[0].value));
     }
     if (n > 0) {
       const Record& r = recs[(s_frame_ms / 5000UL) % n];
@@ -2334,7 +2333,7 @@ bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
     const float left = distanceKm(lat, lon, d.to_lat, d.to_lon);
     const float total = flown + left;
     s_f.pct = total > 50.0f
-                  ? std::clamp(static_cast<int>(lroundf(100.0f * flown / total)), 0, 100)
+                  ? std::max(0, std::min(100, static_cast<int>(lroundf(100.0f * flown / total))))
                   : -1;
   }
   s_f.ok = true;
