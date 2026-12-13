@@ -1666,7 +1666,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     const uint8_t(*rgb)[3] = data::airlineColors(code, &n);
     // The row is taller than a text row, so the chip has clear space above
     // and below it, away from the lines either side.
-    const int pad = px(3);
+    const int pad = px(2);
     const int h = line_h + 2 * pad;
     const int y = top ? edge - used - h : edge + used;
     const int band = px(5);
@@ -1685,8 +1685,13 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     fitText(buf, avail - chip_w - gap);
     const int tw = s_draw->textWidth(buf);
     const int x0 = midX(y, h) - (chip_w + gap + tw) / 2;
-    const int y0 = y + pad + px(3);
-    const int y1 = y + pad + line_h - px(3);
+    // Centre the chip on the letters (cap height), not on the whole text
+    // line: the line box has more empty space below the baseline, so a chip
+    // centred on it sits too low.
+    const int mid = y + pad + (line_h * 46) / 100;
+    const int half = (line_h * 31) / 100;
+    const int y0 = mid - half;
+    const int y1 = mid + half;
     auto quad = [&](int ax, int ay, int bx, int by, int cx2, int cy2, int dx, int dy,
                     uint16_t col) {
       s_draw->fillTriangle(ax, ay, bx, by, cx2, cy2, col);
