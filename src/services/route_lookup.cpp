@@ -57,8 +57,11 @@ struct DetailEntry {
   DetailState state;  // kFound or kNotFound once looked up; kNone = free
   unsigned long looked_up_ms;
 };
-constexpr size_t kDetailCacheSize = 6;
+constexpr size_t kDetailCacheSize = 16;
 DetailEntry s_details[kDetailCacheSize] = {};
+unsigned long s_wanted_retry_ms = 0;  // card lookup: not before this time
+char s_wanted_failed[9] = "";         // callsign that last failed
+uint8_t s_wanted_errors = 0;          // failures in a row for it
 char s_wanted[9] = "";  // callsign the card is waiting for ("" = none)
 
 void lock() {
@@ -228,6 +231,9 @@ bool tryFallback(const char* callsign) {
   return true;
 }
 
+bool fillDetails(JsonObjectConst fr, Details* d);
+void storeDetails(const char* callsign, const Details* d);
+
 /** Returns true if the server answered (found or not); false on errors. */
 bool fetchRoute(const char* callsign) {
   String url = kApiBase;
@@ -262,6 +268,14 @@ bool fetchRoute(const char* callsign) {
   filter["response"]["flightroute"]["origin"]["longitude"] = true;
   filter["response"]["flightroute"]["destination"]["latitude"] = true;
   filter["response"]["flightroute"]["destination"]["longitude"] = true;
+  // Also what the plane info card shows, so clicking this plane later needs
+  // no second request.
+  filter["response"]["flightroute"]["airline"]["name"] = true;
+  filter["response"]["flightroute"]["airline"]["icao"] = true;
+  for (const char* end : {"origin", "destination"}) {
+    filter["response"]["flightroute"][end]["municipality"] = true;
+    filter["response"]["flightroute"][end]["country_iso_name"] = true;
+  }
 
   JsonDocument doc;
   const DeserializationError err = deserializeJson(
@@ -298,6 +312,15 @@ bool fetchRoute(const char* callsign) {
     ends[3] = t["longitude"].as<float>();
   }
   storeResult(callsign, route, true, have_ends ? ends : nullptr);
+  Details det;
+  memset(&det, 0, sizeof(det));
+  if (fillDetails(fr, &det)) {
+    if (!det.has_coords) {
+      det.has_coords = icaoPosition(det.from_code, &det.from_lat, &det.from_lon) &&
+                       icaoPosition(det.to_code, &det.to_lat, &det.to_lon);
+    }
+    storeDetails(callsign, &det);
+  }
   Serial.printf("route: %s %s\n", callsign, route);
   return true;
 }
@@ -362,6 +385,39 @@ void storeDetails(const char* callsign, const Details* d) {
   unlock();
 }
 
+/** Fills `d` from an adsbdb "flightroute" object. True when it has both
+ *  airport codes. Shared by the card lookup and the background route lookup. */
+bool fillDetails(JsonObjectConst fr, Details* d) {
+  bool have_route = false;
+  copyAscii(d->airline, sizeof(d->airline), fr["airline"]["name"] | "");
+  copyAscii(d->airline_code, sizeof(d->airline_code),
+            fr["airline"]["icao"] | "");
+  pickCode(fr["origin"].as<JsonObjectConst>(), d->from_code,
+           sizeof(d->from_code));
+  pickCode(fr["destination"].as<JsonObjectConst>(), d->to_code,
+           sizeof(d->to_code));
+  copyAscii(d->from_city, sizeof(d->from_city),
+            fr["origin"]["municipality"] | "");
+  copyAscii(d->to_city, sizeof(d->to_city),
+            fr["destination"]["municipality"] | "");
+  copyAscii(d->from_country, sizeof(d->from_country),
+            fr["origin"]["country_iso_name"] | "");
+  copyAscii(d->to_country, sizeof(d->to_country),
+            fr["destination"]["country_iso_name"] | "");
+  have_route = d->from_code[0] != '\0' && d->to_code[0] != '\0';
+  JsonObjectConst o = fr["origin"].as<JsonObjectConst>();
+  JsonObjectConst t = fr["destination"].as<JsonObjectConst>();
+  if (o["latitude"].is<float>() && o["longitude"].is<float>() &&
+      t["latitude"].is<float>() && t["longitude"].is<float>()) {
+    d->from_lat = o["latitude"].as<float>();
+    d->from_lon = o["longitude"].as<float>();
+    d->to_lat = t["latitude"].as<float>();
+    d->to_lon = t["longitude"].as<float>();
+    d->has_coords = true;
+  }
+  return have_route;
+}
+
 /** Full adsbdb record (airline, cities), hexdb codes as a fallback. */
 Lookup fetchDetails(const char* callsign, Details* d) {
   memset(d, 0, sizeof(*d));
@@ -401,32 +457,7 @@ Lookup fetchDetails(const char* callsign, Details* d) {
     if (err) return Lookup::kError;
     JsonObjectConst fr = doc["response"]["flightroute"].as<JsonObjectConst>();
     if (!fr.isNull()) {
-      copyAscii(d->airline, sizeof(d->airline), fr["airline"]["name"] | "");
-      copyAscii(d->airline_code, sizeof(d->airline_code),
-                fr["airline"]["icao"] | "");
-      pickCode(fr["origin"].as<JsonObjectConst>(), d->from_code,
-               sizeof(d->from_code));
-      pickCode(fr["destination"].as<JsonObjectConst>(), d->to_code,
-               sizeof(d->to_code));
-      copyAscii(d->from_city, sizeof(d->from_city),
-                fr["origin"]["municipality"] | "");
-      copyAscii(d->to_city, sizeof(d->to_city),
-                fr["destination"]["municipality"] | "");
-      copyAscii(d->from_country, sizeof(d->from_country),
-                fr["origin"]["country_iso_name"] | "");
-      copyAscii(d->to_country, sizeof(d->to_country),
-                fr["destination"]["country_iso_name"] | "");
-      have_route = d->from_code[0] != '\0' && d->to_code[0] != '\0';
-      JsonObjectConst o = fr["origin"].as<JsonObjectConst>();
-      JsonObjectConst t = fr["destination"].as<JsonObjectConst>();
-      if (o["latitude"].is<float>() && o["longitude"].is<float>() &&
-          t["latitude"].is<float>() && t["longitude"].is<float>()) {
-        d->from_lat = o["latitude"].as<float>();
-        d->from_lon = o["longitude"].as<float>();
-        d->to_lat = t["latitude"].as<float>();
-        d->to_lon = t["longitude"].as<float>();
-        d->has_coords = true;
-      }
+      have_route = fillDetails(fr, d);
     }
   } else {
     http.end();
@@ -574,22 +605,42 @@ void lookupWanted() {
   char cs[9];
   lock();
   strncpy(cs, s_wanted, sizeof(cs));
+  const int known = cs[0] != '\0' ? findDetailLocked(cs) : -1;
+  if (known >= 0 && s_details[known].state == DetailState::kFound &&
+      millis() - s_details[known].looked_up_ms < kRefreshFoundMs) {
+    // The background route lookup already fetched everything the card needs.
+    s_wanted[0] = '\0';
+    cs[0] = '\0';
+  }
   unlock();
   if (cs[0] == '\0') return;
   if (WiFi.status() != WL_CONNECTED) return;
   if (ESP.getMaxAllocHeap() < 30000) return;  // try again shortly
-  if (s_backoff_until_ms != 0 &&
-      static_cast<long>(millis() - s_backoff_until_ms) < 0) {
+  // Someone is waiting on this one, so a failed background lookup's long
+  // backoff doesn't apply; only our own short retry delay does.
+  if (s_wanted_retry_ms != 0 &&
+      static_cast<long>(millis() - s_wanted_retry_ms) < 0) {
     return;
   }
-  s_backoff_until_ms = 0;
+  s_wanted_retry_ms = 0;
 
   Details d;
   const Lookup r = fetchDetails(cs, &d);
   if (r == Lookup::kError) {
-    s_backoff_until_ms = millis() + 10000UL;  // brief: someone's waiting
+    // Usually a passing memory shortage: try again in a couple of seconds,
+    // and only after a few failures in a row wait longer.
+    if (strncmp(s_wanted_failed, cs, sizeof(s_wanted_failed)) != 0) {
+      strncpy(s_wanted_failed, cs, sizeof(s_wanted_failed) - 1);
+      s_wanted_failed[sizeof(s_wanted_failed) - 1] = '\0';
+      s_wanted_errors = 0;
+    }
+    ++s_wanted_errors;
+    s_wanted_retry_ms =
+        millis() + (s_wanted_errors >= 3 ? 10000UL : 2000UL);
+    if (s_wanted_retry_ms == 0) s_wanted_retry_ms = 1;
     return;
   }
+  s_wanted_errors = 0;
   storeDetails(cs, r == Lookup::kFound ? &d : nullptr);
   Serial.printf("details: %s %s\n", cs, r == Lookup::kFound ? "found" : "unknown");
   lock();
