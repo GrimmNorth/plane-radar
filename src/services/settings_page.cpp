@@ -266,6 +266,43 @@ int tzIndex(const char* posix) {
   return -1;  // custom
 }
 
+// Places for the "Try a busy airspace" list. The picker only fills the
+// location and time zone fields in the browser; nothing changes until Save.
+// tz is an index into kTimeZones, or -1 to use the POSIX string instead.
+struct Place {
+  const char* region;
+  const char* label;
+  const char* lat;
+  const char* lon;
+  int tz;
+  const char* posix;
+};
+constexpr Place kPlaces[] = {
+    {"Europe", "London Heathrow", "51.470", "-0.454", 0, ""},
+    {"Europe", "Central London", "51.507", "-0.128", 0, ""},
+    {"Europe", "Amsterdam Schiphol", "52.310", "4.768", 1, ""},
+    {"Europe", "Paris Charles de Gaulle", "49.010", "2.548", 1, ""},
+    {"Europe", "Frankfurt", "50.038", "8.562", 1, ""},
+    {"Europe", "Ramstein Air Base (military)", "49.437", "7.600", 1, ""},
+    {"Europe", "Istanbul", "41.275", "28.752", -1, "TRT-3"},
+    {"Middle East &amp; Asia", "Dubai", "25.253", "55.366", -1, "GST-4"},
+    {"Middle East &amp; Asia", "Delhi", "28.556", "77.100", -1, "IST-5:30"},
+    {"Middle East &amp; Asia", "Singapore Changi", "1.364", "103.991", -1, "SGT-8"},
+    {"Middle East &amp; Asia", "Hong Kong", "22.308", "113.915", -1, "HKT-8"},
+    {"Middle East &amp; Asia", "Tokyo Haneda", "35.549", "139.780", -1, "JST-9"},
+    {"Oceania", "Sydney", "-33.946", "151.177", 7, ""},
+    {"Oceania", "Auckland", "-37.008", "174.792", -1,
+     "NZST-12NZDT,M9.5.0,M4.1.0/3"},
+    {"Africa", "Johannesburg", "-26.139", "28.246", -1, "SAST-2"},
+    {"Americas", "Atlanta", "33.641", "-84.428", 3, ""},
+    {"Americas", "Chicago O'Hare", "41.978", "-87.905", 4, ""},
+    {"Americas", "Denver", "39.856", "-104.674", 5, ""},
+    {"Americas", "Los Angeles", "33.942", "-118.408", 6, ""},
+    {"Americas", "Honolulu", "21.318", "-157.922", -1, "HST10"},
+    {"Americas", "Mexico City", "19.436", "-99.072", -1, "CST6"},
+    {"Americas", "Sao Paulo", "-23.432", "-46.470", -1, "BRT3"},
+};
+
 void hourOptions(Page& p, int selected) {
   for (int h = 0; h < 24; ++h) {
     char label[8];
@@ -446,6 +483,22 @@ void handleGet() {
         "data-lon='[name=lon]'>Pick on a map</button>");
   p.raw(services::map_picker::kTail);
   const int tz = tzIndex(s.tz);
+  // Quick-pick list: fills the fields above and the time zone below. Nothing
+  // is saved until Save; "My saved location" puts the current values back.
+  p.raw("<label class=field><span>Try a busy airspace (changes location and "
+        "time zone)</span><select id=place><option value=''>Choose a place"
+        "&hellip;</option><option value=saved>My saved location</option>");
+  const char* region = "";
+  for (const Place& pl : kPlaces) {
+    if (strcmp(pl.region, region) != 0) {
+      if (region[0] != '\0') p.raw("</optgroup>");
+      p.printf("<optgroup label=\"%s\">", pl.region);
+      region = pl.region;
+    }
+    p.printf("<option value=\"%s|%s|%d|%s\">%s</option>", pl.lat, pl.lon,
+             pl.tz, pl.posix, pl.label);
+  }
+  p.raw("</optgroup></select></label>");
   p.selectStart("tz_pick", "Time zone");
   for (int i = 0; i < kTzCount; ++i) {
     p.option(i, kTimeZones[i].label, tz);
@@ -454,6 +507,14 @@ void handleGet() {
   p.selectEnd();
   p.input("tz_custom", "Custom POSIX time zone (optional)", "text",
           tz < 0 ? s.tz : "", "placeholder=\"e.g. NZST-12NZDT,M9.5.0,M4.1.0/3\"");
+  p.raw("<script>(function(){var d=document,la=d.querySelector('[name=lat]'),"
+        "lo=d.querySelector('[name=lon]'),tp=d.querySelector('[name=tz_pick]'),"
+        "tc=d.querySelector('[name=tz_custom]'),"
+        "sv=[la.value,lo.value,tp.value,tc.value];"
+        "d.getElementById('place').onchange=function(){var v=this.value;"
+        "if(!v)return;var a=v=='saved'?sv:v.split('|');"
+        "la.value=a[0];lo.value=a[1];tp.value=a[2];tc.value=a[3];};})();"
+        "</script>");
   p.sectionEnd();
 
   // --- Range & units ---
