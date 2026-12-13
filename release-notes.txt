@@ -1,5 +1,5 @@
-v4.5.3
-- Globe: airport flags now sit on the far side of the code, so they no longer cover the airport ring
-- Settings: new quick-pick list of busy airspaces around the world (fills location and time zone, nothing changes until Save)
-- 18 more airline tail colours across Asia and the Middle East
-- easyJet Europe and easyJet Switzerland now use the easyJet colours
+v4.5.4
+- Plane info card opens instantly for planes that already show a route tag (no second lookup)
+- Failed route lookups for the card retry after about 2 seconds instead of 10
+- Busy airports: a big feed response now has time to finish, timing out only if the data stops
+- Feed log lines now show how long each fetch took
