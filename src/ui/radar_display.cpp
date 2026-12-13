@@ -1666,7 +1666,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     const uint8_t(*rgb)[3] = data::airlineColors(code, &n);
     // The row is taller than a text row, so the chip has clear space above
     // and below it, away from the lines either side.
-    const int pad = px(6);
+    const int pad = px(3);
     const int h = line_h + 2 * pad;
     const int y = top ? edge - used - h : edge + used;
     const int band = px(5);
