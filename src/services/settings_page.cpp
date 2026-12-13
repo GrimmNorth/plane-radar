@@ -1124,7 +1124,7 @@ function draw(d){
   g.fillStyle='#9fd0ff';g.font='13px system-ui';
   g.fillText((a.alt!=null?a.alt+' ft':'')+(a.rt?'  '+a.rt:''),tx,y+8);
  }
- info.textContent=d.ac.length+' aircraft · updates every 2 s · north at the top';
+ info.textContent=d.stale?'No fresh aircraft data for '+d.age_s+' s, so the screen shows the clock. Check the radar\u2019s WiFi and feed.':d.ac.length+' aircraft · updates every 2 s · last data '+(d.age_s<0?'not yet':d.age_s+' s ago')+' · north at the top';
 }
 async function tick(){try{const r=await fetch('/radar/data.json',{cache:'no-store'});draw(await r.json())}catch(e){info.textContent='Waiting for the radar…'}setTimeout(tick,2000)}
 tick();
@@ -1168,12 +1168,19 @@ void handleData() {
 
   char ring[12];
   ui::radar::formatCurrentRing3Label(ring, sizeof(ring));
+  // Seconds since the last successful fetch (-1 = none yet). Past stale_s the
+  // screen shows the clock instead of planes, so the live view must too.
+  const long age_s =
+      base_ms == 0 ? -1L : static_cast<long>((millis() - base_ms) / 1000UL);
+  const bool stale = age_s >= 0 && static_cast<unsigned long>(age_s) * 1000UL >
+                                       config::kAdsbStaleAfterMs;
   Page p(*s_server);
   p.begin("application/json");
-  p.printf("{\"outer_km\":%.2f,\"ring_label\":\"%s\",\"alt_colours\":%s,\"ac\":[",
+  p.printf("{\"outer_km\":%.2f,\"ring_label\":\"%s\",\"alt_colours\":%s,"
+           "\"age_s\":%ld,\"stale\":%s,\"ac\":[",
            ui::radar::rangeCurrent().outer_km, ring,
-           opts.alt_colours ? "true" : "false");
-  for (size_t i = 0; i < n; ++i) {
+           opts.alt_colours ? "true" : "false", age_s, stale ? "true" : "false");
+  for (size_t i = 0; i < (stale ? 0 : n); ++i) {
     const services::adsb::Aircraft& a = planes[i];
     // Dead-reckon to "now" like the screen does.
     const float d_km = a.gs_knots * 1.852f * (since_h + a.pos_age_ms / 3600000.0f);

@@ -2674,9 +2674,19 @@ void drawAircraft() {
                                          &base_ms);
     // No fix for a while (feed or network down): show an empty scope rather
     // than planes dead-reckoned further and further from where they are.
-    if (base_ms != 0 && static_cast<long>(millis() - base_ms) >
-                            static_cast<long>(config::kAdsbStaleAfterMs)) {
+    static bool s_stale_logged = false;
+    const bool stale = base_ms != 0 &&
+                       static_cast<long>(millis() - base_ms) >
+                           static_cast<long>(config::kAdsbStaleAfterMs);
+    if (stale) {
       n = 0;
+      if (!s_stale_logged) {
+        Serial.printf("adsb: no fresh data for %lu s, showing the clock\n",
+                      static_cast<unsigned long>((millis() - base_ms) / 1000UL));
+        s_stale_logged = true;
+      }
+    } else {
+      s_stale_logged = false;
     }
     checkAlerts(planes, n);
     updateTrails(planes, n, base_ms);
