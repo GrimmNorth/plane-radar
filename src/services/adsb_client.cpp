@@ -43,6 +43,11 @@ const char* s_active_name = "adsb.fi";
 constexpr float kKmPerNm = 1.852f;
 constexpr int kConnectTimeoutMs = 5000;  // TLS handshake needs room
 constexpr unsigned long kRequestTimeoutMs = 6000;
+/** Reading the body: give up after this long with no data arriving... */
+constexpr unsigned long kBodyIdleMs = 6000;
+/** ...but a big response (a busy airport can be 200+ planes) is allowed this
+ *  long in total while data keeps flowing. */
+constexpr unsigned long kBodyTotalMs = 20000;
 
 Aircraft s_aircraft[kMaxAircraft];
 size_t s_aircraft_count = 0;
@@ -119,8 +124,12 @@ int performGetWithPoll(HTTPClient& http) {
 class PollingSocketSource {
  public:
   PollingSocketSource(HTTPClient& http, WiFiClient& stream,
-                      unsigned long deadline)
-      : http_(&http), stream_(&stream), deadline_(deadline) {}
+                      unsigned long idle_ms, unsigned long total_ms)
+      : http_(&http),
+        stream_(&stream),
+        idle_ms_(idle_ms),
+        deadline_(millis() + total_ms),
+        idle_deadline_(millis() + idle_ms) {}
 
   /** Next raw byte, or -1 once the socket closes or the deadline passes. */
   int read() {
@@ -134,7 +143,8 @@ class PollingSocketSource {
   bool refill() {
     pos_ = 0;
     len_ = 0;
-    while (static_cast<long>(millis() - deadline_) < 0) {
+    while (static_cast<long>(millis() - deadline_) < 0 &&
+           static_cast<long>(millis() - idle_deadline_) < 0) {
       pollNetwork();
       const int available = stream_->available();
       if (available > 0) {
@@ -144,6 +154,7 @@ class PollingSocketSource {
         const int read_bytes = stream_->readBytes(buffer_, to_read);
         if (read_bytes > 0) {
           len_ = static_cast<size_t>(read_bytes);
+          idle_deadline_ = millis() + idle_ms_;
           return true;
         }
       }
@@ -157,7 +168,9 @@ class PollingSocketSource {
 
   HTTPClient* http_;
   WiFiClient* stream_;
+  unsigned long idle_ms_;
   unsigned long deadline_;
+  unsigned long idle_deadline_;
   char buffer_[512];
   size_t pos_ = 0;
   size_t len_ = 0;
@@ -458,6 +471,7 @@ bool seekAircraftArray(R& in) {
 
 bool fetchFrom(const Source& src, double center_lat, double center_lon,
                float fetch_radius_km) {
+  const unsigned long started_ms = millis();
   float dist_nm = kmToNauticalMiles(fetch_radius_km);
   if (dist_nm > 250.0f) dist_nm = 250.0f;
 
@@ -518,7 +532,7 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
           ? services::http::BodyFraming::kChunked
           : services::http::BodyFraming::kIdentity;
 
-  PollingSocketSource source(http, *stream, millis() + kRequestTimeoutMs);
+  PollingSocketSource source(http, *stream, kBodyIdleMs, kBodyTotalMs);
   BodyReader body(source, framing, http.getSize());
   PushbackReader<BodyReader> in(body);
 
@@ -579,7 +593,9 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
     } else if (body.bytesRead() == 0) {
       Serial.println("adsb: empty response");
     } else if (ok) {
-      Serial.println("adsb: response ended early");
+      Serial.printf("adsb: response ended early (%u bytes, %u planes)\n",
+                    static_cast<unsigned>(body.bytesRead()),
+                    static_cast<unsigned>(n));
     } else {
       Serial.println("adsb: unexpected response format");
     }
@@ -593,8 +609,8 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
     a.watched = ui::radar::watchlistMatches(a.type, a.callsign, a.reg, a.hex);
   }
   publish(parsed, n);
-  Serial.printf("adsb: %u aircraft (%s) heap %u KB, block %u KB\n",
-                static_cast<unsigned>(n), src.name,
+  Serial.printf("adsb: %u aircraft (%s, %lu ms) heap %u KB, block %u KB\n",
+                static_cast<unsigned>(n), src.name, millis() - started_ms,
                 static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
                 static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
   return true;
