@@ -1,5 +1,5 @@
-v4.4.2
-- Firmware downloads show a still "Updating" screen, so the whole processor goes to the download.
-- A failed update now logs where and why it stopped.
-- Smoother radar sweep on the L: every strip of the screen now draws the same instant.
-- Airport codes on the route globe stay clear of the callsign and route text.
+v4.5.0
+- Route globe: the plane is drawn in its own shape, pointing along the route, and the distance line shows the percentage flown.
+- Route globe on the L: a small flag beside each airport code.
+- Plane card: a tail-fin chip of the airline's colours beside its name (76 airlines).
+- Idle screen: today's highest, fastest, closest and lowest plane cycle under the clock. The S no longer shows planes today.
