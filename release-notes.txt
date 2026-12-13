@@ -1,5 +1,5 @@
-v4.5.0
-- Route globe: the plane is drawn in its own shape, pointing along the route, and the distance line shows the percentage flown.
-- Route globe on the L: a small flag beside each airport code.
-- Plane card: a tail-fin chip of the airline's colours beside its name (76 airlines).
-- Idle screen: today's highest, fastest, closest and lowest plane cycle under the clock. The S no longer shows planes today.
+v4.5.1
+- Updates: waits for enough memory and retries the firmware download, so an install no longer fails on the first try.
+- Route globe: a small arrow sits on the route line, airport flags clear of the code, distance shown as "1448 km, 68%".
+- Plane card: airline chip with a stronger slant, centred on the name; 82 airlines.
+- Idle screen: text lifted clear of the compass line.

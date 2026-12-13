@@ -26,7 +26,7 @@ Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-R
 1. Download the **full** image for your model from the [download page](https://grimmnorth.github.io/plane-radar/): `plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`.
 2. Flash it at offset **0x0**, with [esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge, or:
    ```bash
-   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.0-full.bin
+   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.1-full.bin
    ```
 3. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location.
 
