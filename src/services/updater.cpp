@@ -46,6 +46,13 @@ constexpr unsigned long kStallMs = 20000;
 /** Secure connections need about this much memory in one piece (they work
  *  from ~32 KB; the radar usually has 50+ KB once other downloads finish). */
 constexpr uint32_t kMinBlockBytes = 32000;
+/** The firmware download opens one more secure connection, and the radar
+ *  has often just used several: below ~48 KB in one piece that handshake can
+ *  fail ("error -1"), so an install waits for a roomier moment. */
+constexpr uint32_t kInstallBlockBytes = 48000;
+/** Connection attempts for the firmware file, a pause apart. */
+constexpr int kDownloadTries = 3;
+constexpr unsigned long kDownloadRetryPauseMs = 2500;
 /** If memory is short, keep waiting for it this long before giving up. */
 constexpr unsigned long kMemoryWaitMs = 2UL * 60UL * 1000UL;
 
@@ -322,22 +329,30 @@ void install() {
     return;
   }
 
-  setState(State::kDownloading);
-  setProgress(0);
+  // Connect first, and only then switch the screen to the download view:
+  // drawing it while the secure connection is being set up would compete
+  // for the same memory.
   Serial.printf("update: downloading v%s (%u bytes)\n", m.version,
                 static_cast<unsigned>(m.size));
-  char msg[40];
-  snprintf(msg, sizeof(msg), "Updating to v%s", m.version);
-  remote::showSystemMessage(msg, 60);
-
   WiFiClientSecure client;
   HTTPClient http;
-  beginHttp(http, client);
-  if (!http.begin(client, updateUrl(m.file))) {
-    fail("Couldn't start the download");
-    return;
+  int code = -1;
+  for (int attempt = 1; attempt <= kDownloadTries; ++attempt) {
+    beginHttp(http, client);
+    if (!http.begin(client, updateUrl(m.file))) {
+      fail("Couldn't start the download");
+      return;
+    }
+    code = http.GET();
+    if (code == HTTP_CODE_OK && http.getSize() == static_cast<int>(m.size)) break;
+    Serial.printf("update: try %d of %d: status %d, largest block %u KB\n", attempt,
+                  kDownloadTries, code,
+                  static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
+    http.end();
+    client.stop();
+    if (code > 0 || attempt == kDownloadTries) break;  // a real answer won't change
+    delay(kDownloadRetryPauseMs);
   }
-  const int code = http.GET();
   if (code != HTTP_CODE_OK || http.getSize() != static_cast<int>(m.size)) {
     http.end();
     char why[64];
@@ -345,6 +360,11 @@ void install() {
     fail(why);
     return;
   }
+  setState(State::kDownloading);
+  setProgress(0);
+  char msg[40];
+  snprintf(msg, sizeof(msg), "Updating to v%s", m.version);
+  remote::showSystemMessage(msg, 60);
   if (!Update.begin(m.size, U_FLASH)) {
     http.end();
     fail("Couldn't prepare the spare firmware slot");
@@ -486,7 +506,8 @@ void loop() {
 
   // Memory moves around as other downloads finish: if it's short right now,
   // wait for a better moment (keeping the request) rather than failing.
-  if (ESP.getMaxAllocHeap() < kMinBlockBytes) {
+  const uint32_t need = s_install_requested ? kInstallBlockBytes : kMinBlockBytes;
+  if (ESP.getMaxAllocHeap() < need) {
     if (s_memory_wait_since == 0) {
       s_memory_wait_since = now | 1UL;
       Serial.printf("update: waiting for memory (largest block %u KB)\n",
