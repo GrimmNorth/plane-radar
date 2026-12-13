@@ -30,7 +30,7 @@ constexpr Entry kEntries[] = {
     {"AUA", 2, {{215, 33, 27}, {147, 40, 43}, {0, 0, 0}}},  // Austrian Airlines
     {"AVA", 1, {{255, 0, 0}, {0, 0, 0}, {0, 0, 0}}},  // Avianca
     {"AXM", 2, {{227, 37, 38}, {255, 255, 255}, {0, 0, 0}}},  // AirAsia
-    {"BAW", 2, {{1, 41, 92}, {235, 34, 38}, {0, 0, 0}}},  // British Airways
+    {"BAW", 3, {{1, 41, 92}, {235, 34, 38}, {255, 255, 255}}},  // British Airways (white last so it does not read as a tricolour)
     {"BCS", 2, {{255, 204, 0}, {212, 5, 17}, {0, 0, 0}}},  // European Air Transport (DHL)
     {"BEL", 2, {{5, 20, 70}, {229, 0, 43}, {0, 0, 0}}},  // Brussels Airlines
     {"CCA", 2, {{237, 28, 36}, {0, 0, 0}, {0, 0, 0}}},  // Air China
