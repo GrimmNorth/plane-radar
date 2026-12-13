@@ -1,3 +1,5 @@
-v4.5.2
-- WiFi setup pages: dark look like the settings page, clearer location help and a map to pick your spot.
-- Route globe: no highlight box on the arrow, and airport codes sit clear of their rings.
+v4.5.3
+- Globe: airport flags now sit on the far side of the code, so they no longer cover the airport ring
+- Settings: new quick-pick list of busy airspaces around the world (fills location and time zone, nothing changes until Save)
+- 18 more airline tail colours across Asia and the Middle East
+- easyJet Europe and easyJet Switzerland now use the easyJet colours
