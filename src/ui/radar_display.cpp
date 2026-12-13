@@ -2505,7 +2505,7 @@ void paint() {
     constexpr int kSmallFlagH = flags::kFlagH / 2;
     const bool has_flag = s_f.airport_flag[e] != nullptr;
     const int y_min = radar::kSize * 140 / 1000 + px(18) + lh / 2 +
-                      (has_flag ? kSmallFlagH + px(3) : 0);
+                      (has_flag ? kSmallFlagH + px(6) : 0);
     const int y_max = radar::kSize * 840 / 1000 - lh - px(2);
     if (y_min < y_max && (ly < y_min || ly > y_max)) {
       ly = std::max(y_min, std::min(y_max, ly));
@@ -2527,7 +2527,8 @@ void paint() {
         }
       }
       const int fx = lx - kSmallFlagW / 2;
-      const int fy = ly - lh / 2 + px(1) - kSmallFlagH;
+      // Clear of the code with a gap: the frame is drawn 1 px outside the flag.
+      const int fy = ly - lh / 2 - px(4) - kSmallFlagH;
       s_draw->pushImage(fx, fy, kSmallFlagW, kSmallFlagH, small);
       s_draw->drawRect(fx - 1, fy - 1, kSmallFlagW + 2, kSmallFlagH + 2,
                        panelColor(70, 80, 90));
