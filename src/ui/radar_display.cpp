@@ -1664,25 +1664,29 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
   auto airlineRow = [&](const char* name, const char* code) {
     uint8_t n = 0;
     const uint8_t(*rgb)[3] = data::airlineColors(code, &n);
-    const int y = top ? edge - used - line_h : edge + used;
+    // The row is taller than a text row, so the chip has clear space above
+    // and below it, away from the lines either side.
+    const int pad = px(3);
+    const int h = line_h + 2 * pad;
+    const int y = top ? edge - used - h : edge + used;
     const int band = px(5);
-    const int lean = px(4);
+    const int lean = px(8);  // a strong slant, so it can't be mistaken for a flag
     const int chip_w = n * band + lean;
     const int gap = px(6);
-    const int avail = rowWidth(y, line_h);
+    const int avail = rowWidth(y, h);
     if (rgb == nullptr || avail < px(40) + chip_w + gap) {
       textRow(name, radar::kColorLabel);
       return;
     }
-    nextRow(line_h);
+    nextRow(h);
     char buf[40];
     strncpy(buf, name, sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
     fitText(buf, avail - chip_w - gap);
     const int tw = s_draw->textWidth(buf);
-    const int x0 = midX(y, line_h) - (chip_w + gap + tw) / 2;
-    const int y0 = y + px(2);
-    const int y1 = y + line_h - px(2);
+    const int x0 = midX(y, h) - (chip_w + gap + tw) / 2;
+    const int y0 = y + pad + px(2);
+    const int y1 = y + pad + line_h - px(2);
     auto quad = [&](int ax, int ay, int bx, int by, int cx2, int cy2, int dx, int dy,
                     uint16_t col) {
       s_draw->fillTriangle(ax, ay, bx, by, cx2, cy2, col);
@@ -1698,7 +1702,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     }
     s_draw->setTextDatum(textdatum_t::top_left);
     s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-    s_draw->drawString(buf, x0 + chip_w + gap, y);
+    s_draw->drawString(buf, x0 + chip_w + gap, y + pad);
     s_draw->setTextDatum(textdatum_t::top_center);
   };
 
