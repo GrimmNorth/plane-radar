@@ -16,9 +16,10 @@ Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-R
 - **Alerts:** military and watchlist highlights, emergency squawks (7500/7600/7700) with a flashing screen edge, an "overhead" pulse
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
 - **Night mode:** between set hours or from sunset to sunrise; the S switches off, the L can dim
-- **Plane info:** tap the button to step through the planes on screen, nearest first, with the others dimmed: the flag of the country it's registered in, airline, route, altitude, climb rate, speed, heading, type, registration, squawk and distance; hold the button for a globe of its route
+- **Plane info:** tap the button to step through the planes on screen, nearest first, with the others dimmed: the flag of the country it's registered in, airline (with a small tail-fin colour chip for known airlines), route, altitude, climb rate, speed, heading, type, registration, squawk and distance; hold the button for a globe of its route, with airport flags and the distance left
+- **Idle screen:** when no planes are in range, a clock and date (optionally the day's stats)
 - **Units:** km or miles, feet or metres, knots, mph or km/h
-- **Settings page** in the browser, a live view, a spotted log, daily stats and settings backup/restore
+- **Settings page** in the browser, a live view, a spotted log, daily stats and settings backup/restore; a quick-pick list of busy airspaces around the world (airports, plus a military base) to try the radar anywhere, and a map to pick your own location
 - **Looks after itself:** backup data feed ([adsb.lol](https://adsb.lol/)), a watchdog, an optional nightly restart, and signed updates from GitHub
 
 ## Install
@@ -28,7 +29,7 @@ Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-R
    ```bash
    esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.4-full.bin
    ```
-3. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location.
+3. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
 
 After connecting, the screen shows the radar's **IP address** for 5 seconds. Open `http://<that IP>/radar` for the settings page. The `.local` names work too, if your computer supports them.
 
@@ -41,8 +42,8 @@ Later versions arrive over WiFi (see [Updates](#updates)).
 | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
 | **Hold (in plane info)** | Shows a globe of the highlighted plane's route (airports, how far along it is, distance left) for as long as you hold; let go to go back to the card. Needs the route's airport positions, so it does nothing for planes without a known route |
 | **Tap at night** | Wake a switched-off screen for a minute |
-| **Hold 1 s, let go** | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi |
-| **Hold 20 s** | Wipe WiFi and all settings, and restart into setup (a countdown shows from 3 s; let go to cancel). Only from the radar view: in plane info a long hold just keeps the globe up |
+| **Hold about 1 s, let go** (0.8 to 3 s) | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi |
+| **Hold 20 s** | Wipe WiFi and all settings, and restart into setup (a countdown shows for the last 10 s; let go to cancel). Only from the radar view: in plane info a long hold just keeps the globe up |
 
 Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
 
@@ -56,7 +57,7 @@ Once a day, or when you press **Check for updates**, the radar checks the projec
 
 Every update is signed (ECDSA P-256). The radar installs only firmware whose signature matches the public key built into it ([keys/](keys/README.md)), and checks the download's size and SHA-256. A new version has to fetch aircraft before it's kept; if it restarts before then, the radar goes back to the previous version.
 
-**Publishing a version** (repository owner): **Actions → Publish update → Run workflow**, enter the new version number (e.g. `4.3`). Put the "What's new" lines in `release-notes.txt` first, under a `v4.3` line (it's skipped if the version doesn't match). It saves the version to `main`, builds both models, signs them with the `UPDATE_SIGNING_KEY` secret and publishes to Pages. **Actions → Release → Run workflow** then copies that version to the Releases page.
+**Publishing a version** (repository owner): put the "What's new" lines in `release-notes.txt` first, under a `v4.5.5`-style line that matches the new version (it's skipped if it doesn't). Then either change `kFirmwareVersion` in `include/config.h` and push to `main` (publishing runs by itself), or use **Actions → Publish update → Run workflow** and enter the new version number. It builds both models, signs them with the `UPDATE_SIGNING_KEY` secret and publishes to Pages. **Actions → Release → Run workflow** then copies that version to the Releases page.
 
 ## Privacy and security
 
@@ -68,7 +69,7 @@ The radar talks only to:
 | adsbdb, hexdb.io | Callsigns of nearby aircraft (if routes are on), and of the plane you pick in plane info |
 | GitHub Pages | A daily version check, and the download when updating (if updates are on) |
 | pool.ntp.org, time.google.com | Time requests |
-| cdnjs, OpenStreetMap | Only if you press **Pick on a map**: your browser loads the map, not the radar |
+| cdnjs, OpenStreetMap | Only if you press **Pick on a map** (settings or WiFi setup page): your browser loads the map, not the radar |
 
 There are no accounts, analytics or cloud. The settings page has no password, so anyone on your WiFi can change settings and see your location. The page refuses requests from other websites and only answers to the radar's own IP and names. Browser firmware uploads are off by default.
 
