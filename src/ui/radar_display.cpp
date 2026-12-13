@@ -1308,9 +1308,9 @@ void drawIdleClock() {
   applyTagStyle();
   s_draw->setTextDatum(textdatum_t::top_center);
   s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-  s_draw->drawString(date, cx, cy + px(18));
+  s_draw->drawString(date, cx, cy + px(10));
 
-  int y = cy + px(18) + s_draw->fontHeight() + px(1);
+  int y = cy + px(10) + s_draw->fontHeight() + px(3);
   const radar::Settings& opts = radar::settings();
   if (opts.idle_stats) {
     const services::stats::DayStats d = services::stats::today();
@@ -1323,7 +1323,7 @@ void drawIdleClock() {
                      s_draw->fontHeight() + px(2), radar::kColorBackground);
     s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
     s_draw->drawString(line, cx, y);
-    y += s_draw->fontHeight() + px(3);
+    y += s_draw->fontHeight() + px(5);
 #endif
 
     // Today's records, one at a time: a small label, then who and how much.
@@ -1362,12 +1362,12 @@ void drawIdleClock() {
       snprintf(rec_line, sizeof(rec_line), "%s %s", r.callsign, r.value);
       const int w1 = std::max(s_draw->textWidth(r.label), s_draw->textWidth(rec_line));
       const int lh = s_draw->fontHeight();
-      s_draw->fillRect(cx - w1 / 2 - px(4), y - px(1), w1 + px(8), 2 * lh + px(4),
+      s_draw->fillRect(cx - w1 / 2 - px(4), y - px(1), w1 + px(8), 2 * lh + px(5),
                        radar::kColorBackground);
       s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
       s_draw->drawString(r.label, cx, y);
       s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
-      s_draw->drawString(rec_line, cx, y + lh + px(1));
+      s_draw->drawString(rec_line, cx, y + lh + px(2));
     }
   }
   s_draw->setTextDatum(textdatum_t::top_left);
