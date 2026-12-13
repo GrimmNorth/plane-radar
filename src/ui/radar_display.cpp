@@ -2503,25 +2503,26 @@ void paint() {
       s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(5), TFT_BLACK);
       s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(4), s_f.plane_color);
     }
-    drawFocusBrackets(s_f.plane_x, s_f.plane_y);
   } else if (s_f.edge) {
     s_draw->fillCircle(s_f.edge_x, s_f.edge_y, px(4), TFT_BLACK);
     s_draw->fillCircle(s_f.edge_x, s_f.edge_y, px(3), s_f.plane_color);
   }
 
-  // Airport codes last, on the far side of each ring from the route, so the
-  // plane's brackets don't cover them.
+  // Airport codes last, on the far side of each ring from the route.
   for (int e = 0; e < 2; ++e) {
     if (ends[e][0] == kHidden) continue;
     const float vx = static_cast<float>(ends[e][0] - (others[e][0] == kHidden ? kCx : others[e][0]));
     const float vy = static_cast<float>(ends[e][1] - (others[e][0] == kHidden ? kCy : others[e][1]));
     const float len = std::max(1.0f, sqrtf(vx * vx + vy * vy));
-    // Plane right at this airport: push the code out so its brackets don't sit on it.
-    const int pdx = s_f.plane_x - ends[e][0];
-    const int pdy = s_f.plane_y - ends[e][1];
-    const float k = (s_f.plane_vis && pdx * pdx + pdy * pdy <= px(16) * px(16)) ? 1.5f : 1.0f;
-    int lx = ends[e][0] + static_cast<int>(vx / len * px(20) * k);
-    int ly = ends[e][1] + static_cast<int>(vy / len * px(14) * k);
+    // Push the code out by half its own size plus the ring, so its edge clears
+    // the ring whichever way the route leaves (a fixed distance let the
+    // ring clip wide codes sitting to the side).
+    const float ux = vx / len;
+    const float uy = vy / len;
+    const int half_cw = s_draw->textWidth(codes[e]) / 2;
+    const int ring = px(5) + px(3);
+    int lx = ends[e][0] + static_cast<int>(lroundf(ux * (half_cw + ring)));
+    int ly = ends[e][1] + static_cast<int>(lroundf(uy * (lh / 2 + ring)));
     // Keep the code out of the callsign header above and the route text
     // below: an airport near the top or bottom of the globe would otherwise
     // be drawn on top of them.
