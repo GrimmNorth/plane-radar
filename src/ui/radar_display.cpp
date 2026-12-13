@@ -2320,17 +2320,33 @@ bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
     }
   }
 
-  // Nose along the route, as drawn on screen (the way the plane is going).
+  // Sit the marker ON the route line: the plane's real position is a little
+  // off the great circle (and the extrapolated point moves in between route
+  // updates), so snap it to the nearest point of the segments either side of
+  // the split, and point the arrow along that segment.
   s_f.plane_shape = false;
-  if (s_f.plane_vis && kind != SymbolKind::kRotor) {
-    const int a = std::min(s_f.split, kRoutePts - 1);
-    const int16_t* r0 = s_c.route[a];
-    const int16_t* r1 = s_c.route[a + 1];
-    if (r0[0] != kHidden && r1[0] != kHidden && (r0[0] != r1[0] || r0[1] != r1[1])) {
-      s_f.plane_heading =
-          atan2f(static_cast<float>(r1[0] - r0[0]), -static_cast<float>(r1[1] - r0[1])) *
-          kRad2Deg;
-      s_f.plane_shape = true;
+  if (s_f.plane_vis) {
+    float best_d = 1e30f;
+    for (int i = std::max(0, s_f.split - 1); i <= std::min(s_f.split, kRoutePts - 1); ++i) {
+      const int16_t* r0 = s_c.route[i];
+      const int16_t* r1 = s_c.route[i + 1];
+      if (r0[0] == kHidden || r1[0] == kHidden) continue;
+      const float sx = static_cast<float>(r1[0] - r0[0]);
+      const float sy = static_cast<float>(r1[1] - r0[1]);
+      const float len2 = sx * sx + sy * sy;
+      if (len2 < 1.0f) continue;
+      float t = (static_cast<float>(x - r0[0]) * sx + static_cast<float>(y - r0[1]) * sy) / len2;
+      t = std::max(0.0f, std::min(1.0f, t));
+      const float qx = r0[0] + t * sx;
+      const float qy = r0[1] + t * sy;
+      const float d2 = (qx - x) * (qx - x) + (qy - y) * (qy - y);
+      if (d2 < best_d) {
+        best_d = d2;
+        s_f.plane_x = static_cast<int>(lroundf(qx));
+        s_f.plane_y = static_cast<int>(lroundf(qy));
+        s_f.plane_heading = atan2f(sx, -sy) * kRad2Deg;
+        s_f.plane_shape = true;
+      }
     }
   }
 
@@ -2478,11 +2494,11 @@ void paint() {
   // The plane.
   if (s_f.plane_vis) {
     if (s_f.plane_shape) {
-      // A slightly larger black copy underneath gives the plane an outline.
-      drawPlaneIcon(s_f.plane_x, s_f.plane_y, s_f.plane_heading, TFT_BLACK,
-                    s_f.plane_symbol, 1.35f);
-      drawPlaneIcon(s_f.plane_x, s_f.plane_y, s_f.plane_heading, s_f.plane_color,
-                    s_f.plane_symbol, 1.1f);
+      // A small arrow on the route line, with a slightly larger black copy
+      // underneath as an outline.
+      drawHeadingTriangle(s_f.plane_x, s_f.plane_y, s_f.plane_heading, TFT_BLACK, 1.2f);
+      drawHeadingTriangle(s_f.plane_x, s_f.plane_y, s_f.plane_heading, s_f.plane_color,
+                          0.95f);
     } else {
       s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(5), TFT_BLACK);
       s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(4), s_f.plane_color);
