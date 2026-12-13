@@ -2747,8 +2747,19 @@ void drawAircraft() {
     drawBeyondRingDot(dots[d].x, dots[d].y, dots[d].color);
   }
 
+  static bool s_clock_logged = false;
   if (draw_count == 0 && opts.idle_clock && !s_info_active) {
+    // Say why, once per episode: no planes in the feed at all, or planes only
+    // outside the current range ring (the screen shows the clock either way).
+    if (!s_clock_logged) {
+      Serial.printf("clock: %u in feed, 0 inside the %.0f km ring (%u beyond it)\n",
+                    static_cast<unsigned>(n), radar::rangeCurrent().outer_km,
+                    static_cast<unsigned>(dot_count));
+      s_clock_logged = true;
+    }
     drawIdleClock();
+  } else if (draw_count > 0) {
+    s_clock_logged = false;
   }
   if (overhead) {
     drawOverheadPulse();
