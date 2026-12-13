@@ -2526,13 +2526,17 @@ void paint() {
     // Keep the code out of the callsign header above and the route text
     // below: an airport near the top or bottom of the globe would otherwise
     // be drawn on top of them.
-    // A flag sits above the code, so that needs room too.
+    // The flag goes on the far side of the code from its ring (below a code
+    // that sits under the ring, else above), so it never covers the airport.
     constexpr int kSmallFlagW = flags::kFlagW / 2;
     constexpr int kSmallFlagH = flags::kFlagH / 2;
     const bool has_flag = s_f.airport_flag[e] != nullptr;
+    const bool flag_below = has_flag && ly > ends[e][1] + lh / 4;
+    const int flag_room = has_flag ? kSmallFlagH + px(6) : 0;
     const int y_min = radar::kSize * 140 / 1000 + px(18) + lh / 2 +
-                      (has_flag ? kSmallFlagH + px(6) : 0);
-    const int y_max = radar::kSize * 840 / 1000 - lh - px(2);
+                      (flag_below ? 0 : flag_room);
+    const int y_max = radar::kSize * 840 / 1000 - lh - px(2) -
+                      (flag_below ? flag_room : 0);
     if (y_min < y_max && (ly < y_min || ly > y_max)) {
       ly = std::max(y_min, std::min(y_max, ly));
       // Pushed back over its own ring? Move it sideways, away from the route.
@@ -2544,7 +2548,7 @@ void paint() {
     }
     s_draw->drawString(codes[e], lx, ly);
     if (has_flag) {
-      // The airport's country flag at half size (every other pixel), above the code.
+      // The airport's country flag at half size (every other pixel).
       lgfx::rgb332_t small[kSmallFlagW * kSmallFlagH];
       const lgfx::rgb332_t* full = reinterpret_cast<const lgfx::rgb332_t*>(s_f.airport_flag[e]);
       for (int j = 0; j < kSmallFlagH; ++j) {
@@ -2554,7 +2558,8 @@ void paint() {
       }
       const int fx = lx - kSmallFlagW / 2;
       // Clear of the code with a gap: the frame is drawn 1 px outside the flag.
-      const int fy = ly - lh / 2 - px(4) - kSmallFlagH;
+      const int fy = ly > ends[e][1] + lh / 4 ? ly + lh / 2 + px(4)
+                                              : ly - lh / 2 - px(4) - kSmallFlagH;
       s_draw->pushImage(fx, fy, kSmallFlagW, kSmallFlagH, small);
       s_draw->drawRect(fx - 1, fy - 1, kSmallFlagW + 2, kSmallFlagH + 2,
                        panelColor(70, 80, 90));
