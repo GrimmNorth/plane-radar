@@ -12,6 +12,7 @@
 
 #include "config.h"
 #include "data/aircraft_types.h"
+#include "data/airline_colors.h"
 #include "data/land_mask.h"
 #include "hardware/display.h"
 #include "hardware/display_font.h"
@@ -1313,6 +1314,8 @@ void drawIdleClock() {
   const radar::Settings& opts = radar::settings();
   if (opts.idle_stats) {
     const services::stats::DayStats d = services::stats::today();
+#if defined(BOARD_L)
+    // The 240 px screen is too tight for the count as well as the records.
     char line[24];
     snprintf(line, sizeof(line), "%u planes today", static_cast<unsigned>(d.planes));
     const int lw = s_draw->textWidth(line);
@@ -1320,6 +1323,53 @@ void drawIdleClock() {
                      s_draw->fontHeight() + px(2), radar::kColorBackground);
     s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
     s_draw->drawString(line, cx, y);
+    y += s_draw->fontHeight() + px(3);
+#endif
+
+    // Today's records, one at a time: a small label, then who and how much.
+    struct Record {
+      const char* label;
+      const char* callsign;
+      char value[16];
+    };
+    Record recs[4];
+    size_t n = 0;
+    if (d.highest_ft > 0 && d.highest_cs[0] != '\0') {
+      recs[n] = {"Highest today", d.highest_cs, ""};
+      radar::formatAltitude(false, true, d.highest_ft, recs[n].value,
+                            sizeof(recs[n].value));
+      ++n;
+    }
+    if (d.fastest_kt > 0 && d.fastest_cs[0] != '\0') {
+      recs[n] = {"Fastest today", d.fastest_cs, ""};
+      radar::formatSpeed(static_cast<float>(d.fastest_kt), recs[n].value,
+                         sizeof(recs[n].value));
+      ++n;
+    }
+    if (d.closest_km >= 0.0f && d.closest_cs[0] != '\0') {
+      recs[n] = {"Closest today", d.closest_cs, ""};
+      radar::formatDistance(d.closest_km, recs[n].value, sizeof(recs[n].value));
+      ++n;
+    }
+    if (d.lowest_ft > 0 && d.lowest_cs[0] != '\0') {
+      recs[n] = {"Lowest today", d.lowest_cs, ""};
+      radar::formatAltitude(false, true, d.lowest_ft, recs[n].value,
+                            sizeof(recs[n].value));
+      ++n;
+    }
+    if (n > 0) {
+      const Record& r = recs[(s_frame_ms / 5000UL) % n];
+      char rec_line[28];
+      snprintf(rec_line, sizeof(rec_line), "%s %s", r.callsign, r.value);
+      const int w1 = std::max(s_draw->textWidth(r.label), s_draw->textWidth(rec_line));
+      const int lh = s_draw->fontHeight();
+      s_draw->fillRect(cx - w1 / 2 - px(4), y - px(1), w1 + px(8), 2 * lh + px(4),
+                       radar::kColorBackground);
+      s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
+      s_draw->drawString(r.label, cx, y);
+      s_draw->setTextColor(radar::kColorTagType, radar::kColorBackground);
+      s_draw->drawString(rec_line, cx, y + lh + px(1));
+    }
   }
   s_draw->setTextDatum(textdatum_t::top_left);
 }
@@ -1610,6 +1660,49 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     textRow(b, cb, false);
   };
 
+  // The airline name, with a small tail-fin chip of its livery colours in front
+  // when we know them. Plain text when we don't, or when the row is too narrow.
+  auto airlineRow = [&](const char* name, const char* code) {
+    uint8_t n = 0;
+    const uint8_t(*rgb)[3] = data::airlineColors(code, &n);
+    const int y = top ? edge - used - line_h : edge + used;
+    const int band = px(5);
+    const int lean = px(4);
+    const int chip_w = n * band + lean;
+    const int gap = px(6);
+    const int avail = rowWidth(y, line_h);
+    if (rgb == nullptr || avail < px(40) + chip_w + gap) {
+      textRow(name, radar::kColorLabel);
+      return;
+    }
+    nextRow(line_h);
+    char buf[40];
+    strncpy(buf, name, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    fitText(buf, avail - chip_w - gap);
+    const int tw = s_draw->textWidth(buf);
+    const int x0 = midX(y, line_h) - (chip_w + gap + tw) / 2;
+    const int y0 = y + px(2);
+    const int y1 = y + line_h - px(2);
+    auto quad = [&](int ax, int ay, int bx, int by, int cx2, int cy2, int dx, int dy,
+                    uint16_t col) {
+      s_draw->fillTriangle(ax, ay, bx, by, cx2, cy2, col);
+      s_draw->fillTriangle(ax, ay, cx2, cy2, dx, dy, col);
+    };
+    // Thin frame first, so dark or white bands still show against the background.
+    quad(x0 - 1, y1 + 1, x0 + lean, y0 - 1, x0 + n * band + lean + 1, y0 - 1,
+         x0 + n * band, y1 + 1, panelColor(70, 80, 90));
+    for (uint8_t k = 0; k < n; ++k) {
+      const int bx = x0 + k * band;
+      quad(bx, y1, bx + lean, y0, bx + lean + band, y0, bx + band, y1,
+           panelColor(rgb[k][0], rgb[k][1], rgb[k][2]));
+    }
+    s_draw->setTextDatum(textdatum_t::top_left);
+    s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
+    s_draw->drawString(buf, x0 + chip_w + gap, y);
+    s_draw->setTextDatum(textdatum_t::top_center);
+  };
+
   if (s_info_index < 0) {
     used += px(10);
     textRow("No planes on screen", radar::kColorLabel);
@@ -1681,7 +1774,7 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
 
   // Airline (or why there isn't one yet).
   if (found && det.airline[0] != '\0') {
-    textRow(det.airline, radar::kColorLabel);
+    airlineRow(det.airline, det.airline_code);
   } else if (det_state == services::routes::DetailState::kPending) {
     char busy[32];
     textRow(withBusyDots("Looking up route", busy, sizeof(busy)),
@@ -1996,6 +2089,13 @@ struct Frame {
   int edge_x = 0;
   int edge_y = 0;
   char dist[16] = "";
+  int pct = -1;  // share of the route flown, 0-100; -1 when unknown
+  // The plane drawn as a plane (not a dot), pointing along the route.
+  bool plane_shape = false;
+  SymbolKind plane_symbol = SymbolKind::kAirliner;
+  float plane_heading = 0.0f;
+  // Flags of the two airports' countries (null when unknown).
+  const uint8_t* airport_flag[2] = {nullptr, nullptr};
 };
 Frame s_f;
 int s_why = 0;  // when prepare() says no: see s_globe_note
@@ -2163,6 +2263,14 @@ bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
   s_f.callsign[sizeof(s_f.callsign) - 1] = '\0';
   s_f.plane_color = aircraftColor(p);
   s_f.flag = flags::flagForHex(p.hex);
+#if defined(BOARD_L)
+  // Half-size flags are too small to read on the 240 px screen, so only the L draws them.
+  s_f.airport_flag[0] = flags::flagForCountry(d.from_country);
+  s_f.airport_flag[1] = flags::flagForCountry(d.to_country);
+#endif
+  // Helicopters keep the dot: there's no sensible way to point a rotor along the route.
+  const SymbolKind kind = symbolFor(p);
+  s_f.plane_symbol = isPlaneKind(kind) ? kind : SymbolKind::kAirliner;
 
   float lat = 0.0f;
   float lon = 0.0f;
@@ -2204,9 +2312,31 @@ bool prepare(const services::adsb::Aircraft& p, unsigned long base_ms) {
     }
   }
 
+  // Nose along the route, as drawn on screen (the way the plane is going).
+  s_f.plane_shape = false;
+  if (s_f.plane_vis && kind != SymbolKind::kRotor) {
+    const int a = std::min(s_f.split, kRoutePts - 1);
+    const int16_t* r0 = s_c.route[a];
+    const int16_t* r1 = s_c.route[a + 1];
+    if (r0[0] != kHidden && r1[0] != kHidden && (r0[0] != r1[0] || r0[1] != r1[1])) {
+      s_f.plane_heading =
+          atan2f(static_cast<float>(r1[0] - r0[0]), -static_cast<float>(r1[1] - r0[1])) *
+          kRad2Deg;
+      s_f.plane_shape = true;
+    }
+  }
+
   char dist[12];
   radar::formatDistance(distanceKm(lat, lon, d.to_lat, d.to_lon), dist, sizeof(dist));
   snprintf(s_f.dist, sizeof(s_f.dist), "%s", dist);
+  {
+    const float flown = distanceKm(d.from_lat, d.from_lon, lat, lon);
+    const float left = distanceKm(lat, lon, d.to_lat, d.to_lon);
+    const float total = flown + left;
+    s_f.pct = total > 50.0f
+                  ? std::clamp(static_cast<int>(lroundf(100.0f * flown / total)), 0, 100)
+                  : -1;
+  }
   s_f.ok = true;
   return true;
 }
@@ -2339,8 +2469,16 @@ void paint() {
 
   // The plane.
   if (s_f.plane_vis) {
-    s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(5), TFT_BLACK);
-    s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(4), s_f.plane_color);
+    if (s_f.plane_shape) {
+      // A slightly larger black copy underneath gives the plane an outline.
+      drawPlaneIcon(s_f.plane_x, s_f.plane_y, s_f.plane_heading, TFT_BLACK,
+                    s_f.plane_symbol, 1.35f);
+      drawPlaneIcon(s_f.plane_x, s_f.plane_y, s_f.plane_heading, s_f.plane_color,
+                    s_f.plane_symbol, 1.1f);
+    } else {
+      s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(5), TFT_BLACK);
+      s_draw->fillCircle(s_f.plane_x, s_f.plane_y, px(4), s_f.plane_color);
+    }
     drawFocusBrackets(s_f.plane_x, s_f.plane_y);
   } else if (s_f.edge) {
     s_draw->fillCircle(s_f.edge_x, s_f.edge_y, px(4), TFT_BLACK);
@@ -2363,7 +2501,12 @@ void paint() {
     // Keep the code out of the callsign header above and the route text
     // below: an airport near the top or bottom of the globe would otherwise
     // be drawn on top of them.
-    const int y_min = radar::kSize * 140 / 1000 + px(18) + lh / 2;
+    // A flag sits above the code, so that needs room too.
+    constexpr int kSmallFlagW = flags::kFlagW / 2;
+    constexpr int kSmallFlagH = flags::kFlagH / 2;
+    const bool has_flag = s_f.airport_flag[e] != nullptr;
+    const int y_min = radar::kSize * 140 / 1000 + px(18) + lh / 2 +
+                      (has_flag ? kSmallFlagH + px(3) : 0);
     const int y_max = radar::kSize * 840 / 1000 - lh - px(2);
     if (y_min < y_max && (ly < y_min || ly > y_max)) {
       ly = std::max(y_min, std::min(y_max, ly));
@@ -2375,6 +2518,21 @@ void paint() {
       }
     }
     s_draw->drawString(codes[e], lx, ly);
+    if (has_flag) {
+      // The airport's country flag at half size (every other pixel), above the code.
+      lgfx::rgb332_t small[kSmallFlagW * kSmallFlagH];
+      const lgfx::rgb332_t* full = reinterpret_cast<const lgfx::rgb332_t*>(s_f.airport_flag[e]);
+      for (int j = 0; j < kSmallFlagH; ++j) {
+        for (int i = 0; i < kSmallFlagW; ++i) {
+          small[j * kSmallFlagW + i] = full[(2 * j) * flags::kFlagW + 2 * i];
+        }
+      }
+      const int fx = lx - kSmallFlagW / 2;
+      const int fy = ly - lh / 2 + px(1) - kSmallFlagH;
+      s_draw->pushImage(fx, fy, kSmallFlagW, kSmallFlagH, small);
+      s_draw->drawRect(fx - 1, fy - 1, kSmallFlagW + 2, kSmallFlagH + 2,
+                       panelColor(70, 80, 90));
+    }
   }
 
   // Header: flag and callsign, as on the info card. The top of a round screen
@@ -2438,9 +2596,17 @@ void paint() {
 
     // Distance left.
     char line[32];
-    snprintf(line, sizeof(line), "%s to go", s_f.dist);
     const int y2 = radar::kSize * 905 / 1000;
-    if (s_draw->textWidth(line) > chordAt(y2 + lh / 2, px(6))) {
+    const int line_w = chordAt(y2 + lh / 2, px(6));
+    if (s_f.pct >= 0) {
+      snprintf(line, sizeof(line), "%s to go, %d%%", s_f.dist, s_f.pct);
+    } else {
+      snprintf(line, sizeof(line), "%s to go", s_f.dist);
+    }
+    if (s_draw->textWidth(line) > line_w) {
+      snprintf(line, sizeof(line), "%s to go", s_f.dist);
+    }
+    if (s_draw->textWidth(line) > line_w) {
       snprintf(line, sizeof(line), "%s", s_f.dist);
     }
     if (s_draw->textWidth(line) <= chordAt(y2 + lh / 2, px(6))) {

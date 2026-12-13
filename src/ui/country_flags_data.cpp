@@ -5,6 +5,10 @@ namespace ui::flags::data {
 
 const uint8_t kFlagCount = 199;
 
+// ISO 3166 alpha-2 code of each flag, two lower-case letters each, in flag order.
+const char kIso[] =
+    "adaeafagalamaoaratauazbabbbdbebfbgbhbibjbmbnbobrbsbtbwbybzcacdcfcgchciclcmcncocrcucvcyczdedjdkdmdodzeceeegeresetfifjfmfrgagbgdgeggghgmgngqgrgtgwgyhkhnhrhthuidieiliminiqirisitjmjojpkekgkhkikmknkpkrkwkykzlalblclklrlsltlulvlymamcmdmemgmhmkmlmmmnmrmtmumvmwmxmymznanengninlnonpnrnzompapepgphpkplptpwpyqarorsrurwsasbscsdsesgsiskslsmsnsosrssstsvsysztctdtgthtjtltmtntotrtttvtwtzuaugusuyuzvcvevnvuwsyezazmzw";
+
 // ICAO address block (inclusive) -> flag index, sorted by start.
 const Block kBlocks[] = {
     {0x004000, 0x0047FF, 198},  // Zimbabwe

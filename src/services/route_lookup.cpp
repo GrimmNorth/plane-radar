@@ -390,6 +390,7 @@ Lookup fetchDetails(const char* callsign, Details* d) {
       f[end]["iata_code"] = true;
       f[end]["icao_code"] = true;
       f[end]["municipality"] = true;
+      f[end]["country_iso_name"] = true;
       f[end]["latitude"] = true;
       f[end]["longitude"] = true;
     }
@@ -411,6 +412,10 @@ Lookup fetchDetails(const char* callsign, Details* d) {
                 fr["origin"]["municipality"] | "");
       copyAscii(d->to_city, sizeof(d->to_city),
                 fr["destination"]["municipality"] | "");
+      copyAscii(d->from_country, sizeof(d->from_country),
+                fr["origin"]["country_iso_name"] | "");
+      copyAscii(d->to_country, sizeof(d->to_country),
+                fr["destination"]["country_iso_name"] | "");
       have_route = d->from_code[0] != '\0' && d->to_code[0] != '\0';
       JsonObjectConst o = fr["origin"].as<JsonObjectConst>();
       JsonObjectConst t = fr["destination"].as<JsonObjectConst>();

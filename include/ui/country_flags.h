@@ -17,6 +17,7 @@ struct Block {
 
 namespace data {
 extern const uint8_t kFlagCount;
+extern const char kIso[];  // two lower-case letters per flag, in flag order
 extern const Block kBlocks[];
 extern const size_t kBlockCount;
 }  // namespace data
@@ -31,5 +32,11 @@ constexpr int kFlagH = config::kBoardL ? 24 : 16;
  * nullptr if the address isn't in a known block.
  */
 const uint8_t* flagForHex(const char* hex);
+
+/**
+ * The flag for a country's ISO 3166 alpha-2 code ("IE", "us": any case), same
+ * format as flagForHex, or nullptr when the code is empty or has no flag.
+ */
+const uint8_t* flagForCountry(const char* iso2);
 
 }  // namespace ui::flags

@@ -549,7 +549,7 @@ void handleGet() {
              "Helicopters as rotors, light aircraft smaller, heavies larger. "
              "With Planes, each type gets its own shape");
   p.checkbox("clock", "Clock when the sky is empty", s.idle_clock);
-  p.checkbox("idle_stats", "&ldquo;Planes today&rdquo; under the clock",
+  p.checkbox("idle_stats", "Planes today and daily records under the clock",
              s.idle_stats);
   p.sectionEnd();
 

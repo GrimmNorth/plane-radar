@@ -38,4 +38,18 @@ const uint8_t* flagForHex(const char* hex) {
   return p;
 }
 
+const uint8_t* flagForCountry(const char* iso2) {
+  if (iso2 == nullptr || iso2[0] == '\0' || iso2[1] == '\0') return nullptr;
+  const char a = static_cast<char>(iso2[0] | 0x20);  // to lower case
+  const char b = static_cast<char>(iso2[1] | 0x20);
+  for (int i = 0; i < data::kFlagCount; ++i) {
+    if (data::kIso[2 * i] == a && data::kIso[2 * i + 1] == b) {
+      constexpr size_t kBytes = static_cast<size_t>(kFlagW) * kFlagH;
+      const uint8_t* p = s_flags_start + i * kBytes;
+      return p + kBytes <= s_flags_end ? p : nullptr;
+    }
+  }
+  return nullptr;
+}
+
 }  // namespace ui::flags

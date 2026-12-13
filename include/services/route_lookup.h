@@ -39,6 +39,10 @@ struct Details {
   char from_city[18];    // e.g. "Amsterdam"
   char to_code[5];
   char to_city[18];
+  // ISO 3166 country of each airport ("IE", "US"), for the globe's flags.
+  // Empty when unknown (e.g. when only hexdb knew the route).
+  char from_country[3];
+  char to_country[3];
   // Airport positions (degrees) for the route globe; valid when has_coords.
   float from_lat, from_lon, to_lat, to_lon;
   bool has_coords;
