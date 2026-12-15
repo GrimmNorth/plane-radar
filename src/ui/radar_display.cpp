@@ -1115,15 +1115,26 @@ void checkAlerts(const services::adsb::Aircraft* planes, size_t n) {
   }
 }
 
-/** Blinking ring around the screen edge while an alert is active. */
-void drawEdgeFlash() {
+/** Decide ONCE per frame whether the blinking ring is on. The L panel draws a
+ *  frame in three strips, which takes long enough for the 250 ms blink phase to
+ *  change part-way through: reading the clock per strip gave a ring that was
+ *  on in some strips and off in others (a glitchy, sectioned flash). */
+bool s_edge_flash_on = false;
+
+void sampleEdgeFlash() {
+  s_edge_flash_on = false;
   if (s_edge_flash_until_ms == 0) return;
   const unsigned long now = millis();
   if (static_cast<long>(now - s_edge_flash_until_ms) >= 0) {
     s_edge_flash_until_ms = 0;
     return;
   }
-  if ((now / 250UL) % 2UL != 0) return;  // ~2 Hz blink
+  s_edge_flash_on = (now / 250UL) % 2UL == 0;  // ~2 Hz blink
+}
+
+/** Blinking ring around the screen edge while an alert is active. */
+void drawEdgeFlash() {
+  if (!s_edge_flash_on) return;
   const int r = radar::kCenterX - 1;
   for (int i = 0; i < radar::px(4); ++i) {
     s_draw->drawCircle(radar::kCenterX, radar::kCenterY, r - i,
@@ -3062,6 +3073,7 @@ void renderFrame() {
     last_dy = dy;
   }
   s_frame_ms = millis();
+  sampleEdgeFlash();  // one blink phase for every strip of this frame
   for (int top = 0; top < radar::kSize; top += s_frame.rows()) {
     s_frame.setTop(top);
     s_first_pass = top == 0;
@@ -3111,6 +3123,7 @@ void radarDisplayDraw() {
 
   // Fallback when the sprite can't be allocated: draw straight to the panel.
   s_frame_ms = millis();
+  sampleEdgeFlash();
   const DrawScope scope(tft);
   drawStaticGrid(tft);
   drawAircraft();
