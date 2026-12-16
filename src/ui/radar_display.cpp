@@ -1319,9 +1319,10 @@ void drawIdleClock() {
   applyTagStyle();
   s_draw->setTextDatum(textdatum_t::top_center);
   s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
-  s_draw->drawString(date, cx, cy + px(10));
+  const int date_y = cy + px(10) + px(4);  // a little air between the clock and the date
+  s_draw->drawString(date, cx, date_y);
 
-  int y = cy + px(10) + s_draw->fontHeight() + px(3);
+  int y = date_y + s_draw->fontHeight() + px(3);
   const radar::Settings& opts = radar::settings();
   if (opts.idle_stats) {
     const services::stats::DayStats d = services::stats::today();
