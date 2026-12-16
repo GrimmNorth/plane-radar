@@ -1,4 +1,2 @@
-v4.5.5
-- L screen: the blinking alert ring no longer flashes in sections (blink phase is now chosen once per frame)
-- Live view shows how old the data is and the clock-screen rule; the log notes when the screen goes stale
-- Log explains why the idle clock is showing (no planes in the feed, or only beyond the range ring)
+v4.5.6
+- Idle clock: a little more space between the time and the date

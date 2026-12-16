@@ -34,7 +34,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 2. **Download the firmware.** Get the **full** image for your model from the [download page](https://grimmnorth.github.io/plane-radar/): `plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`.
 3. **Flash it** at offset **0x0**, with [esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge, or:
    ```bash
-   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.5-full.bin
+   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.6-full.bin
    ```
 4. **Connect it.** Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
 5. **Open the settings page.** After connecting, the screen shows the radar's **IP address** for 5 seconds. Open `http://<that IP>/radar`. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) work on some networks only, so use the IP address if they don't. It also appears in your router's device list.
