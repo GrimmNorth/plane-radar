@@ -1,15 +1,16 @@
-# Plane Radar
+# <img src="docs/logo/logo.svg" width="40" alt=""> Plane Radar
 
-A desk radar that shows the aircraft around you on a round screen, using live ADS-B data from [adsb.fi](https://adsb.fi/). Firmware for an **ESP32 DevKit V1** in two sizes:
+A desk radar that shows the aircraft around you on a round screen, using live ADS-B data from [adsb.fi](https://adsb.fi/). Firmware for an **ESP32 DevKit V1** in two sizes. Flash it from your browser, join its setup WiFi, enter your location: no cloud account or app needed.
 
 | Model | Screen | Build | Setup hotspot | Name on your network |
 |---|---|---|---|---|
 | **S** | 1.28″ GC9A01, 240×240 | `esp32dev_s` | `PlaneRadar-S-Setup` | `plane-radar-s.local` |
 | **L** | 2.1″ GC9B72, 360×360, dimmable | `esp32dev_l` | `PlaneRadar-L-Setup` | `plane-radar-l.local` |
 
-Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar) (MIT). The 360×360 screen support follows [oldjiberjaber/ESP32-Plane-Radar](https://github.com/oldjiberjaber/ESP32-Plane-Radar).
+🌐 **Download page:** https://grimmnorth.github.io/plane-radar/
+📖 **Quick start guide** (for new owners): https://grimmnorth.github.io/plane-radar/start.html
 
-## Features
+## ✈️ Features
 
 - **Radar:** aircraft with heading and speed lines, callsign and route labels that avoid each other, rim dots for aircraft just outside the rings, optional trails, altitude colours and type symbols (helicopter, light, heavy)
 - **Routes:** origin › destination from [adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback
@@ -22,20 +23,25 @@ Forked from [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-R
 - **Settings page** in the browser, a live view, a spotted log, daily stats and settings backup/restore; a quick-pick list of busy airspaces around the world (airports, plus a military base) to try the radar anywhere, and a map to pick your own location
 - **Looks after itself:** backup data feed ([adsb.lol](https://adsb.lol/)), a watchdog, an optional nightly restart, and signed updates from GitHub
 
-## Install
+## 🧰 What you need
+- An **ESP32 DevKit V1** and a round screen: the 1.28″ GC9A01 (S) or the 2.1″ GC9B72 (L)
+- Dupont jumper wires (no soldering needed), and a USB cable for the first flash
+- A 2.4 GHz WiFi network
+- Optional: a push button for an external control (see [Using the radar](#-using-the-radar))
 
-1. Download the **full** image for your model from the [download page](https://grimmnorth.github.io/plane-radar/): `plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`.
-2. Flash it at offset **0x0**, with [esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge, or:
+## 🚀 Setup
+1. **Wire the screen.** Connect it to the ESP32 as in [Wiring](#-wiring).
+2. **Download the firmware.** Get the **full** image for your model from the [download page](https://grimmnorth.github.io/plane-radar/): `plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`.
+3. **Flash it** at offset **0x0**, with [esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge, or:
    ```bash
    esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.5-full.bin
    ```
-3. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
+4. **Connect it.** Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
+5. **Open the settings page.** After connecting, the screen shows the radar's **IP address** for 5 seconds. Open `http://<that IP>/radar`. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) work on some networks only, so use the IP address if they don't. It also appears in your router's device list.
 
-After connecting, the screen shows the radar's **IP address** for 5 seconds. Open `http://<that IP>/radar` for the settings page. The `.local` names work too, if your computer supports them.
+Later versions arrive over WiFi (see [Updates](#-updates)).
 
-Later versions arrive over WiFi (see [Updates](#updates)).
-
-## Using it
+## 👆 Using the radar
 
 | BOOT button (GPIO 0) | |
 |---|---|
@@ -51,15 +57,22 @@ Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
 
 Everything else is on the **settings page**. Changes apply when you save; the extras are under **More settings**. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under Screen position (in More settings). **Backup → Download settings** saves everything to a file you can restore later, on either model.
 
-## Updates
+
+## 🔄 Updates
+
 
 Once a day, or when you press **Check for updates**, the radar checks the project's [GitHub Pages site](https://grimmnorth.github.io/plane-radar/) for a newer version. By default it shows **Install** in the status panel, with a short "What's new" list; it can also install by itself, or not check at all (**Updates from GitHub** under System). Settings and WiFi are kept.
 
 Every update is signed (ECDSA P-256). The radar installs only firmware whose signature matches the public key built into it ([keys/](keys/README.md)), and checks the download's size and SHA-256. A new version has to fetch aircraft before it's kept; if it restarts before then, the radar goes back to the previous version.
 
-**Publishing a version** (repository owner): put the "What's new" lines in `release-notes.txt` first, under a `v4.5.5`-style line that matches the new version (it's skipped if it doesn't). Then either change `kFirmwareVersion` in `include/config.h` and push to `main` (publishing runs by itself), or use **Actions → Publish update → Run workflow** and enter the new version number. It builds both models, signs them with the `UPDATE_SIGNING_KEY` secret and publishes to Pages. **Actions → Release → Run workflow** then copies that version to the Releases page.
+<details>
+<summary>For the maintainer: publishing a version</summary>
 
-## Privacy and security
+**Publishing a version** (repository owner): put the "What's new" lines in `release-notes.txt` first, under a `v4.5.5`-style line that matches the new version (it's skipped if it doesn't). Then either change `kFirmwareVersion` in `include/config.h` and push to `main` (publishing runs by itself), or use **Actions → Publish update → Run workflow** and enter the new version number. It builds both models, signs them with the `UPDATE_SIGNING_KEY` secret and publishes to Pages. **Actions → Release → Run workflow** then copies that version to the Releases page.
+</details>
+
+## 🔒 Privacy and security
+
 
 The radar talks only to:
 
@@ -73,7 +86,8 @@ The radar talks only to:
 
 There are no accounts, analytics or cloud. The settings page has no password, so anyone on your WiFi can change settings and see your location. The page refuses requests from other websites and only answers to the radar's own IP and names. Browser firmware uploads are off by default.
 
-## Hardware
+## 🔌 Wiring
+
 
 | Screen pin | S (GC9A01) | L (GC9B72) |
 |---|---|---|
@@ -85,7 +99,8 @@ There are no accounts, analytics or cloud. The settings page has no password, so
 | RST | GPIO 17 | GPIO 5 |
 | BL | 3V3 | GPIO 4 (dimmable) |
 
-## Building from source
+## 🛠️ Building from source
+
 
 With [PlatformIO](https://platformio.org/):
 
@@ -97,4 +112,12 @@ pio run -t merge -e esp32dev_s    # single flashable image: .pio/build/esp32dev_
 
 Flashing the wrong model's build leaves the screen blank; flash the right one. The partition table has two app slots for updates; settings live in NVS and survive reflashing. Hardware settings are in `include/config.h`; the layout is drawn for 240×240 and scaled 1.5× for the L. Frames are drawn in 120-row strips (2 on the S, 3 on the L) to leave memory free for secure connections and the web server. `scripts/build_large_airports.py` regenerates the runway data. Every push to `main` is test-built on GitHub.
 
-Uses [LovyanGFX](https://github.com/lovyan03/LovyanGFX), [WiFiManager](https://github.com/tzapu/WiFiManager) and [ArduinoJson](https://github.com/bblanchon/ArduinoJson). MIT licence.
+
+## 🙏 Thanks
+- **[MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar)** (MIT), which this is forked from.
+- **[oldjiberjaber/ESP32-Plane-Radar](https://github.com/oldjiberjaber/ESP32-Plane-Radar)**, whose 360×360 screen support the L follows.
+- Live data from [adsb.fi](https://adsb.fi/) and [adsb.lol](https://adsb.lol/), routes from [adsbdb](https://www.adsbdb.com/) and [hexdb.io](https://hexdb.io/), airports from [OurAirports](https://ourairports.com/).
+
+## 📝 Notes
+- MIT licence. A hobby project, not affiliated with any of the data providers above.
+- Uses [LovyanGFX](https://github.com/lovyan03/LovyanGFX), [WiFiManager](https://github.com/tzapu/WiFiManager) and [ArduinoJson](https://github.com/bblanchon/ArduinoJson).
