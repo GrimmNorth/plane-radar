@@ -71,6 +71,12 @@ void markHealthy();
  */
 bool releaseNotes(char* out, size_t len);
 
+/**
+ * A newer version is waiting and installs are left to the person (so the
+ * start-up screen can say so). Remembered over restarts.
+ */
+bool updateWaiting();
+
 /** Snapshot of the current status. Safe from any task. */
 Status status();
 

@@ -327,12 +327,13 @@ namespace {
 
 /** The grey line under the address: "Settings page", or the tap prompt with a
  *  countdown to when the screen moves on by itself. */
-void drawConnectedLine(bool wait_for_tap, int countdown_s) {
+void drawConnectedLine(bool wait_for_tap, int countdown_s, bool update_waiting = false) {
   const int y = config::uiPx(201);
   // Kept narrow so it never touches the ring round the edge of the screen.
   tft.fillRect(kCenterX - config::uiPx(65), y - config::uiPx(10), config::uiPx(130),
                config::uiPx(20), config::kUiBg);
-  tft.setTextColor(config::kUiDim, config::kUiBg);
+  tft.setTextColor(update_waiting && !wait_for_tap ? config::kUiAccent : config::kUiDim,
+                   config::kUiBg);
   tft.setTextDatum(textdatum_t::middle_center);
   if (displayFontIsSmooth()) {
     setSmooth(0.7f);
@@ -341,7 +342,7 @@ void drawConnectedLine(bool wait_for_tap, int countdown_s) {
   }
   char line[40];
   if (!wait_for_tap) {
-    snprintf(line, sizeof(line), "Settings page");
+    snprintf(line, sizeof(line), update_waiting ? "Update available" : "Settings page");
   } else if (countdown_s >= 0) {
     snprintf(line, sizeof(line), "Tap, or wait %d:%02d", countdown_s / 60,
              countdown_s % 60);
@@ -357,7 +358,8 @@ void statusScreenConnectedCountdown(int countdown_s) {
   drawConnectedLine(true, countdown_s);
 }
 
-void statusScreenConnected(const char* ip, bool wait_for_tap, int countdown_s) {
+void statusScreenConnected(const char* ip, bool wait_for_tap, int countdown_s,
+                           bool update_waiting) {
   // Black like the radar, so it reads as part of starting up. The QR code
   // opens the settings page; the address underneath is the backup (the .local
   // name is left off: many networks can't resolve it).
@@ -390,7 +392,7 @@ void statusScreenConnected(const char* ip, bool wait_for_tap, int countdown_s) {
   }
   tft.drawString(ip, kCenterX, config::uiPx(175));
 
-  drawConnectedLine(wait_for_tap, countdown_s);
+  drawConnectedLine(wait_for_tap, countdown_s, update_waiting);
 }
 
 void statusScreenSetLocation(const char* ip) {

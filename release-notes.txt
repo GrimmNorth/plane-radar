@@ -1,3 +1,3 @@
-v4.5.11
-- WiFi setup screen now counts down (3 minutes), so a radar with no button still carries on
-- The "show address again" screen counts down from 1:00
+v4.5.12
+- Start-up screen says "Update available" when a newer version is waiting
+- WiFi setup screen counts down, so a radar with no button still carries on

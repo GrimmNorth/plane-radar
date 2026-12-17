@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
+#include <Preferences.h>
 #include <Update.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -107,6 +108,23 @@ void setProgress(uint8_t pct) {
   portENTER_CRITICAL(&s_mux);
   s_status.progress = pct;
   portEXIT_CRITICAL(&s_mux);
+}
+
+// A newer version found by a check is remembered over restarts, so the start-up
+// screen can say "Update available" before the next daily check.
+constexpr const char* kPendingNamespace = "upd";
+constexpr const char* kPendingKey = "pend";
+char s_pending[16] = "";  // a newer version remembered from an earlier check
+
+void savePending(const char* version) {
+  Preferences prefs;
+  if (!prefs.begin(kPendingNamespace, false)) return;
+  if (version == nullptr || version[0] == '\0') {
+    if (prefs.isKey(kPendingKey)) prefs.remove(kPendingKey);
+  } else if (prefs.getString(kPendingKey, "") != version) {
+    prefs.putString(kPendingKey, version);
+  }
+  prefs.end();
 }
 
 void fail(const char* why) {
@@ -313,9 +331,13 @@ void check() {
     s_found = m;
     Serial.printf("update: v%s available (signed)\n", m.version);
     if (m.has_notes && strcmp(s_notes_version, m.version) != 0) fetchNotes(m);
+    savePending(m.version);
+    strncpy(s_pending, m.version, sizeof(s_pending) - 1);
     setState(State::kAvailable);
   } else {
     Serial.printf("update: up to date (latest v%s)\n", m.version);
+    savePending(nullptr);
+    s_pending[0] = '\0';
     setState(State::kUpToDate);
   }
 }
@@ -468,6 +490,21 @@ void init() {
     s_rtc_magic = 0;
   }
 
+  // A newer version found before the last restart (cleared once it's installed).
+  {
+    Preferences prefs;
+    if (prefs.begin(kPendingNamespace, false)) {
+      const String v = prefs.getString(kPendingKey, "");
+      if (v.length() > 0 && v.length() < sizeof(s_pending) &&
+          compareVersions(v.c_str(), config::kFirmwareVersion) > 0) {
+        strncpy(s_pending, v.c_str(), sizeof(s_pending) - 1);
+      } else if (prefs.isKey(kPendingKey)) {
+        prefs.remove(kPendingKey);
+      }
+      prefs.end();
+    }
+  }
+
   mbedtls_pk_init(&s_pk);
   const size_t key_len = strlen(kUpdateKeyPem);
   s_key_ok = strstr(kUpdateKeyPem, "BEGIN PUBLIC KEY") != nullptr &&
@@ -526,6 +563,13 @@ void loop() {
   s_check_requested = false;
   check();
   if (mode == kModeAuto && status().state == State::kAvailable) install();
+}
+
+bool updateWaiting() {
+  // Only when installs are left to the person (the default); auto-update just
+  // installs, and with updates off nothing is checked.
+  if (ui::radar::settings().updates != 1) return false;
+  return s_pending[0] != '\0' || status().state == State::kAvailable;
 }
 
 void requestCheck() { s_check_requested = true; }

@@ -35,7 +35,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 2. **Download the firmware.** Get the **full** image for your model from the [download page](https://grimmnorth.github.io/plane-radar/): `plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`.
 3. **Flash it** at offset **0x0**, with [esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge, or:
    ```bash
-   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.11-full.bin
+   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.12-full.bin
    ```
 4. **Connect it.** The screen shows the hotspot name and `192.168.4.1`. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
 5. **Open the settings page.** After connecting, the screen shows a **QR code** that opens the settings page, with the radar's **IP address** under it as a backup, and keeps them there until you tap the button or a 3-minute countdown on the screen runs out (on later restarts it shows for about 10 seconds; hold the button for 3 to 10 seconds and let go to see it again any time). Open `http://<that IP>/radar`. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) work on some networks only, so use the IP address if they don't. It also appears in your router's device list.
@@ -63,7 +63,7 @@ Everything else is on the **settings page**. Changes apply when you save; the ex
 ## 🔄 Updates
 
 
-Once a day, or when you press **Check for updates**, the radar checks the project's [GitHub Pages site](https://grimmnorth.github.io/plane-radar/) for a newer version. By default it shows **Install** in the status panel, with a short "What's new" list; it can also install by itself, or not check at all (**Updates from GitHub** under System). Settings and WiFi are kept.
+Once a day, or when you press **Check for updates**, the radar checks the project's [GitHub Pages site](https://grimmnorth.github.io/plane-radar/) for a newer version. By default it shows **Install** in the status panel, with a short "What's new" list, and the start-up screen says "Update available"; it can also install by itself, or not check at all (**Updates from GitHub** under System). Settings and WiFi are kept.
 
 Every update is signed (ECDSA P-256). The radar installs only firmware whose signature matches the public key built into it ([keys/](keys/README.md)), and checks the download's size and SHA-256. A new version has to fetch aircraft before it's kept; if it restarts before then, the radar goes back to the previous version.
 

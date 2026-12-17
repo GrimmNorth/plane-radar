@@ -377,7 +377,8 @@ void setup() {
       g_ip_screen_until_ms =
           millis() + (just_set_up ? kIpScreenSetupMs : kIpScreenMs);
       statusScreenConnected(ip, just_set_up,
-                            just_set_up ? static_cast<int>(kIpScreenSetupMs / 1000UL) : -1);
+                            just_set_up ? static_cast<int>(kIpScreenSetupMs / 1000UL) : -1,
+                            services::updater::updateWaiting());
       if (just_set_up) startIpCountdown();
       g_location_prompt_pending = services::location::isFactoryDefault();
     }

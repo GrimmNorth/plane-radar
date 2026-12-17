@@ -10,7 +10,10 @@ void statusScreenWifiReset();
  *  backup (shown at boot). wait_for_tap says "Tap to continue" instead of
  *  "Settings page", for the first start after WiFi setup. */
 /** countdown_s >= 0 adds the seconds left before it moves on by itself. */
-void statusScreenConnected(const char* ip, bool wait_for_tap, int countdown_s = -1);
+/** update_waiting swaps the grey line for "Update available" (not on the
+ *  tap-to-continue version). */
+void statusScreenConnected(const char* ip, bool wait_for_tap, int countdown_s = -1,
+                           bool update_waiting = false);
 /** Redraw just the tap prompt line with a new countdown. */
 void statusScreenConnectedCountdown(int countdown_s);
 /** "Set your location" with the settings address (while no location is set). */
