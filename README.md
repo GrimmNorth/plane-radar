@@ -1,4 +1,4 @@
-# <img src="docs/logo/logo.svg" width="40" alt=""> Plane Radar
+<h1><img src="docs/logo/logo.svg" width="40" height="40" align="absmiddle" alt=""> Plane Radar</h1>
 
 A desk radar that shows the aircraft around you on a round screen, using live ADS-B data from [adsb.fi](https://adsb.fi/). Firmware for an **ESP32 DevKit V1** in two sizes. Flash it from your browser, join its setup WiFi, enter your location: no cloud account or app needed.
 
