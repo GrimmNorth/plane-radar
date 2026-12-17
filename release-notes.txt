@@ -1,2 +1,6 @@
-v4.5.6
-- Idle clock: a little more space between the time and the date
+v4.5.7
+- Setup: the connected screen now shows a QR code that opens the settings page, with the IP address under it as a backup
+- After WiFi setup the address screen stays until you tap the button; later restarts show it for 10 seconds
+- Hold the button for 3 to 10 seconds and let go to show the address again
+- A "Set your location" reminder shows after the address screen until a location is set
+- The "Could not connect" screen now says the radar needs 2.4 GHz WiFi
