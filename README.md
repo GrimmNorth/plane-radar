@@ -45,6 +45,14 @@ Later versions arrive over WiFi (see [Updates](#-updates)).
 
 ## 👆 Using the radar
 
+<table align="center"><tr>
+<td align="center"><img src="docs/img/radar.svg" width="130" alt="Radar view"><br><sub>Radar</sub></td>
+<td align="center"><img src="docs/img/plane-details.svg" width="130" alt="Plane details"><br><sub>Tap: plane info</sub></td>
+<td align="center"><img src="docs/img/route-globe.svg" width="130" alt="Route globe"><br><sub>Hold: route globe</sub></td>
+<td align="center"><img src="docs/img/range.svg" width="130" alt="Range changed"><br><sub>Hold 1 s: range</sub></td>
+<td align="center"><img src="docs/img/night.svg" width="130" alt="Dimmed screen at night"><br><sub>Night: tap to wake</sub></td>
+</tr></table>
+
 | BOOT button (GPIO 0) | |
 |---|---|
 | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
