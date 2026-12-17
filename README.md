@@ -103,6 +103,8 @@ There are no accounts, analytics or cloud. The settings page has no password, so
 | RST | GPIO 17 | GPIO 5 |
 | BL | 3V3 | GPIO 4 (dimmable) |
 
+<p align="center"><img src="docs/img/wiring-s.png" width="480" alt="Model S wiring diagram"> <img src="docs/img/wiring-l.png" width="480" alt="Model L wiring diagram"></p>
+
 ## 🛠️ Building from source
 
 
