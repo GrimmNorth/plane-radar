@@ -62,6 +62,10 @@ void init() {
   prefs.end();
 }
 
+bool isFactoryDefault() {
+  return s_lat == config::kDefaultRadarLat && s_lon == config::kDefaultRadarLon;
+}
+
 double lat() { return s_lat; }
 
 double lon() { return s_lon; }

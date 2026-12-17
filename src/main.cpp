@@ -31,9 +31,17 @@ unsigned long g_last_redraw_ms = 0;
 // Stack for the download task (secure fetches, route lookups, updates).
 constexpr uint32_t kFetchTaskStack = 12288;
 
-// After connecting at boot, the IP address stays on screen this long.
-constexpr unsigned long kIpScreenMs = 5000;
+// After connecting at boot, the IP address stays on screen this long (a tap
+// dismisses it). After WiFi setup it waits for a tap, with a long limit so a
+// radar nobody is looking at still goes on to show planes.
+constexpr unsigned long kIpScreenMs = 10000;
+constexpr unsigned long kIpScreenSetupMs = 600000;
+// Shown again by a 3-10 s hold: waits for a tap, with a limit.
+constexpr unsigned long kIpScreenRecallMs = 60000;
 unsigned long g_ip_screen_until_ms = 0;
+// After the address screen: remind that the location isn't set yet (once per boot).
+constexpr unsigned long kLocationPromptMs = 20000;
+bool g_location_prompt_pending = false;
 
 // Night mode: panel off inside the scheduled window; a tap peeks for a minute.
 constexpr unsigned long kNightPeekMs = 60000;
@@ -85,11 +93,20 @@ constexpr unsigned long kInfoIdleMs = 20000;
 unsigned long g_info_until_ms = 0;
 int g_hold_hint = 0;
 
+void redrawIfVisible();
+bool ipScreenShowing();
 void redrawIfVisible() {
-  if (g_radar_visible && !g_asleep && WiFi.status() == WL_CONNECTED) {
+  if (g_radar_visible && !g_asleep && !ipScreenShowing() &&
+      WiFi.status() == WL_CONNECTED) {
     ui::radarDisplayRefreshAircraft();
     g_last_redraw_ms = millis();
   }
+}
+
+// True while the "Connected / IP address" screen is up after boot.
+bool ipScreenShowing() {
+  return g_ip_screen_until_ms != 0 && !g_asleep &&
+         static_cast<long>(millis() - g_ip_screen_until_ms) < 0;
 }
 
 void handleBootButton() {
@@ -119,6 +136,8 @@ void handleBootButton() {
     const unsigned long left = config::kBootResetHoldMs - held;
     if (held < config::kBootInfoMaxMs) {
       hint = -1;
+    } else if (held < config::kBootAddrMaxMs) {
+      hint = -2;  // let go now: show the IP address
     } else if (left <= config::kBootResetCountdownMs) {
       hint = static_cast<int>((left + 999UL) / 1000UL);  // only the last stretch
     }
@@ -130,6 +149,11 @@ void handleBootButton() {
   }
 
   if (bootButtonConsumeHold()) {
+    if (ipScreenShowing()) {
+      g_ip_screen_until_ms = 0;  // done reading the address
+      redrawIfVisible();
+      return;
+    }
     if (g_quiet_boot) {
       endQuietBoot(true);
       return;
@@ -155,7 +179,22 @@ void handleBootButton() {
     redrawIfVisible();
   }
 
+  if (bootButtonConsumeAddrHold() && !g_quiet_boot && !g_asleep &&
+      !ui::radarInfoActive() && WiFi.status() == WL_CONNECTED) {
+    // Held about 3-10 s and let go: show the address again.
+    char ip[20];
+    snprintf(ip, sizeof(ip), "%s", WiFi.localIP().toString().c_str());
+    statusScreenConnected(ip, true);
+    g_ip_screen_until_ms = millis() + kIpScreenRecallMs;
+    return;
+  }
+
   if (bootButtonConsumeTap()) {
+    if (ipScreenShowing()) {
+      g_ip_screen_until_ms = 0;  // done reading the address
+      redrawIfVisible();
+      return;
+    }
     if (g_quiet_boot) {
       endQuietBoot(true);  // someone's there: show the radar
       return;
@@ -294,6 +333,7 @@ void setup() {
 
   const bool online = wifiSetupConnect();
   bootButtonConsumeHold();  // a press during setup isn't a plane info request
+  bootButtonConsumeTap();   // ...nor should it skip the IP address screen
   if (g_quiet_boot) {
     if (online) {
       ui::radarDisplaySleep();  // dark again if the setup portal woke it
@@ -308,11 +348,12 @@ void setup() {
       // Show the address for a few seconds: .local names don't resolve on
       // every computer, so this is the easy way to find the settings page.
       char ip[20];
-      char host[40];
       snprintf(ip, sizeof(ip), "%s", WiFi.localIP().toString().c_str());
-      snprintf(host, sizeof(host), "%s", config::kPortalHostUrl);
-      statusScreenConnected(ip, host);
-      g_ip_screen_until_ms = millis() + kIpScreenMs;
+      const bool just_set_up = wifiPortalUsedThisBoot();
+      statusScreenConnected(ip, just_set_up);
+      g_ip_screen_until_ms =
+          millis() + (just_set_up ? kIpScreenSetupMs : kIpScreenMs);
+      g_location_prompt_pending = services::location::isFactoryDefault();
     }
   }
 
@@ -356,9 +397,14 @@ void loop() {
     const bool downloading = services::updater::status().state ==
                              services::updater::State::kDownloading;
     if (!downloading) g_update_pct = -1;  // next download draws its screen again
-    if (g_ip_screen_until_ms != 0 &&
-        static_cast<long>(millis() - g_ip_screen_until_ms) < 0 && !g_asleep) {
+    if (ipScreenShowing()) {
       // Still showing the IP address screen.
+    } else if (g_location_prompt_pending && !g_asleep) {
+      g_location_prompt_pending = false;
+      char ip[20];
+      snprintf(ip, sizeof(ip), "%s", WiFi.localIP().toString().c_str());
+      statusScreenSetLocation(ip);
+      g_ip_screen_until_ms = millis() + kLocationPromptMs;
     } else if (g_asleep) {
       g_ip_screen_until_ms = 0;
       // Screen off: keep fetching (stats, alerts) but don't draw.

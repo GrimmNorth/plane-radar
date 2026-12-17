@@ -1476,7 +1476,7 @@ bool s_info_active = false;
 bool s_info_step = false;       // a tap asked for the next plane
 char s_info_hex[7] = "";        // the highlighted plane, by ICAO address
 int s_info_index = -1;          // its index in this frame's snapshot, or -1
-int s_hold_hint = 0;  // button held: 0 none, -1 "let go: plane info", N = reset in N s
+int s_hold_hint = 0;  // button held: 0 none, -1 "let go: change range", -2 "let go: show IP", N = reset in N s
 
 bool looksLikeAirlineCallsign(const services::adsb::Aircraft& p) {
   const char* cs = p.callsign;
@@ -1988,7 +1988,11 @@ void drawHoldHint() {
   using radar::px;
   char l1[32];
   char l2[32];
-  if (s_hold_hint < 0) {
+  if (s_hold_hint == -2) {
+    snprintf(l1, sizeof(l1), "Let go: show IP");
+    snprintf(l2, sizeof(l2), "Hold %lu s: reset",
+             static_cast<unsigned long>(config::kBootResetHoldMs / 1000UL));
+  } else if (s_hold_hint < 0) {
     snprintf(l1, sizeof(l1), "Let go: %s", s_info_active ? "back to radar" : "change range");
     snprintf(l2, sizeof(l2), "Hold %lu s: reset",
              static_cast<unsigned long>(config::kBootResetHoldMs / 1000UL));

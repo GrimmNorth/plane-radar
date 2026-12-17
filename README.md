@@ -37,7 +37,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
    esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.6-full.bin
    ```
 4. **Connect it.** Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
-5. **Open the settings page.** After connecting, the screen shows the radar's **IP address** for 5 seconds. Open `http://<that IP>/radar`. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) work on some networks only, so use the IP address if they don't. It also appears in your router's device list.
+5. **Open the settings page.** After connecting, the screen shows a **QR code** that opens the settings page, with the radar's **IP address** under it as a backup, and keeps them there until you tap the button (on later restarts it shows for about 10 seconds; hold the button for 3 to 10 seconds and let go to see it again any time). Open `http://<that IP>/radar`. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) work on some networks only, so use the IP address if they don't. It also appears in your router's device list.
 
 Later versions arrive over WiFi (see [Updates](#-updates)).
 
@@ -49,6 +49,7 @@ Later versions arrive over WiFi (see [Updates](#-updates)).
 | **Hold (in plane info)** | Shows a globe of the highlighted plane's route (airports, how far along it is, distance left) for as long as you hold; let go to go back to the card. Needs the route's airport positions, so it does nothing for planes without a known route |
 | **Tap at night** | Wake a switched-off screen for a minute |
 | **Hold about 1 s, let go** (0.8 to 3 s) | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi |
+| **Hold 3 to 10 s, let go** | Shows the radar's IP address again (tap to go back). Only from the radar view. The hold hint on screen says "Let go: show IP" |
 | **Hold 20 s** | Wipe WiFi and all settings, and restart into setup (a countdown shows for the last 10 s; let go to cancel). Only from the radar view: in plane info a long hold just keeps the globe up |
 
 Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.

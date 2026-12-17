@@ -62,6 +62,9 @@ constexpr unsigned long kBootResetCountdownMs = 10000UL;
 // reset) does nothing.
 constexpr unsigned long kBootInfoHoldMs = 800UL;
 constexpr unsigned long kBootInfoMaxMs = 3000UL;
+// Held between kBootInfoMaxMs and this, then let go: show the IP address again.
+// (Past this the reset countdown starts.)
+constexpr unsigned long kBootAddrMaxMs = kBootResetHoldMs - kBootResetCountdownMs;
 /** Ignore BOOT taps shorter than this (debounce). */
 constexpr unsigned long kBootTapMinMs = 40UL;
 

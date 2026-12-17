@@ -4,8 +4,12 @@ void statusScreenPortal();
 void statusScreenConnectFailed();
 void statusScreenWifiReset();
 
-/** "Connected" with the radar's IP address and name (shown briefly at boot). */
-void statusScreenConnected(const char* ip, const char* host);
+/** A QR code that opens the settings page, with the IP address under it as a
+ *  backup (shown at boot). wait_for_tap says "Tap to continue" instead of
+ *  "Settings page", for the first start after WiFi setup. */
+void statusScreenConnected(const char* ip, bool wait_for_tap);
+/** "Set your location" with the settings address (while no location is set). */
+void statusScreenSetLocation(const char* ip);
 
 /** Saved-network connect animation (call Tick until connect finishes). */
 void statusScreenConnectingBegin(const char* ssid);

@@ -232,10 +232,10 @@ void statusScreenPortal() {
 void statusScreenConnectFailed() {
   const TextLine lines[] = {
       {"Could not connect", 1.15f, &kGfxTitle},
-      {"Check Wi-Fi password", 1.0f, &kGfxBody},
-      {"and signal strength.", 1.0f, &kGfxBody},
-      {"Hold BOOT 20 sec", 1.0f, &kGfxBody},
-      {"to reset Wi-Fi", 1.0f, &kGfxBody},
+      {"Needs 2.4 GHz WiFi", 1.0f, &kGfxBody},
+      {"Check the password", 1.0f, &kGfxBody},
+      {"Hold button 20 s", 1.0f, &kGfxBody},
+      {"to start again", 1.0f, &kGfxBody},
   };
   drawTextBlock(config::kColorYellow, config::kTextOnYellow, lines,
                 sizeof(lines) / sizeof(lines[0]));
@@ -262,13 +262,49 @@ void statusScreenUpdating(int percent) {
                 sizeof(lines) / sizeof(lines[0]));
 }
 
-void statusScreenConnected(const char* ip, const char* host) {
-  // Black like the radar, so it reads as part of starting up.
+void statusScreenConnected(const char* ip, bool wait_for_tap) {
+  // Black like the radar, so it reads as part of starting up. The QR code
+  // opens the settings page; the address underneath is the backup (the .local
+  // name is left off: many networks can't resolve it).
+  tft.fillScreen(config::kColorBlack);
+  char url[40];
+  snprintf(url, sizeof(url), "http://%s/radar", ip);
+  const int q = config::uiPx(120);
+  tft.qrcode(url, kCenterX - q / 2, config::uiPx(26), q, 3, true);
+
+  tft.setTextColor(config::kTextOnBlack, config::kColorBlack);
+  tft.setTextDatum(textdatum_t::middle_center);
+  // The address, as large as fits the width left at that height of a round screen.
+  const int max_w = config::uiPx(190);
+  if (displayFontIsSmooth()) {
+    float size = 0.95f;
+    setSmooth(size);
+    while (tft.textWidth(ip) > max_w && size > 0.55f) {
+      size -= 0.05f;
+      setSmooth(size);
+    }
+  } else {
+    setBitmap(&kPortalGfxEmphasis);
+    if (tft.textWidth(ip) > max_w) setBitmap(&kPortalGfxBody);
+  }
+  tft.drawString(ip, kCenterX, config::uiPx(168));
+
+  if (displayFontIsSmooth()) {
+    setSmooth(0.7f);
+  } else {
+    setBitmap(&kConnectingGfxDetail);
+  }
+  tft.drawString(wait_for_tap ? "Tap to continue" : "Settings page", kCenterX,
+                 config::uiPx(198));
+}
+
+void statusScreenSetLocation(const char* ip) {
   const TextLine lines[] = {
-      {"Connected", 1.15f, &kPortalGfxTitle},
-      {"Settings page:", 1.0f, &kGfxBody},
-      {ip, 1.12f, &kPortalGfxEmphasis},
-      {host, 0.95f, &kGfxBody},
+      {"Set your location", 1.15f, &kPortalGfxTitle},
+      {"Open the settings page:", 0.95f, &kConnectingGfxDetail},
+      {ip, 1.0f, &kPortalGfxBody},
+      {"and choose where you are", 0.95f, &kConnectingGfxDetail},
+      {"Tap to continue", 0.85f, &kConnectingGfxDetail},
   };
   drawTextBlock(config::kColorBlack, config::kTextOnBlack, lines,
                 sizeof(lines) / sizeof(lines[0]));

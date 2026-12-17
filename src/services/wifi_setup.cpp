@@ -26,6 +26,7 @@
 portMUX_TYPE s_boot_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile bool s_boot_tap_pending = false;
 volatile bool s_boot_hold_pending = false;  // held ~1-3 s, then let go
+volatile bool s_boot_addr_pending = false;  // held ~3-10 s, then let go (show the IP)
 volatile bool s_boot_is_down = false;
 volatile unsigned long s_boot_down_ms = 0;
 bool s_long_press_handled = false;
@@ -53,6 +54,9 @@ void IRAM_ATTR onBootButtonIsr() {
     } else if (held >= config::kBootInfoHoldMs &&
                held < config::kBootInfoMaxMs) {
       s_boot_hold_pending = true;
+    } else if (held >= config::kBootInfoMaxMs &&
+               held < config::kBootAddrMaxMs) {
+      s_boot_addr_pending = true;
     }
     s_boot_is_down = false;
   }
@@ -472,6 +476,14 @@ bool bootButtonConsumeHold() {
   return hold;
 }
 
+bool bootButtonConsumeAddrHold() {
+  portENTER_CRITICAL(&s_boot_mux);
+  const bool hold = s_boot_addr_pending;
+  s_boot_addr_pending = false;
+  portEXIT_CRITICAL(&s_boot_mux);
+  return hold;
+}
+
 unsigned long bootButtonHeldMs() {
   portENTER_CRITICAL(&s_boot_mux);
   const bool down = s_boot_is_down;
@@ -532,6 +544,9 @@ void wifiLoop() {
   }
 }
 
+static bool s_portal_used_this_boot = false;
+bool wifiPortalUsedThisBoot() { return s_portal_used_this_boot; }
+
 bool wifiSetupConnect() {
   initBootButton();
   ensureWifiManager();
@@ -548,6 +563,7 @@ bool wifiSetupConnect() {
   if (force_portal) {
     Serial.println("Opening WiFi setup portal (after reset)");
     if (openConfigPortal() && wifiLinkUp()) {
+    s_portal_used_this_boot = true;
       WiFi.setAutoReconnect(true);
       Serial.printf("Connected: %s  IP %s\n", WiFi.SSID().c_str(),
                     WiFi.localIP().toString().c_str());
@@ -581,6 +597,7 @@ bool wifiSetupConnect() {
   }
 
   if (openConfigPortal() && wifiLinkUp()) {
+    s_portal_used_this_boot = true;
     WiFi.setAutoReconnect(true);
     Serial.printf("Connected: %s  IP %s\n", WiFi.SSID().c_str(),
                   WiFi.localIP().toString().c_str());

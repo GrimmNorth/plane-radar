@@ -9,6 +9,9 @@ void init();
 double lat();
 double lon();
 
+/** True while the location is still the factory default (nobody has set one). */
+bool isFactoryDefault();
+
 /** cos(latitude): scales longitude degrees to km. Cached until lat changes. */
 float cosLat();
 
