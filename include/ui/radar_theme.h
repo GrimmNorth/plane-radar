@@ -15,8 +15,8 @@ constexpr int kSize = config::kDisplayWidth;
 constexpr int kCenterX = kSize / 2;
 constexpr int kCenterY = kSize / 2;
 
-/** Outermost grid ring (inside edge labels). */
-constexpr int kGridOuterRadius = px(107);
+/** Outermost grid ring: kept clear of the N/E/S/W letters at the screen edge. */
+constexpr int kGridOuterRadius = px(103);
 
 /** N: offset from top edge (top_center, negative = up). */
 constexpr int kCardinalNorthOffsetY = px(-1);
@@ -51,7 +51,7 @@ constexpr float kAircraftTrackRefOuterKm = 13.3f;
 /** Shorter than full 60 s horizon at ref scale; ×1.5 length boost applied. */
 constexpr float kAircraftTrackLengthScale = 1.5f / 5.0f;
 /** drawWideLine half-width for speed vectors (~2 px total). */
-constexpr float kAircraftTrackLineHalfWidth = pxf(1.0f);
+constexpr float kAircraftTrackLineHalfWidth = pxf(0.6f);
 
 constexpr float kRunwayLineWidthPx = pxf(2.0f);
 constexpr float kRunwayLineHalfWidth = kRunwayLineWidthPx * 0.5f;
@@ -77,20 +77,20 @@ constexpr uint8_t kGridR = 16;
 constexpr uint8_t kGridG = 100;
 constexpr uint8_t kGridB = 32;
 constexpr uint8_t kAircraftR = 255;
-constexpr uint8_t kAircraftG = 0;
-constexpr uint8_t kAircraftB = 0;
-constexpr uint8_t kTrackR = 255;
-constexpr uint8_t kTrackG = 0;
-constexpr uint8_t kTrackB = 255;
+constexpr uint8_t kAircraftG = 64;
+constexpr uint8_t kAircraftB = 64;
+constexpr uint8_t kTrackR = 240;
+constexpr uint8_t kTrackG = 110;
+constexpr uint8_t kTrackB = 220;
 constexpr uint8_t kTagTypeR = 255;
-constexpr uint8_t kTagTypeG = 200;
-constexpr uint8_t kTagTypeB = 0;
+constexpr uint8_t kTagTypeG = 176;
+constexpr uint8_t kTagTypeB = 32;
 constexpr uint8_t kTagAltR = 90;
 constexpr uint8_t kTagAltG = 200;
 constexpr uint8_t kTagAltB = 255;
-constexpr uint8_t kRunwayR = 56;
-constexpr uint8_t kRunwayG = 150;
-constexpr uint8_t kRunwayB = 170;
+constexpr uint8_t kRunwayR = 42;
+constexpr uint8_t kRunwayG = 106;
+constexpr uint8_t kRunwayB = 138;
 /** Military aircraft: white symbol + ring, white callsign. */
 constexpr uint8_t kMilitaryR = 255;
 constexpr uint8_t kMilitaryG = 255;
@@ -127,12 +127,12 @@ extern uint16_t kColorSweep;
 /** Altitude bands (ft, upper bounds) and their colours, low to high. */
 constexpr int32_t kAltBandTopFt[] = {1000, 5000, 10000, 20000, 30000};
 constexpr uint8_t kAltBandRgb[][3] = {
-    {255, 110, 0},   // < 1,000 ft   orange
-    {255, 190, 0},   // < 5,000 ft   amber
-    {235, 245, 0},   // < 10,000 ft  yellow
-    {60, 255, 80},   // < 20,000 ft  green
-    {0, 210, 255},   // < 30,000 ft  cyan
-    {200, 120, 255}, // 30,000 ft +  violet
+    {255, 122, 42},  // < 1,000 ft   orange
+    {255, 176, 32},  // < 5,000 ft   amber
+    {240, 224, 80},  // < 10,000 ft  soft yellow
+    {50, 210, 106},  // < 20,000 ft  green (the UI accent)
+    {90, 200, 255},  // < 30,000 ft  sky blue
+    {180, 140, 255}, // 30,000 ft +  violet
 };
 constexpr int kAltBandCount = sizeof(kAltBandRgb) / sizeof(kAltBandRgb[0]);
 
@@ -142,14 +142,14 @@ constexpr uint8_t kTrailG = 95;
 constexpr uint8_t kTrailB = 120;
 /** Focus brackets (nearest / tapped aircraft). */
 constexpr uint8_t kFocusR = 255;
-constexpr uint8_t kFocusG = 240;
-constexpr uint8_t kFocusB = 0;
+constexpr uint8_t kFocusG = 200;
+constexpr uint8_t kFocusB = 40;
 constexpr int kFocusBoxHalfPx = px(13);
 constexpr int kFocusCornerPx = px(5);
 /** Idle clock colour. */
-constexpr uint8_t kClockR = 60;
-constexpr uint8_t kClockG = 220;
-constexpr uint8_t kClockB = 110;
+constexpr uint8_t kClockR = 50;
+constexpr uint8_t kClockG = 210;
+constexpr uint8_t kClockB = 106;
 /** Symbol scale by ADS-B category. */
 constexpr float kLightAircraftScale = 0.7f;
 constexpr float kHeavyAircraftScale = 1.3f;

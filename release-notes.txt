@@ -1,6 +1,10 @@
-v4.5.7
-- Setup: the connected screen now shows a QR code that opens the settings page, with the IP address under it as a backup
-- After WiFi setup the address screen stays until you tap the button; later restarts show it for 10 seconds
-- Hold the button for 3 to 10 seconds and let go to show the address again
-- A "Set your location" reminder shows after the address screen until a location is set
-- The "Could not connect" screen now says the radar needs 2.4 GHz WiFi
+v4.5.8
+- New look: a black screen with thin dim rings, white compass letters, and a refreshed colour set for planes, tags and the plane info and globe screens
+- The setup, connecting, QR code and start-up screens are restyled, with the logo and version at start-up; the QR code sits on a rounded white card
+- Alerts now flash an arc on the screen edge pointing toward the plane: military is lime, watchlist pink, emergency red
+- The idle clock uses smooth digits, with the rings faded behind it and no range label
+- New option: show or hide the heading line on each aircraft
+- Compass letters and aircraft tags no longer cover each other
+- The settings page hides options until the one they depend on is switched on, and matches the new colours
+- New "My place" in the busy airspace list, to come back to after trying somewhere else
+- Fixed the "Set your location" reminder not coming back after a restart

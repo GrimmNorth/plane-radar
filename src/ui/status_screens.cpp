@@ -27,6 +27,7 @@ constexpr float kSpinnerStepDeg = 6.0f;
 struct SpinnerDot {
   int x = 0;
   int y = 0;
+  float deg = 0.0f;
   bool drawn = false;
 };
 
@@ -49,7 +50,14 @@ struct TextLine {
   const char* text;
   float vlw_size;
   const lgfx::GFXfont* gfx_font;
+  uint16_t color;
 };
+
+// Thin ring near the screen edge, like the settings page's card outline.
+void drawEdgeRing() {
+  const int r = config::uiPx(116);
+  tft.fillArc(kCenterX, kCenterY, r, r + 1, 0.0f, 360.0f, config::kUiLine);
+}
 
 // Font helpers that scale text for this build's screen.
 void setSmooth(float size) {
@@ -78,9 +86,10 @@ void applyLineStyle(const TextLine& line) {
   }
 }
 
-void drawTextBlock(uint16_t bg, uint16_t fg, const TextLine* lines, size_t count) {
+void drawTextBlock(const TextLine* lines, size_t count, int dy = 0) {
+  const uint16_t bg = config::kUiBg;
   tft.fillScreen(bg);
-  tft.setTextColor(fg, bg);
+  drawEdgeRing();
   tft.setTextDatum(textdatum_t::middle_center);
 
   int total_h = 0;
@@ -95,9 +104,10 @@ void drawTextBlock(uint16_t bg, uint16_t fg, const TextLine* lines, size_t count
     }
   }
 
-  int y = (config::kDisplayHeight - total_h) / 2;
+  int y = (config::kDisplayHeight - total_h) / 2 + dy;
   for (size_t i = 0; i < count; ++i) {
     applyLineStyle(lines[i]);
+    tft.setTextColor(lines[i].color, bg);
     const int h =
         displayFontIsSmooth() ? lineHeightVlw(lines[i].vlw_size)
                               : lineHeightGfx(lines[i].gfx_font);
@@ -136,11 +146,13 @@ void fitSsidLine() {
   s_ssid_line[sizeof(s_ssid_line) - 1] = '\0';
 }
 
+void drawSpinnerTrack();
+
 void drawConnectingText() {
-  tft.fillScreen(config::kColorBlack);
+  tft.fillScreen(config::kUiBg);
+  drawSpinnerTrack();
 
   tft.setTextDatum(textdatum_t::middle_center);
-  tft.setTextColor(config::kTextOnBlack, config::kColorBlack);
 
   applyConnectingDetailStyle();
   const int detail_h = tft.fontHeight();
@@ -148,14 +160,21 @@ void drawConnectingText() {
   const int block_top = (config::kDisplayHeight - total_h) / 2;
   constexpr int kPanelPadY = config::uiPx(8);
   tft.fillRect(kCenterX - kConnectingTextMaxWidthPx / 2, block_top - kPanelPadY,
-               kConnectingTextMaxWidthPx, total_h + kPanelPadY * 2, config::kColorBlack);
+               kConnectingTextMaxWidthPx, total_h + kPanelPadY * 2, config::kUiBg);
 
   int y = block_top;
+  tft.setTextColor(config::kUiDim, config::kUiBg);
   tft.drawString("Connecting to", kCenterX, y + detail_h / 2);
   y += detail_h + kLineGap;
+  tft.setTextColor(config::kUiText, config::kUiBg);
   tft.drawString(s_ssid_line, kCenterX, y + detail_h / 2);
 
   s_connecting_text_drawn = true;
+}
+
+void drawSpinnerTrack() {
+  tft.fillArc(kCenterX, kCenterY, kSpinnerRadius, kSpinnerRadius + 1, 0.0f, 360.0f,
+              config::kUiLine);
 }
 
 void eraseSpinnerDots() {
@@ -164,7 +183,11 @@ void eraseSpinnerDots() {
       continue;
     }
     tft.fillCircle(s_spinner_dots[i].x, s_spinner_dots[i].y, kSpinnerEraseRadius,
-                   config::kColorBlack);
+                   config::kUiBg);
+    // Put back the bit of track the dot covered.
+    const float half = 57.3f * (kSpinnerEraseRadius + 1) / kSpinnerRadius;
+    tft.fillArc(kCenterX, kCenterY, kSpinnerRadius, kSpinnerRadius + 1,
+                s_spinner_dots[i].deg - half, s_spinner_dots[i].deg + half, config::kUiLine);
     s_spinner_dots[i].drawn = false;
   }
 }
@@ -178,12 +201,16 @@ void drawSpinnerDots() {
     const int x = kCenterX + static_cast<int>(std::lround(std::cos(a) * kSpinnerRadius));
     const int y = kCenterY + static_cast<int>(std::lround(std::sin(a) * kSpinnerRadius));
 
-    const int fade = 255 - i * 22;
-    const uint16_t color = tft.color565(0, fade, 0);
-    tft.fillSmoothCircle(x, y, kSpinnerDotRadius, color);
+    // Accent green fading into the navy background along the tail.
+    const int keep = 255 - i * 22;
+    const uint8_t r = (50 * keep + 4 * (255 - keep)) / 255;
+    const uint8_t g = (210 * keep + 16 * (255 - keep)) / 255;
+    const uint8_t b = (106 * keep + 28 * (255 - keep)) / 255;
+    tft.fillSmoothCircle(x, y, kSpinnerDotRadius, config::rgb565(r, g, b));
 
     s_spinner_dots[i].x = x;
     s_spinner_dots[i].y = y;
+    s_spinner_dots[i].deg = a / kDegToRad;
     s_spinner_dots[i].drawn = true;
   }
 }
@@ -216,63 +243,103 @@ void statusScreenConnectingTick() {
   drawSpinnerDots();
 }
 
-void statusScreenPortal() {
+void statusScreenSplash() {
+  static char ver_line[16];
+  snprintf(ver_line, sizeof(ver_line), "v%s", config::kFirmwareVersion);
   const TextLine lines[] = {
-      {"Wi-Fi setup", 1.15f, &kPortalGfxTitle},
-      {"1. Join network:", 1.05f, &kPortalGfxBody},
-      {config::kPortalApName, 1.12f, &kPortalGfxEmphasis},
-      {"2. Open in browser:", 1.05f, &kPortalGfxBody},
-      {config::kPortalHostUrl, 1.12f, &kPortalGfxEmphasis},
-      {"or 192.168.4.1", 1.0f, &kPortalGfxBody},
+      {"Plane Radar", 1.3f, &kPortalGfxTitle, config::kUiAccent},
+      {ver_line, 1.05f, &kPortalGfxBody, config::kUiText},
+      {config::kBoardL ? "Model L" : "Model S", 0.95f, &kGfxBody, config::kUiDim},
   };
-  drawTextBlock(config::kColorYellow, config::kTextOnYellow, lines,
-                sizeof(lines) / sizeof(lines[0]));
+  drawTextBlock(lines, sizeof(lines) / sizeof(lines[0]), config::uiPx(30));
+
+  // The project logo (docs/logo/logo.svg): a green ring, a fading radar sweep
+  // and a bright centre dot.
+  const int cx = kCenterX;
+  const int cy = config::uiPx(66);
+  const int r = config::uiPx(30);
+  tft.fillCircle(cx, cy, r, config::kUiBg);
+  constexpr int kSlices = 24;
+  for (int i = 0; i < kSlices; ++i) {
+    const float alpha = 0.54f - 0.023f * i;
+    const uint8_t cr = static_cast<uint8_t>(50 * alpha);
+    const uint8_t cg = static_cast<uint8_t>(210 * alpha);
+    const uint8_t cb = static_cast<uint8_t>(106 * alpha);
+    const float a0 = 270.0f + 3.75f * i;
+    tft.fillArc(cx, cy, 0, r - config::uiPx(2), a0, a0 + 4.2f, config::rgb565(cr, cg, cb));
+  }
+  tft.fillArc(cx, cy, r - config::uiPx(2), r, 0.0f, 360.0f, config::kUiAccent);
+  tft.fillSmoothCircle(cx, cy, config::uiPx(3), config::rgb565(0, 255, 51));
+}
+
+void statusScreenPortal() {
+  // Open the page by its fixed address: the .local name isn't found on many networks.
+  const TextLine lines[] = {
+      {"Wi-Fi setup", 1.15f, &kPortalGfxTitle, config::kUiAccent},
+      {"1. Join network:", 1.05f, &kPortalGfxBody, config::kUiDim},
+      {config::kPortalApName, 1.12f, &kPortalGfxEmphasis, config::kUiText},
+      {"2. Open in browser:", 1.05f, &kPortalGfxBody, config::kUiDim},
+      {"192.168.4.1", 1.12f, &kPortalGfxEmphasis, config::kUiText},
+  };
+  drawTextBlock(lines, sizeof(lines) / sizeof(lines[0]));
 }
 
 void statusScreenConnectFailed() {
   const TextLine lines[] = {
-      {"Could not connect", 1.15f, &kGfxTitle},
-      {"Needs 2.4 GHz WiFi", 1.0f, &kGfxBody},
-      {"Check the password", 1.0f, &kGfxBody},
-      {"Hold button 20 s", 1.0f, &kGfxBody},
-      {"to start again", 1.0f, &kGfxBody},
+      {"Could not connect", 1.15f, &kGfxTitle, config::kUiWarn},
+      {"Needs 2.4 GHz WiFi", 1.0f, &kGfxBody, config::kUiText},
+      {"Check the password", 1.0f, &kGfxBody, config::kUiText},
+      {"Hold button 20 s", 1.0f, &kGfxBody, config::kUiDim},
+      {"to start again", 1.0f, &kGfxBody, config::kUiDim},
   };
-  drawTextBlock(config::kColorYellow, config::kTextOnYellow, lines,
-                sizeof(lines) / sizeof(lines[0]));
+  drawTextBlock(lines, sizeof(lines) / sizeof(lines[0]));
 }
 
 void statusScreenWifiReset() {
   const TextLine lines[] = {
-      {"Wi-Fi reset", 1.15f, &kPortalGfxTitle},
-      {"Restarting...", 1.05f, &kPortalGfxBody},
+      {"Wi-Fi reset", 1.15f, &kPortalGfxTitle, config::kUiAccent},
+      {"Restarting...", 1.05f, &kPortalGfxBody, config::kUiDim},
   };
-  drawTextBlock(config::kColorYellow, config::kTextOnYellow, lines,
-                sizeof(lines) / sizeof(lines[0]));
+  drawTextBlock(lines, sizeof(lines) / sizeof(lines[0]));
 }
 
 void statusScreenUpdating(int percent) {
   static char pct_line[8];
-  snprintf(pct_line, sizeof(pct_line), "%d%%", percent < 0 ? 0 : percent > 100 ? 100 : percent);
+  const int pct = percent < 0 ? 0 : percent > 100 ? 100 : percent;
+  snprintf(pct_line, sizeof(pct_line), "%d%%", pct);
   const TextLine lines[] = {
-      {"Updating", 1.15f, &kPortalGfxTitle},
-      {pct_line, 1.3f, &kPortalGfxEmphasis},
-      {"Please wait", 0.95f, &kGfxBody},
+      {"Updating", 1.15f, &kPortalGfxTitle, config::kUiAccent},
+      {pct_line, 1.3f, &kPortalGfxEmphasis, config::kUiText},
+      {"Please wait", 0.95f, &kGfxBody, config::kUiDim},
   };
-  drawTextBlock(config::kColorBlack, config::kTextOnBlack, lines,
-                sizeof(lines) / sizeof(lines[0]));
+  drawTextBlock(lines, sizeof(lines) / sizeof(lines[0]));
+  // Progress ring over the edge ring, clockwise from the top.
+  if (pct >= 100) {
+    tft.fillArc(kCenterX, kCenterY, config::uiPx(114), config::uiPx(117), 0.0f, 360.0f,
+                config::kUiAccent);
+  } else if (pct > 0) {
+    tft.fillArc(kCenterX, kCenterY, config::uiPx(114), config::uiPx(117), 270.0f,
+                270.0f + 3.6f * pct, config::kUiAccent);
+  }
 }
 
 void statusScreenConnected(const char* ip, bool wait_for_tap) {
   // Black like the radar, so it reads as part of starting up. The QR code
   // opens the settings page; the address underneath is the backup (the .local
   // name is left off: many networks can't resolve it).
-  tft.fillScreen(config::kColorBlack);
+  tft.fillScreen(config::kUiBg);
+  drawEdgeRing();
   char url[40];
   snprintf(url, sizeof(url), "http://%s/radar", ip);
-  const int q = config::uiPx(120);
-  tft.qrcode(url, kCenterX - q / 2, config::uiPx(26), q, 3, true);
+  // On a white card with rounded corners, to match the round screen.
+  const int card = config::uiPx(124);
+  const int pad = config::uiPx(8);
+  const int card_x = kCenterX - card / 2;
+  const int card_y = config::uiPx(32);  // clear of the ring at the top corners
+  tft.fillRoundRect(card_x, card_y, card, card, config::uiPx(14), 0xFFFF);
+  tft.qrcode(url, card_x + pad, card_y + pad, card - 2 * pad, 3, false);
 
-  tft.setTextColor(config::kTextOnBlack, config::kColorBlack);
+  tft.setTextColor(config::kUiText, config::kUiBg);
   tft.setTextDatum(textdatum_t::middle_center);
   // The address, as large as fits the width left at that height of a round screen.
   const int max_w = config::uiPx(190);
@@ -287,25 +354,25 @@ void statusScreenConnected(const char* ip, bool wait_for_tap) {
     setBitmap(&kPortalGfxEmphasis);
     if (tft.textWidth(ip) > max_w) setBitmap(&kPortalGfxBody);
   }
-  tft.drawString(ip, kCenterX, config::uiPx(168));
+  tft.drawString(ip, kCenterX, config::uiPx(175));
 
+  tft.setTextColor(config::kUiDim, config::kUiBg);
   if (displayFontIsSmooth()) {
     setSmooth(0.7f);
   } else {
     setBitmap(&kConnectingGfxDetail);
   }
   tft.drawString(wait_for_tap ? "Tap to continue" : "Settings page", kCenterX,
-                 config::uiPx(198));
+                 config::uiPx(201));
 }
 
 void statusScreenSetLocation(const char* ip) {
   const TextLine lines[] = {
-      {"Set your location", 1.15f, &kPortalGfxTitle},
-      {"Open the settings page:", 0.95f, &kConnectingGfxDetail},
-      {ip, 1.0f, &kPortalGfxBody},
-      {"and choose where you are", 0.95f, &kConnectingGfxDetail},
-      {"Tap to continue", 0.85f, &kConnectingGfxDetail},
+      {"Set your location", 1.15f, &kPortalGfxTitle, config::kUiAccent},
+      {"Open the settings page:", 0.95f, &kConnectingGfxDetail, config::kUiDim},
+      {ip, 1.0f, &kPortalGfxBody, config::kUiText},
+      {"and choose where you are", 0.95f, &kConnectingGfxDetail, config::kUiDim},
+      {"Tap to continue", 0.85f, &kConnectingGfxDetail, config::kUiDim},
   };
-  drawTextBlock(config::kColorBlack, config::kTextOnBlack, lines,
-                sizeof(lines) / sizeof(lines[0]));
+  drawTextBlock(lines, sizeof(lines) / sizeof(lines[0]));
 }

@@ -9,6 +9,16 @@ void init();
 double lat();
 double lon();
 
+/** "My place": an optional second saved spot (kept on the radar only), so
+ *  trying a busy airspace can be undone. Set it from the settings page. */
+bool hasMyPlace();
+double myLat();
+double myLon();
+const char* myTz();
+/** Remember the current location and this POSIX time zone as "my place". */
+void saveMyPlace(const char* tz_posix);
+void forgetMyPlace();
+
 /** True while the location is still the factory default (nobody has set one). */
 bool isFactoryDefault();
 

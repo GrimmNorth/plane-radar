@@ -207,7 +207,7 @@ char Page::buf_[1024];
 
 constexpr char kHead[] = R"HTML(<!DOCTYPE html><html><head>
 <meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Plane Radar settings</title><style>
+<title>Plane Radar settings</title><link rel=icon href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2304101c' stroke='%2332d26a' stroke-width='4'/%3E%3Cpath d='M32 32L32 5A27 27 0 0 1 59 32Z' fill='%2332d26a' fill-opacity='.4'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%2300ff33'/%3E%3C/svg%3E"><meta name=theme-color content=#04101c><style>
 :root{--bg:#04101c;--card:#0b1d2e;--line:#16405a;--fg:#e6f1f8;--dim:#8aa4b8;--acc:#32d26a;--warn:#ffb020}
 .warn{color:var(--warn);font-weight:600}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -237,7 +237,7 @@ a{color:var(--acc)}code{color:var(--fg)}
 .bar2{display:flex;gap:10px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 4px;border-top:1px solid rgba(255,255,255,.06)}
 th{color:var(--dim);font-weight:500}.tag{font-size:11px;padding:1px 5px;border-radius:5px;margin-left:4px}
-.mil{background:#fff;color:#000}.wat{background:#ff3cff;color:#000}
+.mil{background:#b4ff3c;color:#000}.wat{background:#ff4fd8;color:#000}
 </style></head><body><main>
 <header><div class=scope></div><div><h1>Plane Radar</h1><p>Settings apply straight away &mdash; no restart needed.</p></div></header>
 )HTML";
@@ -484,10 +484,17 @@ void handleGet() {
   p.raw(services::map_picker::kTail);
   const int tz = tzIndex(s.tz);
   // Quick-pick list: fills the fields above and the time zone below. Nothing
-  // is saved until Save; "My saved location" puts the current values back.
+  // is saved until Save. "My place" is the optional spot remembered with the
+  // tick box below.
   p.raw("<label class=field><span>Try a busy airspace (changes location and "
         "time zone)</span><select id=place><option value=''>Choose a place"
-        "&hellip;</option><option value=saved>My saved location</option>");
+        "&hellip;</option>");
+  if (services::location::hasMyPlace()) {
+    const char* mtz = services::location::myTz();
+    p.printf("<option value=\"%.6f|%.6f|%d|%s\">My place</option>",
+             services::location::myLat(), services::location::myLon(),
+             tzIndex(mtz), mtz);
+  }
   const char* region = "";
   for (const Place& pl : kPlaces) {
     if (strcmp(pl.region, region) != 0) {
@@ -499,6 +506,17 @@ void handleGet() {
              pl.tz, pl.posix, pl.label);
   }
   p.raw("</optgroup></select></label>");
+  // "My place": the spot to come back to after trying a busy airspace. Kept
+  // on this radar only (it is never sent anywhere), and the name is left
+  // neutral on purpose rather than "home".
+  p.checkbox("myplace", "Remember this as my place",
+             !services::location::hasMyPlace() &&
+                 !services::location::isFactoryDefault(),
+             "Lets you come back to it from the list above. Kept on this radar "
+             "only; it isn't sent anywhere.");
+  if (services::location::hasMyPlace()) {
+    p.checkbox("forget_myplace", "Forget my place", false);
+  }
   p.selectStart("tz_pick", "Time zone");
   for (int i = 0; i < kTzCount; ++i) {
     p.option(i, kTimeZones[i].label, tz);
@@ -509,11 +527,12 @@ void handleGet() {
           tz < 0 ? s.tz : "", "placeholder=\"e.g. NZST-12NZDT,M9.5.0,M4.1.0/3\"");
   p.raw("<script>(function(){var d=document,la=d.querySelector('[name=lat]'),"
         "lo=d.querySelector('[name=lon]'),tp=d.querySelector('[name=tz_pick]'),"
-        "tc=d.querySelector('[name=tz_custom]'),"
-        "sv=[la.value,lo.value,tp.value,tc.value];"
+        "tc=d.querySelector('[name=tz_custom]');"
         "d.getElementById('place').onchange=function(){var v=this.value;"
-        "if(!v)return;var a=v=='saved'?sv:v.split('|');"
-        "la.value=a[0];lo.value=a[1];tp.value=a[2];tc.value=a[3];};})();"
+        "if(!v)return;var a=v.split('|');"
+        "la.value=a[0];lo.value=a[1];tp.value=a[2];tc.value=a[3];"
+        "var m=d.querySelector('[name=myplace]'),o=this.options[this.selectedIndex].text;"
+        "if(m&&o!='My place')m.checked=false;};})();"
         "</script>");
   p.sectionEnd();
 
@@ -574,8 +593,8 @@ void handleGet() {
   p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
              "Regional airports too, not just the big ones");
   p.checkbox("alt_colours", "Colour by altitude", s.alt_colours,
-             "Orange low &rarr; yellow &rarr; green &rarr; cyan &rarr; violet "
-             "high");
+             "Orange low &rarr; amber &rarr; yellow &rarr; green &rarr; cyan "
+             "&rarr; violet high");
   p.checkbox("trails", "Trails", s.trails,
              "A short line showing where each aircraft has been");
   p.selectStart("plane_style", "Aircraft style");
@@ -616,19 +635,21 @@ void handleGet() {
   p.sectionEnd();
 
   // --- Alerts (the basics) ---
-  p.sectionStart("Alerts", "Military and watchlist aircraft get a pink ring "
-                           "and callsign, with MIL or WATCH under it. "
-                           "Emergencies are red.");
+  p.sectionStart("Alerts", "Military aircraft are lime and watchlist aircraft "
+                           "pink, each with a ring and MIL or WATCH under the "
+                           "callsign. Emergencies are red. An alert also "
+                           "flashes an arc on the screen edge pointing "
+                           "toward the plane.");
   p.checkbox("mil", "Highlight military aircraft", s.mil);
   p.checkbox("emergency", "Emergency squawks", s.emergency,
              "7500 / 7600 / 7700: flashing aircraft, code in its label and a "
-             "screen-edge flash");
+             "red arc on the screen edge");
   p.checkbox("watch", "Watchlist alerts", s.watch,
-             "Screen-edge flash when a match appears");
+             "A pink arc on the screen edge when a match appears");
   p.input("watchlist", "Watchlist (comma separated)", "text", s.watchlist,
           "maxlength=95 autocapitalize=characters "
           "placeholder=\"A388, RRR, G-EUPT, 43c6f2\"");
-  p.raw("<p class=hint>Aircraft types (A388, H47), callsign starts (RRR = RAF, "
+  p.raw("<p class=hint id=watch_hint>Aircraft types (A388, H47), callsign starts (RRR = RAF, "
         "EXS = Jet2), registrations or hex codes.</p>");
   p.sectionEnd();
 
@@ -663,7 +684,7 @@ void handleGet() {
   p.checkbox("night_sun", "From sunset to sunrise", s.night_sun,
              "Follows the sun at the radar's location, instead of the hours "
              "below");
-  p.raw("<div class=grid>");
+  p.raw("<div class=grid id=night_hours>");
   p.selectStart("night_start", "Off from");
   hourOptions(p, s.night_start);
   p.selectEnd();
@@ -683,6 +704,8 @@ void handleGet() {
              "Brackets plus its speed");
   p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
              "Green up or orange down arrow next to the altitude");
+  p.checkbox("trackline", "Heading line on each aircraft", s.track_lines,
+             "The short line in front of a plane: longer means faster");
   p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
   p.sectionEnd();
 
@@ -711,7 +734,7 @@ void handleGet() {
   // --- Alert extras ---
   p.sectionStart("Alert extras");
   p.checkbox("mil_flash", "Flash when a new military aircraft appears",
-             s.mil_flash);
+             s.mil_flash, "A lime arc on the screen edge pointing toward it");
   p.selectStart("overhead", "&ldquo;Overhead&rdquo; pulse when an aircraft is within");
   p.option(0, "Off", s.overhead_km);
   p.option(1, "1 km", s.overhead_km);
@@ -747,6 +770,28 @@ void handleGet() {
   p.selectEnd();
   p.sectionEnd();
   p.raw("</details>");
+  // Show an option only while the one it depends on is switched on. Hidden
+  // fields are still submitted, so nothing is lost by hiding them.
+  p.printf("<script>(function(){var d=document,N=%u;",
+           static_cast<unsigned>(ui::radar::kNoLabels));
+  p.raw("function q(n){return d.querySelector('[name='+n+']');}"
+           "function on(n){var e=q(n);return !!(e&&e.checked);}"
+           "function v(n){var e=q(n);return e?e.value:'';}"
+           "function el(k){var e=q(k);if(e)return e.closest('label')||e;"
+           "return d.getElementById(k);}"
+           "var R=[['idle_stats',function(){return on('clock');}],"
+           "['medium_airports',function(){return on('runways');}],"
+           "['short_labels',function(){return v('label_count')!=N;}],"
+           "['watchlist',function(){return on('watch');}],"
+           "['watch_hint',function(){return on('watch');}],"
+           "['night_sun',function(){return on('night');}],"
+           "['night_dim',function(){return on('night');}],"
+           "['night_hours',function(){return on('night')&&!on('night_sun');}],"
+           "['restart_hour',function(){return on('nightly_restart');}],"
+           "['tz_custom',function(){return v('tz_pick')=='-1';}]];"
+           "function upd(){R.forEach(function(r){var e=el(r[0]);"
+           "if(e)e.style.display=r[1]()?'':'none';});}"
+           "d.addEventListener('change',upd);upd();})();</script>");
 
   p.raw("<div class=bar><div><button type=submit>Save</button>"
         "<a class='btn ghost' href=/>WiFi &amp; tools</a></div></div></form>");
@@ -933,9 +978,15 @@ void handlePost() {
   } else if (tz >= 0 && tz < kTzCount) {
     strncpy(s.tz, kTimeZones[tz].posix, sizeof(s.tz) - 1);
   }
+  if (srv.hasArg("forget_myplace")) {
+    services::location::forgetMyPlace();
+  } else if (srv.hasArg("myplace")) {
+    services::location::saveMyPlace(s.tz);
+  }
 
   s.climb_arrows = srv.hasArg("climb");
   s.sweep = srv.hasArg("sweep");
+  s.track_lines = srv.hasArg("trackline");
   s.idle_stats = srv.hasArg("idle_stats");
   s.watch = srv.hasArg("watch");
   copyArg(srv, "watchlist", s.watchlist, sizeof(s.watchlist));
@@ -1101,17 +1152,17 @@ constexpr char kLivePage[] = R"HTML(
 <div class=bar2><a class='btn ghost' href=/radar>Back to settings</a></div></main>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),info=document.getElementById('info');
-const col={n:'#ff4040',m:'#ffffff',e:'#ff0000',w:'#ff3cff'};
-function altCol(a){if(a==null)return'#ff4040';const b=[[1000,'#ff6e00'],[5000,'#ffbe00'],[10000,'#ebf500'],[20000,'#3cff50'],[30000,'#00d2ff']];for(const[t,k]of b)if(a<t)return k;return'#c878ff'}
+const col={n:'#ff4040',m:'#b4ff3c',e:'#ff4040',w:'#ff4fd8'};
+function altCol(a){if(a==null)return'#ff4040';const b=[[1000,'#ff7a2a'],[5000,'#ffb020'],[10000,'#f0e050'],[20000,'#32d26a'],[30000,'#5ac8ff']];for(const[t,k]of b)if(a<t)return k;return'#b48cff'}
 function draw(d){
  const W=c.width,R=W/2-30,cx=W/2,cy=W/2,s=R/d.outer_km;
- g.fillStyle='#040a1c';g.fillRect(0,0,W,W);
- g.strokeStyle='#106420';g.lineWidth=2;
+ g.fillStyle='#000';g.fillRect(0,0,W,W);
+ g.strokeStyle='#16405a';g.lineWidth=2;
  for(let i=1;i<=4;i++){g.beginPath();g.arc(cx,cy,R*i/4,0,7);g.stroke()}
  g.beginPath();g.moveTo(cx-R,cy);g.lineTo(cx+R,cy);g.moveTo(cx,cy-R);g.lineTo(cx,cy+R);g.stroke();
  g.fillStyle='#fff';g.font='bold 22px system-ui';g.textAlign='center';g.textBaseline='middle';
  g.fillText('N',cx,14);g.fillText('S',cx,W-14);g.fillText('E',W-14,cy);g.fillText('W',14,cy);
- g.fillStyle='#106420';g.font='16px system-ui';g.fillText(d.ring_label,cx+R*0.75,cy-12);
+ g.fillStyle='#8aa4b8';g.font='16px system-ui';g.fillText(d.ring_label,cx+R*0.75,cy-12);
  g.fillStyle='#fff';g.beginPath();g.arc(cx,cy,4,0,7);g.fill();
  for(const a of d.ac){
   const x=cx+a.e*s,y=cy-a.n*s;
@@ -1121,7 +1172,7 @@ function draw(d){
   g.fillStyle=k;g.beginPath();g.moveTo(0,-11);g.lineTo(7,7);g.lineTo(-7,7);g.closePath();g.fill();g.restore();
   g.textAlign=x<cx?'left':'right';const tx=x<cx?x+14:x-14;
   g.fillStyle=a.f=='n'?'#fff':k;g.font='bold 15px system-ui';g.fillText(a.cs,tx,y-9);
-  g.fillStyle='#9fd0ff';g.font='13px system-ui';
+  g.fillStyle='#8aa4b8';g.font='13px system-ui';
   g.fillText((a.alt!=null?a.alt+' ft':'')+(a.rt?'  '+a.rt:''),tx,y+8);
  }
  info.textContent=d.stale?'No fresh aircraft data for '+d.age_s+' s, so the screen shows the clock. Check the radar\u2019s WiFi and feed.':d.ac.length+' aircraft · updates every 2 s · last data '+(d.age_s<0?'not yet':d.age_s+' s ago')+' · north at the top';

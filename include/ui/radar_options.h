@@ -64,6 +64,8 @@ struct Settings {
   bool climb_arrows = false;
   /** Rotating radar sweep line (looks only). */
   bool sweep = false;
+  /** Line in front of each aircraft showing its heading and speed. */
+  bool track_lines = true;
   /** Label only this many of the nearest aircraft. 0 = label all,
    *  kNoLabels = none (emergencies still get one). */
   uint8_t label_count = 4;

@@ -16,6 +16,14 @@ constexpr char kPrefsNamespace[] = "radar";
 constexpr char kKeyLat[] = "lat";
 constexpr char kKeyLon[] = "lon";
 
+constexpr char kKeyMyLat[] = "mylat";
+constexpr char kKeyMyLon[] = "mylon";
+constexpr char kKeyMyTz[] = "mytz";
+bool s_has_my = false;
+double s_my_lat = 0.0;
+double s_my_lon = 0.0;
+char s_my_tz[48] = "";
+
 double s_lat = config::kDefaultRadarLat;
 double s_lon = config::kDefaultRadarLon;
 
@@ -59,7 +67,48 @@ void init() {
       s_lon = lon;
     }
   }
+  if (prefs.isKey(kKeyMyLat) && prefs.isKey(kKeyMyLon)) {
+    const double mlat = prefs.getDouble(kKeyMyLat, 0.0);
+    const double mlon = prefs.getDouble(kKeyMyLon, 0.0);
+    if (validLatLon(mlat, mlon)) {
+      s_has_my = true;
+      s_my_lat = mlat;
+      s_my_lon = mlon;
+      prefs.getString(kKeyMyTz, s_my_tz, sizeof(s_my_tz));
+    }
+  }
   prefs.end();
+}
+
+bool hasMyPlace() { return s_has_my; }
+double myLat() { return s_my_lat; }
+double myLon() { return s_my_lon; }
+const char* myTz() { return s_my_tz; }
+
+void saveMyPlace(const char* tz_posix) {
+  Preferences prefs;
+  prefs.begin(kPrefsNamespace, false);
+  prefs.putDouble(kKeyMyLat, s_lat);
+  prefs.putDouble(kKeyMyLon, s_lon);
+  prefs.putString(kKeyMyTz, tz_posix != nullptr ? tz_posix : "");
+  prefs.end();
+  s_has_my = true;
+  s_my_lat = s_lat;
+  s_my_lon = s_lon;
+  strncpy(s_my_tz, tz_posix != nullptr ? tz_posix : "", sizeof(s_my_tz) - 1);
+  s_my_tz[sizeof(s_my_tz) - 1] = '\0';
+  Serial.println("My place saved");
+}
+
+void forgetMyPlace() {
+  Preferences prefs;
+  prefs.begin(kPrefsNamespace, false);
+  prefs.remove(kKeyMyLat);
+  prefs.remove(kKeyMyLon);
+  prefs.remove(kKeyMyTz);
+  prefs.end();
+  s_has_my = false;
+  s_my_tz[0] = '\0';
 }
 
 bool isFactoryDefault() {
@@ -100,7 +149,12 @@ void clear() {
   prefs.begin(kPrefsNamespace, false);
   prefs.remove(kKeyLat);
   prefs.remove(kKeyLon);
+  prefs.remove(kKeyMyLat);
+  prefs.remove(kKeyMyLon);
+  prefs.remove(kKeyMyTz);
   prefs.end();
+  s_has_my = false;
+  s_my_tz[0] = '\0';
   s_lat = config::kDefaultRadarLat;
   s_lon = config::kDefaultRadarLon;
 }

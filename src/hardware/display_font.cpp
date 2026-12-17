@@ -10,10 +10,14 @@ extern const uint8_t _binary_data_ui_font_vlw_start[] asm(
     "_binary_data_ui_font_l_vlw_start");
 extern const uint8_t _binary_data_ui_font_vlw_end[] asm(
     "_binary_data_ui_font_l_vlw_end");
+extern const uint8_t _binary_data_ui_clock_vlw_start[] asm(
+    "_binary_data_ui_clock_l_vlw_start");
 #else
 extern const uint8_t _binary_data_ui_font_vlw_start[] asm(
     "_binary_data_ui_font_vlw_start");
 extern const uint8_t _binary_data_ui_font_vlw_end[] asm("_binary_data_ui_font_vlw_end");
+extern const uint8_t _binary_data_ui_clock_vlw_start[] asm(
+    "_binary_data_ui_clock_vlw_start");
 #endif
 }
 
@@ -63,4 +67,13 @@ void displayFontSetSmoothSize(lgfx::LGFXBase& gfx, float size) {
 void displayFontSetBitmap(lgfx::LGFXBase& gfx, const lgfx::GFXfont* font) {
   gfx.setFont(font);
   gfx.setTextSize(1);
+}
+
+bool displayFontLoadClock(lgfx::LGFXBase& gfx) {
+  return s_vlw_loaded &&
+         gfx.loadFont(_binary_data_ui_clock_vlw_start, lgfx::IFont::font_type_t::ft_vlw);
+}
+
+bool displayFontRestoreUi(lgfx::LGFXBase& gfx) {
+  return s_vlw_loaded && gfx.loadFont(vlwData(), lgfx::IFont::font_type_t::ft_vlw);
 }

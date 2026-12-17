@@ -107,6 +107,7 @@ void optionsInit() {
     s.idle_stats = p.getBool("idleStats", s.idle_stats);
     s.climb_arrows = p.getBool("climb", s.climb_arrows);
     s.sweep = p.getBool("sweep", s.sweep);
+    s.track_lines = p.getBool("trackLine", s.track_lines);
     s.watch = p.getBool("watch", s.watch);
     readString(p, "watchlist", s.watchlist, sizeof(s.watchlist));
     s.messages = p.getBool("messages", s.messages);
@@ -177,6 +178,7 @@ void saveSettings(const Settings& in) {
     p.putBool("idleStats", s.idle_stats);
     p.putBool("climb", s.climb_arrows);
     p.putBool("sweep", s.sweep);
+    p.putBool("trackLine", s.track_lines);
     p.putBool("watch", s.watch);
     p.putString("watchlist", s.watchlist);
     p.putBool("messages", s.messages);

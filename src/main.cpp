@@ -321,6 +321,8 @@ void setup() {
     g_quiet_since_ms = millis();
   } else {
     applyBrightness(false);  // L: backlight on at the brightness setting
+    statusScreenSplash();
+    delay(2800);  // long enough to read the version
   }
   if (wifiShowsSetupScreenOnBoot()) {
     statusScreenPortal();
@@ -401,10 +403,14 @@ void loop() {
       // Still showing the IP address screen.
     } else if (g_location_prompt_pending && !g_asleep) {
       g_location_prompt_pending = false;
-      char ip[20];
-      snprintf(ip, sizeof(ip), "%s", WiFi.localIP().toString().c_str());
-      statusScreenSetLocation(ip);
-      g_ip_screen_until_ms = millis() + kLocationPromptMs;
+      // Look again now: the location may have been set from the settings page
+      // while the address screen was up.
+      if (services::location::isFactoryDefault()) {
+        char ip[20];
+        snprintf(ip, sizeof(ip), "%s", WiFi.localIP().toString().c_str());
+        statusScreenSetLocation(ip);
+        g_ip_screen_until_ms = millis() + kLocationPromptMs;
+      }
     } else if (g_asleep) {
       g_ip_screen_until_ms = 0;
       // Screen off: keep fetching (stats, alerts) but don't draw.

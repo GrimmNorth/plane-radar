@@ -19,3 +19,9 @@ void displayFontSetSmoothSize(lgfx::LGFXBase& gfx, float size);
 
 /** Bitmap GFXfont fallback; clears any runtime VLW font on this instance. */
 void displayFontSetBitmap(lgfx::LGFXBase& gfx, const lgfx::GFXfont* font);
+
+/** Load the big clock-digit font (digits, colon, space) on gfx. It replaces the
+ *  UI font there, so call displayFontRestoreUi() when done with it. */
+bool displayFontLoadClock(lgfx::LGFXBase& gfx);
+/** Put the normal UI font back on gfx after displayFontLoadClock(). */
+bool displayFontRestoreUi(lgfx::LGFXBase& gfx);

@@ -1,5 +1,7 @@
 #pragma once
 
+/** Short start-up screen: name, firmware version and model. */
+void statusScreenSplash();
 void statusScreenPortal();
 void statusScreenConnectFailed();
 void statusScreenWifiReset();

@@ -22,7 +22,7 @@ constexpr const char* kPortalApName = kBoardL ? "PlaneRadar-L-Setup" : "PlaneRad
 constexpr char kPortalIp[] = "192.168.4.1";
 /** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
 /** Shown in the boot log, the settings page status and the portal title. */
-constexpr char kFirmwareVersion[] = "4.5.7";
+constexpr char kFirmwareVersion[] = "4.5.8";
 /** Where signed updates are published (this repository's GitHub Pages site,
  *  by .github/workflows/publish.yml). Must end with a slash. */
 constexpr char kUpdateBaseUrl[] = "https://grimmnorth.github.io/plane-radar/";
@@ -135,8 +135,23 @@ constexpr bool kAdsbShowGroundAircraft = false;
 
 // --- UI colors (RGB565) — status screens ---
 constexpr uint16_t kColorBlack = 0x0000;
-constexpr uint16_t kColorYellow = 0xFFE0;
-constexpr uint16_t kTextOnYellow = kColorBlack;
 constexpr uint16_t kTextOnBlack = 0xFFFF;
+// Palette shared with the settings page (navy, green accent, amber warning).
+constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
+  // Same red/blue handling as the radar colours (S panel is wired BGR).
+  return kSwapRedBlue
+             ? static_cast<uint16_t>(((b & 0xF8) << 8) | ((g & 0xFC) << 3) | (r >> 3))
+             : static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
+// Black: the navy of the settings page looks near-black on this panel anyway.
+constexpr uint16_t kUiBg = rgb565(0, 0, 0);
+constexpr uint16_t kUiLine = rgb565(22, 64, 90);
+constexpr uint16_t kUiText = rgb565(230, 241, 248);
+constexpr uint16_t kUiDim = rgb565(138, 164, 184);
+constexpr uint16_t kUiAccent = rgb565(50, 210, 106);
+// Thin dim green used for the outer ring, the plane-view divider and the globe ring.
+constexpr uint16_t kUiRing = rgb565(29, 122, 70);
+constexpr uint16_t kUiWarn = rgb565(255, 176, 32);
+constexpr uint16_t kUiCyan = rgb565(90, 200, 255);
 
 }  // namespace config

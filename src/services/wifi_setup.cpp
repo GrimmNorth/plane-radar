@@ -254,7 +254,7 @@ bool wifiLinkUp() {
 
 // The setup pages in the same look as the radar settings page (dark, green
 // accent). This comes after WiFiManager's own style block, so it overrides it.
-constexpr char kPortalCss[] = R"HTML(<style>
+constexpr char kPortalCss[] = R"HTML(<link rel=icon href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2304101c' stroke='%2332d26a' stroke-width='4'/%3E%3Cpath d='M32 32L32 5A27 27 0 0 1 59 32Z' fill='%2332d26a' fill-opacity='.4'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%2300ff33'/%3E%3C/svg%3E"><meta name=theme-color content=#04101c><style>
 body{background:#04101c;color:#e6f1f8;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 .wrap{max-width:560px;padding:6px 14px 30px}
 h1{font-size:22px;color:#e6f1f8;margin:14px 0 4px}
