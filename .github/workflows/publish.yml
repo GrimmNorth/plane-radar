@@ -159,6 +159,11 @@ jobs:
             openssl dgst -sha256 -verify keys/update_public_key.pem \
               -signature "site/${MANIFEST}.sig" "site/${MANIFEST}.json"
             cat "site/${MANIFEST}.json"
+            # Browser flasher (ESP Web Tools) manifest: the full image at 0x0.
+            # Not signed; it is only used by the download page's USB button.
+            SLUG="${NAME##*-}"
+            printf '{"name":"Plane Radar %s","version":"%s","new_install_prompt_erase":false,"builds":[{"chipFamily":"ESP32","parts":[{"path":"%s","offset":0}]}]}\n' \
+              "${SLUG^^}" "${VERSION}" "${FULL}" > "site/flash-${SLUG}.json"
           done
           rm -f "${RUNNER_TEMP}/signing-key.pem"
           (cd site && sha256sum *.bin > SHA256SUMS)
@@ -186,19 +191,24 @@ jobs:
           .ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:500}
           .ok{background:rgba(50,210,106,.15);border:1px solid var(--acc);border-radius:11px;padding:10px 12px;margin:10px 0}
           a{color:var(--acc)}
+          esp-web-install-button{flex:1;display:block}
+          esp-web-install-button .btn{width:100%;border:0;cursor:pointer;font-family:inherit}
+          .usb{margin:0}
           </style></head><body><main>
           <header><div class=scope></div><div><h1>Plane Radar</h1><p>Firmware v${VERSION}</p></div></header>
           <div class=btns style="margin:0 0 12px"><a class=btn href="start.html">Quick start guide</a></div>
-          <div class=ok>Radars on v4.0 or later update themselves from here. The full image is only for a first install over USB: flash it at 0x0.</div>
+          <div class=ok>Radars on v4.0 or later update themselves from here. For a first install, plug the radar in over USB and press <b>Install over USB</b> (Chrome or Edge on a computer).</div>
           <section><h2>S &middot; 1.28&Prime; radar</h2><p class=hint>240&times;240 round display</p>
-          <div class=btns><a class=btn href="plane-radar-s-v${VERSION}-full.bin">First install</a>
+          <div class=btns><esp-web-install-button manifest="flash-s.json"><button slot=activator class=btn>Install over USB</button><span slot=unsupported class=hint>Needs Chrome or Edge on a computer. Use the full image below instead.</span><span slot=not-allowed class=hint>Needs the page to be opened over https.</span></esp-web-install-button></div>
+          <div class=btns><a class="btn ghost" href="plane-radar-s-v${VERSION}-full.bin">Full image</a>
           <a class="btn ghost" href="plane-radar-s-v${VERSION}-ota.bin">Update image</a></div></section>
           <section><h2>L &middot; 2.1&Prime; radar</h2><p class=hint>360&times;360 round display</p>
-          <div class=btns><a class=btn href="plane-radar-l-v${VERSION}-full.bin">First install</a>
+          <div class=btns><esp-web-install-button manifest="flash-l.json"><button slot=activator class=btn>Install over USB</button><span slot=unsupported class=hint>Needs Chrome or Edge on a computer. Use the full image below instead.</span><span slot=not-allowed class=hint>Needs the page to be opened over https.</span></esp-web-install-button></div>
+          <div class=btns><a class="btn ghost" href="plane-radar-l-v${VERSION}-full.bin">Full image</a>
           <a class="btn ghost" href="plane-radar-l-v${VERSION}-ota.bin">Update image</a></div></section>
           <p class=hint><a href="SHA256SUMS">SHA256SUMS</a> &middot;
           <a href="https://github.com/${{ github.repository }}">Source on GitHub</a></p>
-          </main></body></html>
+          </main><script type=module src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script></body></html>
           HTML
           echo "### Published v${VERSION} (S and L)" >> "$GITHUB_STEP_SUMMARY"
 

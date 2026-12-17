@@ -33,8 +33,8 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 ## 🚀 Setup
 1. **Wire the screen.** Connect it to the ESP32 as in [Wiring](#-wiring).
-2. **Download the firmware.** Get the **full** image for your model from the [download page](https://grimmnorth.github.io/plane-radar/): `plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`.
-3. **Flash it** at offset **0x0**, with [esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge, or:
+2. **Flash it from your browser.** Plug the ESP32 into a computer, open the [download page](https://grimmnorth.github.io/plane-radar/) in Chrome or Edge, and press **Install over USB** for your model (S or L).
+3. **Or flash it by hand.** Download the **full** image (`plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`) and write it at offset **0x0** with [esptool-js](https://espressif.github.io/esptool-js/), or:
    ```bash
    esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.13-full.bin
    ```
