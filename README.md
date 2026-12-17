@@ -133,4 +133,5 @@ Flashing the wrong model's build leaves the screen blank; flash the right one. T
 
 ## 📝 Notes
 - MIT licence. A hobby project, not affiliated with any of the data providers above.
+- The additions in this fork were written with the help of an AI assistant (Claude), under my direction and testing on real hardware.
 - Uses [LovyanGFX](https://github.com/lovyan03/LovyanGFX), [WiFiManager](https://github.com/tzapu/WiFiManager) and [ArduinoJson](https://github.com/bblanchon/ArduinoJson).
