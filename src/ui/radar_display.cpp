@@ -207,7 +207,10 @@ class StripCanvas : public LGFX_Sprite {
   int top_ = 0;
 };
 
-constexpr int kStripRows = 120;
+// Rows per drawing strip (one byte per pixel). The L's strips are shorter, so
+// its frame buffer is 32 KB instead of 43 KB: that leaves the memory block a
+// secure connection needs (about 40 KB) free, at the cost of one more pass.
+constexpr int kStripRows = config::kBoardL ? 90 : 120;
 StripCanvas s_frame(&tft);
 bool s_frame_ready = false;
 // The frame is drawn in passes (one per strip); aircraft are

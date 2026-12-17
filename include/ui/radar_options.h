@@ -47,13 +47,13 @@ struct Settings {
   /** Compass direction at the top of the screen: 0 N, 1 E, 2 S, 3 W. */
   uint8_t facing = 0;
   /** Colour aircraft by altitude band instead of plain red. */
-  bool alt_colours = false;
+  bool alt_colours = true;
   /** Short trail of recent positions behind each aircraft. */
   bool trails = false;
   /** Different symbols for helicopters, light aircraft and heavies. */
   bool symbols = true;
   /** Aircraft drawn as 0 = arrows, 1 = plane shapes (by type). */
-  uint8_t plane_style = 0;
+  uint8_t plane_style = 1;
   /** Brackets around the nearest (or tapped-to) aircraft, with its speed. */
   bool focus = true;
   /** Show a clock when nothing is inside the rings. */
@@ -93,7 +93,7 @@ struct Settings {
   bool mil_flash = false;
   /** Edge alert arc (military / watch / emergency): false = on-off flash,
    *  true = slow gentle pulse. */
-  bool alert_pulse = false;
+  bool alert_pulse = true;
   /** Highlight squawk 7500/7600/7700 and declared emergencies. */
   bool emergency = true;
   /** Pulse the centre when an aircraft is within this many km. 0 = off. */
@@ -101,7 +101,7 @@ struct Settings {
   /** Alert for aircraft matching the watchlist. */
   bool watch = true;
   /** Comma-separated: types (A388), callsign prefixes (RRR), regs, hex codes. */
-  char watchlist[96] = "A388,B748,RRR,H47,EC35";
+  char watchlist[96] = "";
 
   // --- Routes ---
   bool routes = true;
@@ -128,11 +128,11 @@ struct Settings {
   /** Local hour (0-23) for the nightly restart. */
   uint8_t restart_hour = 4;
   /** GitHub updates: 0 off, 1 tell me (install with a click), 2 automatic. */
-  uint8_t updates = 1;
+  uint8_t updates = 2;
 
   // --- Backlight (L only; the S's backlight isn't dimmable) ---
   /** Screen brightness in percent. */
-  uint8_t brightness = 100;
+  uint8_t brightness = 80;
   /** At night: 0 = screen off, otherwise dim to this percent. */
   uint8_t night_dim = 0;
 

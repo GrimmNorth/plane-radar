@@ -410,7 +410,7 @@ void renderStatus(Page& p) {
       "<dt>Up</dt><dd>%lud %luh %lum</dd>"
       "<dt>Last restart</dt><dd>%s</dd>"
       "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd>"
-      "<dt>Task stack</dt><dd>%.1f KB spare (lowest)</dd></dl>",
+      "<dt>Task stack</dt><dd>%.1f KB spare (lowest)</dd>",
       config::kFirmwareVersion,
       config::kBoardL ? "L (2.1&Prime;)" : "S (1.28&Prime;)",
       static_cast<unsigned>(services::adsb::aircraftCount()),
@@ -423,6 +423,10 @@ void renderStatus(Page& p) {
       static_cast<unsigned>(block / 1024U),
       tight ? " &middot; tight" : "",
       services::watchdog::fetchStackSpare() / 1024.0);
+  p.printf("<dt>Memory low point</dt><dd>%u KB free, smallest block %u KB "
+           "(since start)</dd></dl>",
+           static_cast<unsigned>(services::watchdog::lowestFreeHeap() / 1024U),
+           static_cast<unsigned>(services::watchdog::smallestBlock() / 1024U));
   renderUpdateStatus(p);
   p.sectionEnd();
 
@@ -452,8 +456,14 @@ void renderStatus(Page& p) {
   p.sectionEnd();
 }
 
+struct PageBusy {
+  PageBusy() { services::watchdog::pageBegin(); }
+  ~PageBusy() { services::watchdog::pageEnd(); }
+};
+
 void handleGet() {
   if (refuseBadHost(*s_server)) return;
+  PageBusy busy;  // holds the download task off while this page is sent
   WebServer& srv = *s_server;
   const ui::radar::Settings s = ui::radar::settingsCopy();
   Page p(srv);
@@ -654,11 +664,14 @@ void handleGet() {
              "red arc on the screen edge");
   p.checkbox("watch", "Watchlist alerts", s.watch,
              "A pink arc on the screen edge when a match appears");
+  p.raw("<p class=hint id=watch_hint>Add what you want to be told about, "
+        "separated by commas. Examples: <b>A388</b> (Airbus A380), <b>B748</b> "
+        "(Boeing 747-8), <b>H47</b> (Chinook), <b>RRR</b> (RAF flights), "
+        "<b>EXS</b> (Jet2), <b>G-EUPT</b> (one aircraft by registration) or "
+        "<b>43c6f2</b> (one aircraft by hex code).</p>");
   p.input("watchlist", "Watchlist (comma separated)", "text", s.watchlist,
           "maxlength=95 autocapitalize=characters "
           "placeholder=\"A388, RRR, G-EUPT, 43c6f2\"");
-  p.raw("<p class=hint id=watch_hint>Aircraft types (A388, H47), callsign starts (RRR = RAF, "
-        "EXS = Jet2), registrations or hex codes.</p>");
   p.sectionEnd();
 
   // --- Night mode ---

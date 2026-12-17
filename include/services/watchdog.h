@@ -30,6 +30,23 @@ void noteFetchStackSpare(uint32_t bytes);
 /** Lowest unused stack seen for the download task, in bytes (0 = not yet). */
 uint32_t fetchStackSpare();
 
+/** Note the current free memory (cheap; rate-limited inside). The lowest total
+ *  and the smallest "largest block" since boot are kept for the settings page,
+ *  and logged whenever a new low is reached. */
+void sampleHeap();
+/** Lowest total free memory since boot, in bytes (the true low-water mark). */
+uint32_t lowestFreeHeap();
+/** Smallest largest-free-block seen at a sample, in bytes (0 = none yet). */
+uint32_t smallestBlock();
+
+/** The settings page is being built and sent (main loop). While set, the
+ *  download task holds off starting a secure connection so the two never peak
+ *  together. */
+void pageBegin();
+void pageEnd();
+/** Download task: wait (up to max_ms) for a page being sent to finish. */
+void waitForPage(unsigned long max_ms);
+
 /** Restart into newly installed firmware (shown as "Firmware update"). */
 [[noreturn]] void restartForUpdate();
 

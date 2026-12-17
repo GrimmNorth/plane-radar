@@ -283,6 +283,13 @@ void updateNightMode() {
   if (!g_asleep) applyBrightness(night && dim);
 }
 
+// Boot memory checkpoints: shows which step splits the big free block.
+void bootHeap(const char* what) {
+  Serial.printf("boot heap after %s: %u KB free, largest block %u KB\n", what,
+                static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
+                static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024U));
+}
+
 // ADS-B fetch runs on its own task: the HTTPS request blocks for ~1-2 s, and
 // keeping it off the main loop lets the radar keep redrawing (dead-reckoned) at
 // 4 Hz throughout. The task publishes into the shared aircraft buffer under a
@@ -292,7 +299,9 @@ void adsbFetchTask(void*) {
     if (WiFi.status() == WL_CONNECTED) {
       // Updates first, while the last cycle's connections have long closed
       // and memory has settled (same task: never two downloads at once).
+      services::watchdog::waitForPage(4000);  // never peak with a page send
       services::updater::loop();
+      services::watchdog::waitForPage(4000);
       const bool ok = services::adsb::fetchUpdate(
           services::location::lat(), services::location::lon(),
           ui::radar::fetchRadiusKm());
@@ -309,6 +318,14 @@ void adsbFetchTask(void*) {
       // How close the task has come to its stack limit (ESP-IDF reports
       // bytes), to size kFetchTaskStack with a margin.
       services::watchdog::noteFetchStackSpare(uxTaskGetStackHighWaterMark(nullptr));
+      services::watchdog::sampleHeap();
+      {
+        static int n = 0;
+        if (n < 3) {
+          ++n;
+          bootHeap(n == 1 ? "first fetch" : (n == 2 ? "second fetch" : "third fetch"));
+        }
+      }
     }
     // Wait for the next fetch, answering the plane info card's route
     // requests meanwhile so it doesn't sit "looking up" for seconds.
@@ -330,11 +347,15 @@ void setup() {
   Serial.printf("Plane Radar v%s\n", config::kFirmwareVersion);
   services::watchdog::init();
   services::updater::init();
+  bootHeap("start");
 
   bootButtonInit();
   ui::radar::optionsInit();  // before the display: night mode decides quiet boot
+  bootHeap("settings");
   displayInit();
+  bootHeap("display");
   ui::radarDisplayPrepare();
+  bootHeap("frame buffer");
   if (services::watchdog::quietBoot() && ui::radar::settings().night) {
     Serial.println("Quiet boot: screen stays dark until night mode has checked");
     ui::radarDisplaySleep();
@@ -354,8 +375,10 @@ void setup() {
   services::adsb::init();
   services::routes::init();
   services::stats::init();
+  bootHeap("services");
 
   const bool online = wifiSetupConnect();
+  bootHeap("WiFi");
   bootButtonConsumeHold();  // a press during setup isn't a plane info request
   bootButtonConsumeTap();   // ...nor should it skip the IP address screen
   if (g_quiet_boot) {
@@ -368,6 +391,7 @@ void setup() {
   }
   if (online) {
     services::clock::begin();
+    bootHeap("clock");
     if (!g_asleep) {
       // Show the address for a few seconds: .local names don't resolve on
       // every computer, so this is the easy way to find the settings page.
@@ -388,6 +412,7 @@ void setup() {
   // loop on core 1). It checks Wi-Fi state each cycle.
   xTaskCreatePinnedToCore(adsbFetchTask, "adsb", kFetchTaskStack, nullptr, 1,
                           nullptr, 0);
+  bootHeap("fetch task");
 }
 
 void loop() {

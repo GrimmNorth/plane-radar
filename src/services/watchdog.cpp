@@ -5,6 +5,7 @@
 #include <esp_attr.h>
 #include <esp_system.h>
 
+#include <atomic>
 #include <ctime>
 
 #include "services/adsb_client.h"
@@ -105,6 +106,7 @@ void init() {
 }
 
 void loop() {
+  sampleHeap();
   const unsigned long now = millis();
   if (now - s_last_check_ms < kCheckEveryMs) return;
   s_last_check_ms = now;
@@ -143,6 +145,40 @@ void loop() {
       restart(kNightly, "nightly");
     }
   }
+}
+
+namespace {
+uint32_t s_min_block = 0;
+uint32_t s_min_free = 0;
+unsigned long s_last_sample_ms = 0;
+std::atomic<int> s_page_busy{0};
+}  // namespace
+
+void sampleHeap() {
+  const unsigned long now = millis();
+  if (s_last_sample_ms != 0 && now - s_last_sample_ms < 250UL) return;
+  s_last_sample_ms = now;
+  const uint32_t block = ESP.getMaxAllocHeap();
+  const uint32_t low = ESP.getMinFreeHeap();
+  const bool new_block = s_min_block == 0 || block + 1024U <= s_min_block;
+  const bool new_free = s_min_free == 0 || low + 1024U <= s_min_free;
+  if (s_min_block == 0 || block < s_min_block) s_min_block = block;
+  if (s_min_free == 0 || low < s_min_free) s_min_free = low;
+  if (new_block || new_free) {
+    Serial.printf("memory: lowest free %u KB, smallest block %u KB\n",
+                  static_cast<unsigned>(s_min_free / 1024U),
+                  static_cast<unsigned>(s_min_block / 1024U));
+  }
+}
+
+uint32_t lowestFreeHeap() { return ESP.getMinFreeHeap(); }
+uint32_t smallestBlock() { return s_min_block; }
+
+void pageBegin() { s_page_busy.fetch_add(1); }
+void pageEnd() { s_page_busy.fetch_sub(1); }
+void waitForPage(unsigned long max_ms) {
+  const unsigned long start = millis();
+  while (s_page_busy.load() > 0 && millis() - start < max_ms) delay(50);
 }
 
 const char* lastRestartReason() { return s_last_reason; }

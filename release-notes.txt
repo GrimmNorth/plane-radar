@@ -1,3 +1,5 @@
-v4.5.12
-- Start-up screen says "Update available" when a newer version is waiting
-- WiFi setup screen counts down, so a radar with no button still carries on
+v4.5.13
+- More free memory on the L, so route lookups fail far less often
+- Settings page shows the lowest memory seen since start
+- New radars start with plane shapes, altitude colours, a gentle pulse and automatic updates
+- Empty watchlist with examples on the settings page
