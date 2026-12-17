@@ -1,4 +1,3 @@
-v4.5.9
-- New "Cycle the label" setting: one plane at a time carries its label
-- Edge arc for military, watchlist and emergency can now gently pulse
-- Optional distance numbers on the inner rings
+v4.5.10
+- Distance on the rings: choose the outer ring only (as before) or a number in every ring
+- Ring numbers sit clear of the plane labels and the compass letters

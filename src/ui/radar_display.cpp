@@ -3132,14 +3132,10 @@ void drawCenterDot(int cx, int cy) {
   s_draw->fillSmoothCircle(cx, cy, radar::kCenterDotRadius, radar::kColorCenter);
 }
 
-/** Draw the compass letters on top of everything else. In plane info mode the
- *  card draws the side letters and hides the half it sits on, so only the
- *  letter on the radar half is drawn here. */
-int scaleLabelAnchorX(int cx, int outer_radius);
-
-/** Optional distance numbers on the three inner rings, just above the east
- *  spoke and drawn after the aircraft tags so a tag always wins: a number a
- *  tag sits on is left out. The outer ring keeps its own label (with unit). */
+/** Optional distance numbers, no units: one in the middle of each ring band
+ *  (6 | 13 | 19 | 25), on the east spoke. They replace the outer ring's own
+ *  "25km" label. Drawn after the aircraft tags so a tag always wins: a number
+ *  a tag sits on is left out. */
 void drawRingLabels() {
   if (!radar::settings().ring_labels || s_idle_fade || s_globe_shown ||
       s_info_active) {
@@ -3149,20 +3145,31 @@ void drawRingLabels() {
   const int cy = radar::kCenterY;
   applyScaleStyle();
   const int th = s_draw->fontHeight();
+  constexpr int kPadX = radar::px(2);
+  constexpr int kPadY = radar::px(1);
   char text[12];
-  for (int i = 1; i < radar::kRingCount; ++i) {
+  for (int i = 1; i <= radar::kRingCount; ++i) {
     radar::formatRingLabel(text, sizeof(text), i);
     const int tw = s_draw->textWidth(text);
-    int x = scaleLabelAnchorX(cx, (radar::kGridOuterRadius * i) / radar::kRingCount);
-    int y = cy - th / 2 - radar::px(2);
+    const int r_in = (radar::kGridOuterRadius * (i - 1)) / radar::kRingCount;
+    const int r_out = (radar::kGridOuterRadius * i) / radar::kRingCount;
+    int x = cx + (r_in + r_out) / 2;
+    int y = cy;
     radar::rotateScreenPoint(cx, cy, &x, &y);
-    if (placedOverlap({x - tw, y - th / 2, x, y + th / 2}) > 0) continue;
-    s_draw->setTextDatum(textdatum_t::middle_right);
+    if (placedOverlap({x - tw / 2 - 1, y - th / 2, x + tw / 2 + 1, y + th / 2}) > 0) {
+      continue;
+    }
+    s_draw->fillRect(x - tw / 2 - kPadX, y - th / 2 - kPadY, tw + kPadX * 2,
+                     th + kPadY * 2, radar::kColorBackground);
+    s_draw->setTextDatum(textdatum_t::middle_center);
     s_draw->setTextColor(config::kUiDim, radar::kColorBackground);
     s_draw->drawString(text, x, y);
   }
 }
 
+/** Draw the compass letters on top of everything else. In plane info mode the
+ *  card draws the side letters and hides the half it sits on, so only the
+ *  letter on the radar half is drawn here. */
 void drawCardinalLabels() {
   if (s_globe_shown) return;  // the globe screen has no compass
   const int cx = radar::kCenterX;
@@ -3201,6 +3208,9 @@ int scaleLabelAnchorX(int cx, int outer_radius) {
 
 void drawScaleLabel(int cx, int cy, int outer_radius) {
   if (s_idle_fade) return;  // the idle clock shows no range label
+  // Ring numbers on: the outer one is drawn with the others (plane info keeps
+  // the old label, as the numbers are hidden there).
+  if (radar::settings().ring_labels && !s_info_active) return;
   char scale_label[12];
   radar::formatCurrentRing3Label(scale_label, sizeof(scale_label));
   int x = scaleLabelAnchorX(cx, outer_radius);

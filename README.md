@@ -12,7 +12,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 ## ✈️ Features
 
-- **Radar:** a black screen with thin dim rings (optionally with distance numbers on the inner ones) and white compass letters; aircraft with optional heading lines, callsign and route labels that avoid each other, rim dots for aircraft just outside the rings, optional trails, altitude colours and type symbols (helicopter, light, heavy)
+- **Radar:** a black screen with thin dim rings (the outer one labelled with its distance, or optionally every ring with a number) and white compass letters; aircraft with optional heading lines, callsign and route labels that avoid each other, rim dots for aircraft just outside the rings, optional trails, altitude colours and type symbols (helicopter, light, heavy)
 - **Routes:** origin › destination from [adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback
 - **Alerts:** military (lime), watchlist (pink) and emergency squawk (7500/7600/7700, red) highlights, with an arc on the screen edge pointing toward the plane (flashing, or a gentle fade in and out if you prefer), and an "overhead" pulse
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
@@ -35,7 +35,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 2. **Download the firmware.** Get the **full** image for your model from the [download page](https://grimmnorth.github.io/plane-radar/): `plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`.
 3. **Flash it** at offset **0x0**, with [esptool-js](https://espressif.github.io/esptool-js/) in Chrome or Edge, or:
    ```bash
-   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.9-full.bin
+   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.10-full.bin
    ```
 4. **Connect it.** The screen shows the hotspot name and `192.168.4.1`. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
 5. **Open the settings page.** After connecting, the screen shows a **QR code** that opens the settings page, with the radar's **IP address** under it as a backup, and keeps them there until you tap the button (on later restarts it shows for about 10 seconds; hold the button for 3 to 10 seconds and let go to see it again any time). Open `http://<that IP>/radar`. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) work on some networks only, so use the IP address if they don't. It also appears in your router's device list.

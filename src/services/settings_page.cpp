@@ -714,8 +714,10 @@ void handleGet() {
              "Green up or orange down arrow next to the altitude");
   p.checkbox("trackline", "Heading line on each aircraft", s.track_lines,
              "The short line in front of a plane: longer means faster");
-  p.checkbox("ring_labels", "Distance on every ring", s.ring_labels,
-             "Small distance numbers on the inner rings, with the unit on the outer one. A number is left out where a plane label sits on it");
+  p.selectStart("ring_labels", "Distance on the rings");
+  p.option(0, "Outer ring only, with km or mi", s.ring_labels ? 1 : 0);
+  p.option(1, "Every ring, numbers only", s.ring_labels ? 1 : 0);
+  p.selectEnd();
   p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
   p.sectionEnd();
 
@@ -1004,7 +1006,7 @@ void handlePost() {
   s.climb_arrows = srv.hasArg("climb");
   s.sweep = srv.hasArg("sweep");
   s.track_lines = srv.hasArg("trackline");
-  s.ring_labels = srv.hasArg("ring_labels");
+  s.ring_labels = argLong(srv, "ring_labels", s.ring_labels ? 1 : 0) == 1;
   s.idle_stats = srv.hasArg("idle_stats");
   s.watch = srv.hasArg("watch");
   copyArg(srv, "watchlist", s.watchlist, sizeof(s.watchlist));
