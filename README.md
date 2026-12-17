@@ -93,7 +93,9 @@ There are no accounts, analytics or cloud. The settings page has no password, so
 ## 🔌 Wiring
 
 
-<p align="center"><img src="docs/img/wiring-s-2.png" width="480" alt="Model S wiring diagram"> <img src="docs/img/wiring-l-2.png" width="480" alt="Model L wiring diagram"></p>
+<img src="docs/img/wiring-s-2.png" width="380" alt="Model S wiring diagram" align="left"> <img src="docs/img/wiring-l-2.png" width="380" alt="Model L wiring diagram" align="left">
+
+<br clear="left">
 
 <details>
 <summary>Pin list</summary>
