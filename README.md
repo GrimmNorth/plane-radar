@@ -8,6 +8,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 | **L** | 2.1″ GC9B72, 360×360, dimmable | `esp32dev_l` | `PlaneRadar-L-Setup` | `plane-radar-l.local` |
 
 🌐 **Download page:** https://grimmnorth.github.io/plane-radar/
+
 📖 **Quick start guide** (for new users): https://grimmnorth.github.io/plane-radar/start.html
 
 ## ✈️ Features
