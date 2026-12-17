@@ -66,11 +66,16 @@ struct Settings {
   bool sweep = false;
   /** Line in front of each aircraft showing its heading and speed. */
   bool track_lines = true;
+  /** Distance written beside every ring, not just the outer one. */
+  bool ring_labels = false;
   /** Label only this many of the nearest aircraft. 0 = label all,
    *  kNoLabels = none (emergencies still get one). */
   uint8_t label_count = 4;
   /** Also draw runways of medium airports (needs the runway overlay on). */
   bool medium_airports = false;
+  /** Cycle the label: seconds each plane keeps the only label while it moves
+   *  from plane to plane, nearest first and round again. 0 = off. */
+  uint8_t auto_info = 0;
   /** Callsign and route only; the highlighted plane still gets the full label. */
   bool short_labels = true;
   /** Size of the text on the radar (labels, compass, runways), in percent. */
@@ -86,6 +91,9 @@ struct Settings {
   // --- Military and alerts ---
   bool mil = true;
   bool mil_flash = false;
+  /** Edge alert arc (military / watch / emergency): false = on-off flash,
+   *  true = slow gentle pulse. */
+  bool alert_pulse = false;
   /** Highlight squawk 7500/7600/7700 and declared emergencies. */
   bool emergency = true;
   /** Pulse the centre when an aircraft is within this many km. 0 = off. */

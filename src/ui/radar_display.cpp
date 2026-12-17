@@ -1159,6 +1159,7 @@ void checkAlerts(const services::adsb::Aircraft* planes, size_t n) {
  *  change part-way through: reading the clock per strip gave a ring that was
  *  on in some strips and off in others (a glitchy, sectioned flash). */
 bool s_edge_flash_on = false;
+uint8_t s_edge_level = 255;  // 0-255 brightness of the arc this frame
 
 void sampleEdgeFlash() {
   s_edge_flash_on = false;
@@ -1168,7 +1169,26 @@ void sampleEdgeFlash() {
     s_edge_flash_until_ms = 0;
     return;
   }
-  s_edge_flash_on = (now / 250UL) % 2UL == 0;  // ~2 Hz blink
+  if (radar::settings().alert_pulse) {
+    // Gentle pulse: fades between dim and full over about 2.4 s.
+    const float t = static_cast<float>(now % 2400UL) / 2400.0f;
+    const float f = 0.5f - 0.5f * cosf(t * 6.2831853f);  // 0..1
+    s_edge_level = static_cast<uint8_t>(30.0f + 225.0f * f);
+    s_edge_flash_on = true;
+  } else {
+    s_edge_level = 255;
+    s_edge_flash_on = (now / 250UL) % 2UL == 0;  // ~2 Hz blink
+  }
+}
+
+/** The arc colour at this frame's pulse brightness (black is the background). */
+uint16_t edgeColor() {
+  const uint16_t c = s_edge_flash_color;
+  const uint32_t k = s_edge_level;
+  const uint16_t r = static_cast<uint16_t>(((c >> 11) & 0x1F) * k / 255U);
+  const uint16_t g = static_cast<uint16_t>(((c >> 5) & 0x3F) * k / 255U);
+  const uint16_t b = static_cast<uint16_t>((c & 0x1F) * k / 255U);
+  return static_cast<uint16_t>((r << 11) | (g << 5) | b);
 }
 
 /** Blinking ring around the screen edge while an alert is active. */
@@ -1178,14 +1198,14 @@ void drawEdgeFlash() {
   const int r_in = r_out - radar::px(3);
   if (s_edge_flash_bearing < 0.0f) {  // direction unknown: whole ring
     s_draw->fillArc(radar::kCenterX, radar::kCenterY, r_in, r_out, 0.0f, 360.0f,
-                    s_edge_flash_color);
+                    edgeColor());
     return;
   }
   // Only the stretch of edge toward the plane (60 degrees wide).
   float a0 = s_edge_flash_bearing - 90.0f - 30.0f;  // fillArc: 0 = 3 o'clock
   if (a0 < 0.0f) a0 += 360.0f;
   s_draw->fillArc(radar::kCenterX, radar::kCenterY, r_in, r_out, a0, a0 + 60.0f,
-                  s_edge_flash_color);
+                  edgeColor());
 }
 
 // --- Trails: a few recent positions per aircraft, stored as lat/lon ---
@@ -1527,6 +1547,9 @@ bool s_idle_fade = false;      // idle clock showing: grid drawn dimmer so the t
 bool s_info_step = false;       // a tap asked for the next plane
 char s_info_hex[7] = "";        // the highlighted plane, by ICAO address
 int s_info_index = -1;          // its index in this frame's snapshot, or -1
+// Auto label cycling: one plane at a time carries its label, the rest none.
+char s_spot_hex[7] = "";           // the plane currently labelled, by ICAO address
+unsigned long s_spot_next_ms = 0;  // when to move on to the next plane
 int s_hold_hint = 0;  // button held: 0 none, -1 "let go: change range", -2 "let go: show IP", N = reset in N s
 
 bool looksLikeAirlineCallsign(const services::adsb::Aircraft& p) {
@@ -2863,6 +2886,28 @@ void drawAircraft() {
     }
   }
 
+  // Auto label cycling (Labels setting): every few seconds the label moves to
+  // the next plane, nearest first, and round again. Off while plane info is up.
+  int spot_item = -1;
+  if (opts.auto_info > 0 && !s_info_active && draw_count > 0) {
+    int cur = -1;  // the labelled plane's place in the item list
+    for (size_t d = 0; d < draw_count; ++d) {
+      if (strncmp(planes[items[d].index].hex, s_spot_hex, sizeof(s_spot_hex)) == 0) {
+        cur = static_cast<int>(d);
+        break;
+      }
+    }
+    const unsigned long now = millis();
+    if (s_first_pass && (cur < 0 || static_cast<long>(now - s_spot_next_ms) >= 0)) {
+      // Items are far-first, so the next one out is the one before.
+      cur = cur < 0 ? static_cast<int>(draw_count) - 1
+                    : (cur == 0 ? static_cast<int>(draw_count) - 1 : cur - 1);
+      memcpy(s_spot_hex, planes[items[cur].index].hex, sizeof(s_spot_hex));
+      s_spot_next_ms = now + static_cast<unsigned long>(opts.auto_info) * 1000UL;
+    }
+    spot_item = cur;
+  }
+
   // Held-button globe view: replaces the radar while the route is known.
   if (s_first_pass) s_globe_note = 0;
   if (s_info_active && s_globe_wanted && s_info_index >= 0) {
@@ -2957,7 +3002,10 @@ void drawAircraft() {
     if (dimmed(d)) continue;
     const size_t rank = k;  // 0 = nearest
     const bool emergency = planes[i].emergency && opts.emergency;
-    if (no_labels) {
+    if (spot_item >= 0) {
+      // Auto label cycling: only the plane it's on (and emergencies) get one.
+      if (static_cast<int>(d) != spot_item && !emergency) continue;
+    } else if (no_labels) {
       if (!emergency) continue;  // symbols only, but never hide an emergency
     } else {
       const bool alert =
@@ -3087,6 +3135,34 @@ void drawCenterDot(int cx, int cy) {
 /** Draw the compass letters on top of everything else. In plane info mode the
  *  card draws the side letters and hides the half it sits on, so only the
  *  letter on the radar half is drawn here. */
+int scaleLabelAnchorX(int cx, int outer_radius);
+
+/** Optional distance numbers on the three inner rings, just above the east
+ *  spoke and drawn after the aircraft tags so a tag always wins: a number a
+ *  tag sits on is left out. The outer ring keeps its own label (with unit). */
+void drawRingLabels() {
+  if (!radar::settings().ring_labels || s_idle_fade || s_globe_shown ||
+      s_info_active) {
+    return;
+  }
+  const int cx = radar::kCenterX;
+  const int cy = radar::kCenterY;
+  applyScaleStyle();
+  const int th = s_draw->fontHeight();
+  char text[12];
+  for (int i = 1; i < radar::kRingCount; ++i) {
+    radar::formatRingLabel(text, sizeof(text), i);
+    const int tw = s_draw->textWidth(text);
+    int x = scaleLabelAnchorX(cx, (radar::kGridOuterRadius * i) / radar::kRingCount);
+    int y = cy - th / 2 - radar::px(2);
+    radar::rotateScreenPoint(cx, cy, &x, &y);
+    if (placedOverlap({x - tw, y - th / 2, x, y + th / 2}) > 0) continue;
+    s_draw->setTextDatum(textdatum_t::middle_right);
+    s_draw->setTextColor(config::kUiDim, radar::kColorBackground);
+    s_draw->drawString(text, x, y);
+  }
+}
+
 void drawCardinalLabels() {
   if (s_globe_shown) return;  // the globe screen has no compass
   const int cx = radar::kCenterX;
@@ -3194,6 +3270,7 @@ void renderFrame() {
       drawAircraft();
       drawEdgeFlash();
       // N/E/S/W on top of the edge dots, left out where a tag sits on one.
+      drawRingLabels();
       drawCardinalLabels();
       drawMessage();
       if (s_hold_hint != 0) drawHoldHint();
@@ -3241,6 +3318,7 @@ void radarDisplayDraw() {
   drawStaticGrid(tft);
   drawAircraft();
   drawEdgeFlash();
+  drawRingLabels();
   drawCardinalLabels();
   tft.setTextDatum(textdatum_t::top_left);
 }
@@ -3264,6 +3342,10 @@ void radarInfoStart() {
 }
 
 void radarInfoNext() { s_info_step = true; }
+
+bool radarEdgeAlertPulsing() {
+  return s_edge_flash_until_ms != 0 && radar::settings().alert_pulse;
+}
 
 void radarInfoStop() {
   s_info_active = false;

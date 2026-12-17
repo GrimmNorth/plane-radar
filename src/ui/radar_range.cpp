@@ -139,6 +139,12 @@ void formatCurrentRing3Label(char* buf, size_t len) {
   formatRing3Label(buf, len, rangeCurrent().ring3_km, s_use_miles);
 }
 
+void formatRingLabel(char* buf, size_t len, int ring) {
+  float v = rangeCurrent().ring3_km * static_cast<float>(ring) / 4.0f;
+  if (s_use_miles) v /= kKmPerMile;
+  snprintf(buf, len, "%d", static_cast<int>(lroundf(v)));
+}
+
 void unitsReset() {
   s_use_miles = false;
   s_show_runways = true;

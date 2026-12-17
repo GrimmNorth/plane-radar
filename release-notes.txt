@@ -1,7 +1,4 @@
-v4.5.8
-- New look: black screen, thin rings, white compass letters, refreshed colours
-- Restyled setup, QR code and start-up screens, with the logo
-- Edge alerts are now an arc pointing at the plane: military lime, watchlist pink, emergency red
-- Smoother idle clock; option to hide each plane's heading line
-- Settings page hides options until what they depend on is on
-- "My place" in the busy airspace list
+v4.5.9
+- New "Cycle the label" setting: one plane at a time carries its label
+- Edge arc for military, watchlist and emergency can now gently pulse
+- Optional distance numbers on the inner rings

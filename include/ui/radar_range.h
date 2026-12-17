@@ -54,6 +54,10 @@ void saveRunwaysFromPortal(const char* checkbox_value);
 void setUseMiles(bool miles);
 void setShowRunways(bool show);
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles);
+
+/** Distance of ring 1..4 (4 = the outer ring) for the current range as a
+ *  whole number with no unit, e.g. "6" / "13". */
+void formatRingLabel(char* buf, size_t len, int ring);
 void formatCurrentRing3Label(char* buf, size_t len);
 /** Reset distance units to km (e.g. with WiFi credential wipe). */
 void unitsReset();

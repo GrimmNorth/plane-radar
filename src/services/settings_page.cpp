@@ -611,6 +611,14 @@ void handleGet() {
 
   // --- Labels ---
   p.sectionStart("Labels");
+  p.selectStart("auto_info", "Cycle the label");
+  p.option(0, "Off (label the planes below)", s.auto_info);
+  for (int sec : {3, 5, 8, 12}) {
+    char name[48];
+    snprintf(name, sizeof(name), "One plane at a time, %d s each", sec);
+    p.option(sec, name, s.auto_info);
+  }
+  p.selectEnd();
   p.selectStart("label_count", "Label");
   p.option(3, "Nearest 3 aircraft", s.label_count);
   p.option(4, "Nearest 4 aircraft", s.label_count);
@@ -706,6 +714,8 @@ void handleGet() {
              "Green up or orange down arrow next to the altitude");
   p.checkbox("trackline", "Heading line on each aircraft", s.track_lines,
              "The short line in front of a plane: longer means faster");
+  p.checkbox("ring_labels", "Distance on every ring", s.ring_labels,
+             "Small distance numbers on the inner rings, with the unit on the outer one. A number is left out where a plane label sits on it");
   p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
   p.sectionEnd();
 
@@ -735,6 +745,10 @@ void handleGet() {
   p.sectionStart("Alert extras");
   p.checkbox("mil_flash", "Flash when a new military aircraft appears",
              s.mil_flash, "A lime arc on the screen edge pointing toward it");
+  p.selectStart("alert_style", "Edge arc for military, watchlist and emergency");
+  p.option(0, "Flash (on and off)", s.alert_pulse ? 1 : 0);
+  p.option(1, "Gentle pulse (fades in and out)", s.alert_pulse ? 1 : 0);
+  p.selectEnd();
   p.selectStart("overhead", "&ldquo;Overhead&rdquo; pulse when an aircraft is within");
   p.option(0, "Off", s.overhead_km);
   p.option(1, "1 km", s.overhead_km);
@@ -781,7 +795,8 @@ void handleGet() {
            "return d.getElementById(k);}"
            "var R=[['idle_stats',function(){return on('clock');}],"
            "['medium_airports',function(){return on('runways');}],"
-           "['short_labels',function(){return v('label_count')!=N;}],"
+           "['short_labels',function(){return v('label_count')!=N||v('auto_info')!='0';}],"
+           "['label_count',function(){return v('auto_info')=='0';}],"
            "['watchlist',function(){return on('watch');}],"
            "['watch_hint',function(){return on('watch');}],"
            "['night_sun',function(){return on('night');}],"
@@ -951,10 +966,12 @@ void handlePost() {
   s.idle_clock = srv.hasArg("clock");
   s.mil = srv.hasArg("mil");
   s.mil_flash = srv.hasArg("mil_flash");
+  s.alert_pulse = argLong(srv, "alert_style", s.alert_pulse ? 1 : 0) == 1;
   s.emergency = srv.hasArg("emergency");
   s.overhead_km = static_cast<uint8_t>(argLong(srv, "overhead", s.overhead_km));
   s.routes = srv.hasArg("routes");
   s.label_count = static_cast<uint8_t>(argLong(srv, "label_count", s.label_count));
+  s.auto_info = static_cast<uint8_t>(argLong(srv, "auto_info", s.auto_info));
   s.short_labels = srv.hasArg("short_labels");
   s.text_scale = static_cast<uint8_t>(argLong(srv, "text_scale", s.text_scale));
   s.shift_x = static_cast<int8_t>(std::max(-20L, std::min(20L, argLong(srv, "shift_x", s.shift_x))));
@@ -987,6 +1004,7 @@ void handlePost() {
   s.climb_arrows = srv.hasArg("climb");
   s.sweep = srv.hasArg("sweep");
   s.track_lines = srv.hasArg("trackline");
+  s.ring_labels = srv.hasArg("ring_labels");
   s.idle_stats = srv.hasArg("idle_stats");
   s.watch = srv.hasArg("watch");
   copyArg(srv, "watchlist", s.watchlist, sizeof(s.watchlist));
@@ -1060,19 +1078,19 @@ void handleBackup() {
            ui::radar::useMiles() ? 1 : 0, b(ui::radar::showRunways()));
   p.printf("\"facing\":%u,\"max_alt\":%ld,\"alt_colours\":%s,\"trails\":%s,"
            "\"symbols\":%s,\"plane_style\":%u,\"focus\":%s,\"clock\":%s,\"idle_stats\":%s,"
-           "\"climb\":%s,\"sweep\":%s,\n",
+           "\"climb\":%s,\"sweep\":%s,\"ring_labels\":%s,\n",
            s.facing, static_cast<long>(s.max_alt_ft), b(s.alt_colours),
            b(s.trails), b(s.symbols), s.plane_style, b(s.focus), b(s.idle_clock),
-           b(s.idle_stats), b(s.climb_arrows), b(s.sweep));
+           b(s.idle_stats), b(s.climb_arrows), b(s.sweep), b(s.ring_labels));
   p.printf("\"shift_x\":%d,\"shift_y\":%d,\"rotate_deg\":%d,", s.shift_x,
            s.shift_y, s.rotate_deg);
-  p.printf("\"label_count\":%u,\"short_labels\":%s,\"text_scale\":%u,"
-           "\"medium_airports\":%s,\"routes\":%s,\n",
-           s.label_count, b(s.short_labels), s.text_scale,
+  p.printf("\"label_count\":%u,\"auto_info\":%u,\"short_labels\":%s,"
+           "\"text_scale\":%u,\"medium_airports\":%s,\"routes\":%s,\n",
+           s.label_count, s.auto_info, b(s.short_labels), s.text_scale,
            b(s.medium_airports), b(s.routes));
-  p.printf("\"mil\":%s,\"mil_flash\":%s,\"emergency\":%s,\"overhead\":%u,"
+  p.printf("\"mil\":%s,\"mil_flash\":%s,\"alert_pulse\":%s,\"emergency\":%s,\"overhead\":%u,"
            "\"watch\":%s,\"watchlist\":",
-           b(s.mil), b(s.mil_flash), b(s.emergency), s.overhead_km, b(s.watch));
+           b(s.mil), b(s.mil_flash), b(s.alert_pulse), b(s.emergency), s.overhead_km, b(s.watch));
   p.jsonString(s.watchlist);
   p.printf(",\n\"night\":%s,\"night_start\":%u,\"night_end\":%u,"
            "\"brightness\":%u,\"night_dim\":%u,\"night_sun\":%s,\"tz_custom\":",

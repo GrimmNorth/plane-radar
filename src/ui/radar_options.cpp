@@ -59,6 +59,7 @@ void sanitize(Settings& s) {
   if (s.alt_unit > 1) s.alt_unit = 0;
   if (s.speed_unit > 2) s.speed_unit = 0;
   if (s.label_count > 20 && s.label_count != kNoLabels) s.label_count = 4;
+  if (s.auto_info != 0 && (s.auto_info < 3 || s.auto_info > 60)) s.auto_info = 0;
   if (s.text_scale < 80 || s.text_scale > 130) s.text_scale = 100;
   if (s.shift_x < -kMaxShift || s.shift_x > kMaxShift) s.shift_x = 0;
   if (s.shift_y < -kMaxShift || s.shift_y > kMaxShift) s.shift_y = 0;
@@ -89,6 +90,7 @@ void optionsInit() {
     s.facing = p.getUChar("facing", s.facing);
     s.mil = p.getBool("mil", s.mil);
     s.mil_flash = p.getBool("milFlash", s.mil_flash);
+    s.alert_pulse = p.getBool("alertPulse", s.alert_pulse);
     s.routes = p.getBool("routes", s.routes);
 
     s.alt_colours = p.getBool("altCol", s.alt_colours);
@@ -108,6 +110,7 @@ void optionsInit() {
     s.climb_arrows = p.getBool("climb", s.climb_arrows);
     s.sweep = p.getBool("sweep", s.sweep);
     s.track_lines = p.getBool("trackLine", s.track_lines);
+    s.ring_labels = p.getBool("ringLbl", s.ring_labels);
     s.watch = p.getBool("watch", s.watch);
     readString(p, "watchlist", s.watchlist, sizeof(s.watchlist));
     s.messages = p.getBool("messages", s.messages);
@@ -115,6 +118,7 @@ void optionsInit() {
     s.backup_sources = p.getBool("backupSrc", s.backup_sources);
     s.nightly_restart = p.getBool("nightRst", s.nightly_restart);
     s.label_count = p.getUChar("labelN", s.label_count);
+    s.auto_info = p.getUChar("autoInfo", s.auto_info);
     s.short_labels = p.getBool("shortLbl", s.short_labels);
     s.text_scale = p.getUChar("textPct", s.text_scale);
     s.shift_x = p.getChar("shiftX", s.shift_x);
@@ -161,6 +165,7 @@ void saveSettings(const Settings& in) {
     p.putUChar("facing", s.facing);
     p.putBool("mil", s.mil);
     p.putBool("milFlash", s.mil_flash);
+    p.putBool("alertPulse", s.alert_pulse);
     p.putBool("routes", s.routes);
     p.putBool("altCol", s.alt_colours);
     p.putBool("trails", s.trails);
@@ -179,6 +184,7 @@ void saveSettings(const Settings& in) {
     p.putBool("climb", s.climb_arrows);
     p.putBool("sweep", s.sweep);
     p.putBool("trackLine", s.track_lines);
+    p.putBool("ringLbl", s.ring_labels);
     p.putBool("watch", s.watch);
     p.putString("watchlist", s.watchlist);
     p.putBool("messages", s.messages);
@@ -186,6 +192,7 @@ void saveSettings(const Settings& in) {
     p.putBool("backupSrc", s.backup_sources);
     p.putBool("nightRst", s.nightly_restart);
     p.putUChar("labelN", s.label_count);
+    p.putUChar("autoInfo", s.auto_info);
     p.putBool("shortLbl", s.short_labels);
     p.putUChar("textPct", s.text_scale);
     p.putChar("shiftX", s.shift_x);

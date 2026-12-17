@@ -429,7 +429,8 @@ void loop() {
     } else if (millis() - g_last_redraw_ms >=
                (ui::radarInfoGlobe()
                     ? config::kGlobeRedrawIntervalMs
-                    : (ui::radar::settings().sweep && !ui::radarInfoActive())
+                    : ((ui::radar::settings().sweep && !ui::radarInfoActive()) ||
+                       ui::radarEdgeAlertPulsing())
                           ? config::kRadarSweepRedrawIntervalMs
                           : config::kRadarRedrawIntervalMs)) {
       // Redraw at 4 Hz with dead-reckoned positions; the ADS-B fetch runs on

@@ -29,6 +29,9 @@ bool radarInfoActive();
 void radarInfoSetGlobe(bool on);
 bool radarInfoGlobe();
 
+/** An edge alert is up in gentle-pulse style (wants a smoother redraw rate). */
+bool radarEdgeAlertPulsing();
+
 /** Overlay while the button is held: 0 none, -1 "let go: plane info",
  *  N > 0 "reset in N" countdown. */
 void radarSetHoldHint(int hint);
