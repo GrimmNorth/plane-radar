@@ -13,16 +13,16 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 ## ✈️ Features
 
-- **Radar:** a black screen with thin dim rings (the outer one labelled with its distance, or optionally every ring with a number) and white compass letters; aircraft with optional heading lines, callsign and route labels that avoid each other, rim dots for aircraft just outside the rings, optional trails, altitude colours and type symbols (helicopter, light, heavy)
+- **Radar:** thin dim rings with a distance label, compass letters, and aircraft with optional heading lines, callsign and route labels that avoid each other, trails, altitude colours and type symbols
 - **Routes:** origin › destination from [adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback
 - **Alerts:** military (lime), watchlist (pink) and emergency squawk (7500/7600/7700, red) highlights, with an arc on the screen edge pointing toward the plane (flashing, or a gentle fade in and out if you prefer), and an "overhead" pulse
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
 - **Night mode:** between set hours or from sunset to sunrise; the S switches off, the L can dim
-- **Plane info:** tap the button to step through the planes on screen, nearest first, with the others dimmed: the flag of the country it's registered in, airline (with a small tail-fin colour chip for known airlines), route, altitude, climb rate, speed, heading, type, registration, squawk and distance; hold the button for a globe of its route, with airport flags and the distance left
-- **Cycle the label:** a Labels setting that takes the labels off every plane except one, and moves that one label from plane to plane (nearest first, every 3 to 12 seconds) so a busy sky stays readable; the plane shows the label style you have chosen
+- **Plane info:** tap the button to step through the planes, nearest first: flag, airline, route, altitude, speed, heading, type, registration, squawk and distance. Hold the button for a globe of the route with airport flags and the distance left
+- **Cycle the label:** shows one plane's label at a time, moving from plane to plane, so a busy sky stays readable
 - **Idle screen:** when no planes are in range, a clock and date (optionally the day's stats), with the rings faded behind it
 - **Units:** km or miles, feet or metres, knots, mph or km/h
-- **Settings page** in the browser (options that depend on another are shown only when it's ticked), a live view, a spotted log, daily stats and settings backup/restore; a quick-pick list of busy airspaces around the world (airports, plus a military base) to try the radar anywhere, a map to pick your own location, and an optional "my place" you can come back to after trying somewhere else (kept on the radar only, never sent anywhere; the name is deliberately not "home")
+- **Settings page** in the browser, with a live view, a spotted log, daily stats, settings backup and restore, a map to pick your location, and a quick-pick list of busy airspaces around the world to try the radar anywhere
 - **Looks after itself:** backup data feed ([adsb.lol](https://adsb.lol/)), a watchdog, an optional nightly restart, and signed updates from GitHub
 
 ## 🧰 What you need
@@ -39,7 +39,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
    esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.13-full.bin
    ```
 4. **Connect it.** The screen shows the hotspot name and `192.168.4.1`. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
-5. **Open the settings page.** After connecting, the screen shows a **QR code** that opens the settings page, with the radar's **IP address** under it as a backup, and keeps them there until you tap the button or a 3-minute countdown on the screen runs out (on later restarts it shows for about 10 seconds; hold the button for 3 to 10 seconds and let go to see it again any time). Open `http://<that IP>/radar`. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) work on some networks only, so use the IP address if they don't. It also appears in your router's device list.
+5. **Open the settings page.** Once connected, the screen shows a **QR code** for the settings page, with the radar's **IP address** under it as a backup. It stays up until you tap the button (or after 3 minutes). Open `http://<that IP>/radar`. To see the address again, hold the button for 3 to 10 seconds and let go. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) only work on some networks, so use the IP address if they don't. It's also in your router's device list.
 
 Later versions arrive over WiFi (see [Updates](#-updates)).
 
@@ -59,11 +59,12 @@ Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
 
 **External button (optional):** wire any momentary push button between **D13** and the **GND** pin next to it, on the header that also carries EN and VIN (the left-hand header when the USB socket is at the bottom; these are the 2nd and 3rd pins up from the USB end). It does exactly what BOOT does, so the radar can be used without reaching BOOT. Dupont jumpers are enough: no resistor and no soldering. Unlike BOOT, holding it while the power goes on is harmless.
 
+Stuck? The [quick start guide](https://grimmnorth.github.io/plane-radar/start.html) has a troubleshooting section.
+
 Everything else is on the **settings page**. Changes apply when you save; the extras are under **More settings**. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under Screen position (in More settings). **Backup → Download settings** saves everything to a file you can restore later, on either model.
 
 
 ## 🔄 Updates
-
 
 Once a day, or when you press **Check for updates**, the radar checks the project's [GitHub Pages site](https://grimmnorth.github.io/plane-radar/) for a newer version. By default it installs the new version by itself; you can change **Updates from GitHub** (under System) to show an **Install** button with a short "What's new" list instead (the start-up screen then says "Update available"), or to not check at all. Settings and WiFi are kept.
 
@@ -76,7 +77,6 @@ Every update is signed (ECDSA P-256). The radar installs only firmware whose sig
 </details>
 
 ## 🔒 Privacy and security
-
 
 The radar talks only to:
 
@@ -91,7 +91,6 @@ The radar talks only to:
 There are no accounts, analytics or cloud. The settings page has no password, so anyone on your WiFi can change settings and see your location. The page refuses requests from other websites and only answers to the radar's own IP and names. Browser firmware uploads are off by default.
 
 ## 🔌 Wiring
-
 
 <img src="docs/img/wiring-s-3.png" width="520" alt="Model S wiring diagram">
 
@@ -114,7 +113,6 @@ There are no accounts, analytics or cloud. The settings page has no password, so
 
 ## 🛠️ Building from source
 
-
 With [PlatformIO](https://platformio.org/):
 
 ```bash
@@ -123,8 +121,15 @@ pio run -e esp32dev_l -t upload   # L
 pio run -t merge -e esp32dev_s    # single flashable image: .pio/build/esp32dev_s/firmware-merged.bin
 ```
 
-Flashing the wrong model's build leaves the screen blank; flash the right one. The partition table has two app slots for updates; settings live in NVS and survive reflashing. Hardware settings are in `include/config.h`; the layout is drawn for 240×240 and scaled 1.5× for the L. Frames are drawn in 120-row strips (2 on the S, 3 on the L) to leave memory free for secure connections and the web server. `scripts/build_large_airports.py` regenerates the runway data. Every push to `main` is test-built on GitHub.
+Flashing the wrong model's build leaves the screen blank; flash the right one. The partition table has two app slots for updates; settings live in NVS and survive reflashing. Hardware settings are in `include/config.h`; the layout is drawn for 240×240 and scaled 1.5× for the L. Frames are drawn in strips (120 rows on the S, 90 on the L) to leave memory free for secure connections and the web server. `scripts/build_large_airports.py` regenerates the runway data. Every push to `main` is test-built on GitHub.
 
+
+## 🔀 Why this fork
+This started as a fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar). It differs in a few ways:
+- **Different hardware:** it targets the common **ESP32 DevKit V1** instead of the ESP32-C3 Super Mini, and supports two screens: the 1.28″ S and the larger 2.1″ L.
+- **One button runs everything:** the DevKit's BOOT button, or an optional external one, controls the whole radar: plane info, a route globe, range, and showing the IP address or resetting. No touchscreen or phone app needed. See [Using the radar](#-using-the-radar).
+- **Easier to set up:** flash from the browser, set up over WiFi from your phone, and get signed updates from GitHub.
+- **More to look at:** plane info cards with flags and airlines, a route globe, alerts for military, watchlist and emergency aircraft, and an idle clock.
 
 ## 🙏 Thanks
 - **[MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar)** (MIT), which this is forked from.
