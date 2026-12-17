@@ -45,7 +45,7 @@ Later versions arrive over WiFi (see [Updates](#-updates)).
 
 ## 👆 Using the radar
 
-| | BOOT button (GPIO 0) | |
+| What the screen shows | BOOT button (GPIO 0) | What it does |
 |---|---|---|
 | <img src="docs/img/radar.png" width="260" alt="Radar"> | **Normal view** | The radar, with you in the centre and the range label on the outer ring |
 | <img src="docs/img/plane-details.png" width="260" alt="Plane info"> | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
