@@ -45,22 +45,15 @@ Later versions arrive over WiFi (see [Updates](#-updates)).
 
 ## 👆 Using the radar
 
-<table align="center"><tr>
-<td align="center"><img src="docs/img/radar.svg" width="130" alt="Radar view"><br><sub>Radar</sub></td>
-<td align="center"><img src="docs/img/plane-details.svg" width="130" alt="Plane details"><br><sub>Tap: plane info</sub></td>
-<td align="center"><img src="docs/img/route-globe.svg" width="130" alt="Route globe"><br><sub>Hold: route globe</sub></td>
-<td align="center"><img src="docs/img/range.svg" width="130" alt="Range changed"><br><sub>Hold 1 s: range</sub></td>
-<td align="center"><img src="docs/img/night.svg" width="130" alt="Dimmed screen at night"><br><sub>Night: tap to wake</sub></td>
-</tr></table>
-
-| BOOT button (GPIO 0) | |
-|---|---|
-| **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
-| **Hold (in plane info)** | Shows a globe of the highlighted plane's route (airports, how far along it is, distance left) for as long as you hold; let go to go back to the card. Needs the route's airport positions, so it does nothing for planes without a known route |
-| **Tap at night** | Wake a switched-off screen for a minute |
-| **Hold about 1 s, let go** (0.8 to 3 s) | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi |
-| **Hold 3 to 10 s, let go** | Shows the radar's IP address again (tap to go back). Only from the radar view. The hold hint on screen says "Let go: show IP" |
-| **Hold 20 s** | Wipe WiFi and all settings, and restart into setup (a countdown shows for the last 10 s; let go to cancel). Only from the radar view: in plane info a long hold just keeps the globe up |
+| | BOOT button (GPIO 0) | |
+|---|---|---|
+| <img src="docs/img/radar.png" width="110" alt="Radar view"> | **Normal view** | The radar, with you in the centre and the range label on the outer ring |
+| <img src="docs/img/plane-details.png" width="110" alt="Plane info"> | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
+| <img src="docs/img/route-globe.png" width="110" alt="Route globe"> | **Hold (in plane info)** | Shows a globe of the highlighted plane's route (airports, how far along it is, distance left) for as long as you hold; let go to go back to the card. Needs the route's airport positions, so it does nothing for planes without a known route |
+| <img src="docs/img/night.png" width="110" alt="Dimmed screen"> | **Tap at night** | Wake a switched-off screen for a minute |
+| <img src="docs/img/range.png" width="110" alt="Range changed"> | **Hold about 1 s, let go** (0.8 to 3 s) | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi |
+|  | **Hold 3 to 10 s, let go** | Shows the radar's IP address again (tap to go back). Only from the radar view. The hold hint on screen says "Let go: show IP" |
+|  | **Hold 20 s** | Wipe WiFi and all settings, and restart into setup (a countdown shows for the last 10 s; let go to cancel). Only from the radar view: in plane info a long hold just keeps the globe up |
 
 Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
 
