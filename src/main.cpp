@@ -32,13 +32,34 @@ unsigned long g_last_redraw_ms = 0;
 constexpr uint32_t kFetchTaskStack = 12288;
 
 // After connecting at boot, the IP address stays on screen this long (a tap
-// dismisses it). After WiFi setup it waits for a tap, with a long limit so a
-// radar nobody is looking at still goes on to show planes.
+// dismisses it). After WiFi setup it waits for a tap, with a countdown, so a
+// radar with no button (or nobody looking) still goes on to show planes.
 constexpr unsigned long kIpScreenMs = 10000;
-constexpr unsigned long kIpScreenSetupMs = 600000;
+constexpr unsigned long kIpScreenSetupMs = 180000;
 // Shown again by a 3-10 s hold: waits for a tap, with a limit.
 constexpr unsigned long kIpScreenRecallMs = 60000;
 unsigned long g_ip_screen_until_ms = 0;
+// Countdown on the address screen: the deadline it was drawn for, and the
+// seconds last shown (so it redraws once a second, and not on other screens).
+unsigned long g_ip_countdown_until_ms = 0;
+int g_ip_countdown_shown = -1;
+
+/** Start a countdown on the address screen that was just drawn. */
+void startIpCountdown() {
+  g_ip_countdown_until_ms = g_ip_screen_until_ms;
+  g_ip_countdown_shown = -1;
+}
+
+void updateIpCountdown() {
+  if (g_ip_countdown_until_ms == 0 || g_ip_countdown_until_ms != g_ip_screen_until_ms) {
+    return;
+  }
+  const long left_ms = static_cast<long>(g_ip_screen_until_ms - millis());
+  const int secs = left_ms <= 0 ? 0 : static_cast<int>((left_ms + 999) / 1000);
+  if (secs == g_ip_countdown_shown) return;
+  g_ip_countdown_shown = secs;
+  statusScreenConnectedCountdown(secs);
+}
 // After the address screen: remind that the location isn't set yet (once per boot).
 constexpr unsigned long kLocationPromptMs = 20000;
 bool g_location_prompt_pending = false;
@@ -184,8 +205,9 @@ void handleBootButton() {
     // Held about 3-10 s and let go: show the address again.
     char ip[20];
     snprintf(ip, sizeof(ip), "%s", WiFi.localIP().toString().c_str());
-    statusScreenConnected(ip, true);
     g_ip_screen_until_ms = millis() + kIpScreenRecallMs;
+    statusScreenConnected(ip, true, static_cast<int>(kIpScreenRecallMs / 1000UL));
+    startIpCountdown();
     return;
   }
 
@@ -352,9 +374,11 @@ void setup() {
       char ip[20];
       snprintf(ip, sizeof(ip), "%s", WiFi.localIP().toString().c_str());
       const bool just_set_up = wifiPortalUsedThisBoot();
-      statusScreenConnected(ip, just_set_up);
       g_ip_screen_until_ms =
           millis() + (just_set_up ? kIpScreenSetupMs : kIpScreenMs);
+      statusScreenConnected(ip, just_set_up,
+                            just_set_up ? static_cast<int>(kIpScreenSetupMs / 1000UL) : -1);
+      if (just_set_up) startIpCountdown();
       g_location_prompt_pending = services::location::isFactoryDefault();
     }
   }
@@ -400,7 +424,8 @@ void loop() {
                              services::updater::State::kDownloading;
     if (!downloading) g_update_pct = -1;  // next download draws its screen again
     if (ipScreenShowing()) {
-      // Still showing the IP address screen.
+      // Still showing the IP address screen (with its countdown, if it has one).
+      updateIpCountdown();
     } else if (g_location_prompt_pending && !g_asleep) {
       g_location_prompt_pending = false;
       // Look again now: the location may have been set from the settings page

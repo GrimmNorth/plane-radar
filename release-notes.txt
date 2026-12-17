@@ -1,3 +1,3 @@
-v4.5.10
-- Distance on the rings: choose the outer ring only (as before) or a number in every ring
-- Ring numbers sit clear of the plane labels and the compass letters
+v4.5.11
+- WiFi setup screen now counts down (3 minutes), so a radar with no button still carries on
+- The "show address again" screen counts down from 1:00
