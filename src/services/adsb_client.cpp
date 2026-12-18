@@ -31,10 +31,13 @@ constexpr Source kSources[] = {
     {"adsb.lol", "https://api.adsb.lol/v2/point/", "/", "/"},
 };
 constexpr size_t kSourceCount = sizeof(kSources) / sizeof(kSources[0]);
-/** After this many failures in a row, try the next source. */
-constexpr int kFailuresBeforeSwitch = 2;
-/** Go back to the primary source after this long on a backup. */
-constexpr unsigned long kBackupHoldMs = 10UL * 60UL * 1000UL;
+/** After this many failures in a row, try the next source. One is enough: a
+ *  failed attempt can take 10 seconds or more, and the screen goes to the
+ *  clock if there is no fresh data for too long. */
+constexpr int kFailuresBeforeSwitch = 1;
+/** Go back to the primary source after this long on a backup (the backup is
+ *  often slower, so do not stay on it for long). */
+constexpr unsigned long kBackupHoldMs = 2UL * 60UL * 1000UL;
 
 size_t s_source = 0;
 int s_failures = 0;

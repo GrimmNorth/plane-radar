@@ -119,7 +119,7 @@ constexpr double kDefaultRadarLon = 4.9041;
 constexpr unsigned long kAdsbFetchIntervalMs = 5000;
 /** No successful fetch for this long (feed or network down): the radar shows
  *  an empty scope instead of planes dead-reckoned ever further from reality. */
-constexpr unsigned long kAdsbStaleAfterMs = 30000;
+constexpr unsigned long kAdsbStaleAfterMs = 60000;
 /** Redraw cadence; aircraft are dead-reckoned along their track/speed so motion
  *  is smooth. ~4 Hz = 250 ms (panel scanout caps at ~24 Hz; the full-frame
  *  recompose+present is the practical limit ~10-15 Hz). */
