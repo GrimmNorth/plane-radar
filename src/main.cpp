@@ -312,7 +312,9 @@ void adsbFetchTask(void*) {
         services::routes::lookupMissing(ESP.getMaxAllocHeap() < 34000 ? 1 : 4);
       }
       if (ok) {
-        services::stats::update();
+        // Not counted until the location is set: the planes near the default
+        // place are not the user's, and would sit in today's records.
+        if (!services::location::isFactoryDefault()) services::stats::update();
         services::updater::markHealthy();  // a fresh update proved itself
       }
       // How close the task has come to its stack limit (ESP-IDF reports

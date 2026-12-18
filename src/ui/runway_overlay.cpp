@@ -302,6 +302,10 @@ void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
   if (!radar::showRunways()) {
     return;
   }
+  // No runways for the default place: they would not be the user's.
+  if (services::location::isFactoryDefault()) {
+    return;
+  }
   displayFontEnsureLoaded(gfx);
   const float radius_km = radar::fetchRadiusKm();
   const bool medium = radar::settings().medium_airports;

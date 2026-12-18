@@ -1499,6 +1499,22 @@ void drawIdleClock() {
   s_draw->setTextDatum(textdatum_t::top_left);
 }
 
+// --- Location not set: shown in the middle instead of planes and the clock ---
+void drawLocationNotSet() {
+  initTagLabelMetrics();
+  applyTagStyle();
+  using radar::px;
+  const int cx = radar::kCenterX;
+  const int cy = radar::kCenterY;
+  const int lh = s_draw->fontHeight();
+  s_draw->setTextDatum(textdatum_t::top_center);
+  s_draw->setTextColor(config::kUiWarn);
+  s_draw->drawString("Location not set", cx, cy - lh - px(2));
+  s_draw->setTextColor(config::kUiDim);
+  s_draw->drawString("Set it on the settings page", cx, cy + px(2));
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
 // --- Radar sweep (cosmetic) ---
 void drawSweep() {
   constexpr float kDegToRad = 0.01745329252f;
@@ -2827,6 +2843,9 @@ void drawAircraft() {
     } else {
       s_stale_logged = false;
     }
+    // Location not set: the radar would be centred on the default place, so
+    // show no planes at all (and raise no alerts) until it is set.
+    if (services::location::isFactoryDefault()) n = 0;
     checkAlerts(planes, n);
     updateTrails(planes, n, base_ms);
   }
@@ -2887,8 +2906,12 @@ void drawAircraft() {
   }
 
   static bool s_clock_logged = false;
-  s_idle_fade = draw_count == 0 && opts.idle_clock && !s_info_active;
-  if (draw_count == 0 && opts.idle_clock && !s_info_active) {
+  const bool location_unset = services::location::isFactoryDefault();
+  s_idle_fade = !location_unset && draw_count == 0 && opts.idle_clock &&
+                !s_info_active;
+  if (location_unset) {
+    drawLocationNotSet();
+  } else if (draw_count == 0 && opts.idle_clock && !s_info_active) {
     // Say why, once per episode: no planes in the feed at all, or planes only
     // outside the current range ring (the screen shows the clock either way).
     if (!s_clock_logged) {
