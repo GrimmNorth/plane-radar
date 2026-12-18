@@ -70,6 +70,8 @@ struct Settings {
   bool ring_labels = false;
   /** A dot on the outer ring for each aircraft that is beyond the range. */
   bool edge_dots = true;
+  /** Colour scheme: index into config::kSchemes (0 = classic green). */
+  uint8_t scheme = 0;
   /** Label only this many of the nearest aircraft. 0 = label all,
    *  kNoLabels = none (emergencies still get one). */
   uint8_t label_count = 4;

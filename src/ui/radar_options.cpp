@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "config.h"
 #include "ui/radar_range.h"
 #include <strings.h>
 
@@ -61,6 +62,7 @@ void sanitize(Settings& s) {
   if (s.label_count > 20 && s.label_count != kNoLabels) s.label_count = 4;
   if (s.auto_info != 0 && (s.auto_info < 3 || s.auto_info > 60)) s.auto_info = 0;
   if (s.text_scale < 80 || s.text_scale > 130) s.text_scale = 100;
+  if (s.scheme >= config::kSchemeCount) s.scheme = 0;
   if (s.shift_x < -kMaxShift || s.shift_x > kMaxShift) s.shift_x = 0;
   if (s.shift_y < -kMaxShift || s.shift_y > kMaxShift) s.shift_y = 0;
   if (s.rotate_deg < -kMaxRotate || s.rotate_deg > kMaxRotate) s.rotate_deg = 0;
@@ -112,6 +114,7 @@ void optionsInit() {
     s.track_lines = p.getBool("trackLine", s.track_lines);
     s.ring_labels = p.getBool("ringLbl", s.ring_labels);
     s.edge_dots = p.getBool("edgeDots", s.edge_dots);
+    s.scheme = p.getUChar("scheme", s.scheme);
     s.watch = p.getBool("watch", s.watch);
     readString(p, "watchlist", s.watchlist, sizeof(s.watchlist));
     s.messages = p.getBool("messages", s.messages);
@@ -139,6 +142,7 @@ void optionsInit() {
   updateRotation(s_settings.rotate_deg);
   ++s_generation;
   unlock();
+  config::applyScheme(s.scheme);
 }
 
 const Settings& settings() { return s_settings; }
@@ -160,6 +164,7 @@ void saveSettings(const Settings& in) {
   updateRotation(s_settings.rotate_deg);
   ++s_generation;
   unlock();
+  config::applyScheme(s.scheme);
 
   withPrefs(false, [&s](Preferences& p) {
     p.putInt("maxAlt", s.max_alt_ft);
@@ -187,6 +192,7 @@ void saveSettings(const Settings& in) {
     p.putBool("trackLine", s.track_lines);
     p.putBool("ringLbl", s.ring_labels);
     p.putBool("edgeDots", s.edge_dots);
+    p.putUChar("scheme", s.scheme);
     p.putBool("watch", s.watch);
     p.putString("watchlist", s.watchlist);
     p.putBool("messages", s.messages);

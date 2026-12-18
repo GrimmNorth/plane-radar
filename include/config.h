@@ -143,15 +143,75 @@ constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
              ? static_cast<uint16_t>(((b & 0xF8) << 8) | ((g & 0xFC) << 3) | (r >> 3))
              : static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
+// Colour schemes. The UI colours below are chosen at run time (Settings page,
+// "Colour scheme"); the status screens and the radar both read them.
+struct Rgb {
+  uint8_t r, g, b;
+};
+struct UiScheme {
+  const char* name;
+  Rgb line;          // grid lines, edge ring on the status screens
+  Rgb text;          // main text
+  Rgb dim;           // supporting text
+  Rgb accent;        // titles, sweep
+  Rgb ring;          // outer ring, plane-view divider, route text
+  Rgb warn;          // warnings
+  Rgb tag_type;      // aircraft type in a label
+  Rgb tag_alt;       // altitude in a label
+  Rgb runway;        // runway outlines
+  Rgb runway_label;  // runway names
+  Rgb trail;         // flight trails
+  bool red_bands;    // altitude colours in reds (night scheme)
+};
+inline constexpr UiScheme kSchemes[] = {
+    {"Classic green", {22, 64, 90}, {230, 241, 248}, {138, 164, 184}, {50, 210, 106},
+     {43, 163, 95}, {255, 176, 32}, {255, 176, 32}, {90, 200, 255}, {42, 106, 138},
+     {110, 210, 230}, {70, 95, 120}, false},
+    {"Amber", {74, 52, 16}, {255, 233, 194}, {185, 139, 74}, {255, 176, 32},
+     {217, 138, 30}, {255, 122, 42}, {255, 176, 32}, {255, 233, 194}, {138, 90, 26},
+     {230, 176, 96}, {122, 90, 40}, false},
+    {"Ice blue", {20, 53, 79}, {230, 244, 255}, {143, 180, 208}, {90, 200, 255},
+     {60, 157, 214}, {255, 176, 32}, {255, 176, 32}, {90, 200, 255}, {42, 106, 138},
+     {110, 210, 230}, {70, 95, 120}, false},
+    {"High contrast", {90, 90, 90}, {255, 255, 255}, {200, 200, 200}, {255, 230, 0},
+     {255, 255, 255}, {255, 154, 0}, {255, 230, 0}, {255, 255, 255}, {138, 138, 138},
+     {255, 255, 255}, {154, 154, 154}, false},
+    {"Night red", {58, 13, 13}, {255, 179, 179}, {184, 96, 96}, {224, 64, 64},
+     {168, 32, 32}, {255, 128, 64}, {255, 128, 128}, {255, 179, 179}, {122, 32, 32},
+     {224, 128, 128}, {122, 48, 48}, true},
+};
+inline constexpr uint8_t kSchemeCount = sizeof(kSchemes) / sizeof(kSchemes[0]);
+
 // Black: the navy of the settings page looks near-black on this panel anyway.
-constexpr uint16_t kUiBg = rgb565(0, 0, 0);
-constexpr uint16_t kUiLine = rgb565(22, 64, 90);
-constexpr uint16_t kUiText = rgb565(230, 241, 248);
-constexpr uint16_t kUiDim = rgb565(138, 164, 184);
-constexpr uint16_t kUiAccent = rgb565(50, 210, 106);
-// Mid green used for the outer ring, the plane-view divider, globe ring and the route text.
-constexpr uint16_t kUiRing = rgb565(43, 163, 95);
-constexpr uint16_t kUiWarn = rgb565(255, 176, 32);
-constexpr uint16_t kUiCyan = rgb565(90, 200, 255);
+inline uint16_t kUiBg = rgb565(0, 0, 0);
+inline uint16_t kUiLine = rgb565(22, 64, 90);
+inline uint16_t kUiText = rgb565(230, 241, 248);
+inline uint16_t kUiDim = rgb565(138, 164, 184);
+inline uint16_t kUiAccent = rgb565(50, 210, 106);
+// Mid green (in the default scheme) for the outer ring, the plane-view divider,
+// globe ring and the route text.
+inline uint16_t kUiRing = rgb565(43, 163, 95);
+inline uint16_t kUiWarn = rgb565(255, 176, 32);
+inline uint16_t kUiCyan = rgb565(90, 200, 255);
+inline uint8_t gScheme = 0;
+
+inline const UiScheme& scheme() { return kSchemes[gScheme]; }
+
+/** Make scheme `i` the one in use (out of range = the first). */
+inline void applyScheme(uint8_t i) {
+  if (i >= kSchemeCount) i = 0;
+  if (i == gScheme && kUiLine == rgb565(kSchemes[i].line.r, kSchemes[i].line.g,
+                                        kSchemes[i].line.b)) {
+    return;  // already applied (this runs every frame)
+  }
+  gScheme = i;
+  const UiScheme& s = kSchemes[i];
+  kUiLine = rgb565(s.line.r, s.line.g, s.line.b);
+  kUiText = rgb565(s.text.r, s.text.g, s.text.b);
+  kUiDim = rgb565(s.dim.r, s.dim.g, s.dim.b);
+  kUiAccent = rgb565(s.accent.r, s.accent.g, s.accent.b);
+  kUiRing = rgb565(s.ring.r, s.ring.g, s.ring.b);
+  kUiWarn = rgb565(s.warn.r, s.warn.g, s.warn.b);
+}
 
 }  // namespace config

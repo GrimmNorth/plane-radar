@@ -351,7 +351,15 @@ uint16_t panelColor(uint8_t r, uint8_t g, uint8_t b) {
 
 uint16_t s_alt_colors[radar::kAltBandCount] = {};
 
+// Altitude colours for the night (red) scheme, low to high.
+constexpr uint8_t kRedAltBandRgb[radar::kAltBandCount][3] = {
+    {255, 110, 90}, {235, 80, 70}, {210, 60, 60},
+    {255, 150, 130}, {190, 90, 90}, {255, 190, 180},
+};
+
 void initPalette() {
+  config::applyScheme(radar::settings().scheme);  // cheap when nothing changed
+  const config::UiScheme& sc = config::scheme();
   radar::kColorBackground = config::kUiBg;
   radar::kColorGrid = config::kUiLine;
   radar::kColorLabel = config::kUiText;
@@ -365,27 +373,23 @@ void initPalette() {
         tft.color565(radar::kAircraftR, radar::kAircraftG, radar::kAircraftB);
   }
   radar::kColorTrackVector = config::kUiDim;  // same as the range label
-  radar::kColorTagType =
-      tft.color565(radar::kTagTypeR, radar::kTagTypeG, radar::kTagTypeB);
-  radar::kColorTagAltitude =
-      tft.color565(radar::kTagAltR, radar::kTagAltG, radar::kTagAltB);
-  radar::kColorRunway =
-      tft.color565(radar::kRunwayR, radar::kRunwayG, radar::kRunwayB);
-  radar::kColorRunwayLabel = tft.color565(radar::kRunwayLabelR, radar::kRunwayLabelG,
-                                          radar::kRunwayLabelB);
+  radar::kColorTagType = tft.color565(sc.tag_type.r, sc.tag_type.g, sc.tag_type.b);
+  radar::kColorTagAltitude = tft.color565(sc.tag_alt.r, sc.tag_alt.g, sc.tag_alt.b);
+  radar::kColorRunway = tft.color565(sc.runway.r, sc.runway.g, sc.runway.b);
+  radar::kColorRunwayLabel =
+      tft.color565(sc.runway_label.r, sc.runway_label.g, sc.runway_label.b);
   // Military is lime, watchlist pink, emergency red.
   radar::kColorMilitary = panelColor(180, 255, 60);
   radar::kColorRoute = config::kUiRing;
-  radar::kColorTrail = panelColor(radar::kTrailR, radar::kTrailG, radar::kTrailB);
+  radar::kColorTrail = panelColor(sc.trail.r, sc.trail.g, sc.trail.b);
   radar::kColorFocus = panelColor(radar::kFocusR, radar::kFocusG, radar::kFocusB);
   radar::kColorEmergency = panelColor(255, 64, 64);
   radar::kColorClock = config::kUiText;
   radar::kColorWatch = panelColor(255, 79, 216);
-  radar::kColorSweep = panelColor(50, 210, 106);
+  radar::kColorSweep = panelColor(sc.accent.r, sc.accent.g, sc.accent.b);
   for (int i = 0; i < radar::kAltBandCount; ++i) {
-    s_alt_colors[i] = panelColor(radar::kAltBandRgb[i][0],
-                                 radar::kAltBandRgb[i][1],
-                                 radar::kAltBandRgb[i][2]);
+    const uint8_t* rgb = sc.red_bands ? kRedAltBandRgb[i] : radar::kAltBandRgb[i];
+    s_alt_colors[i] = panelColor(rgb[0], rgb[1], rgb[2]);
   }
 }
 
