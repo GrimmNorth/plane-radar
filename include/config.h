@@ -149,8 +149,8 @@ constexpr uint16_t kUiLine = rgb565(22, 64, 90);
 constexpr uint16_t kUiText = rgb565(230, 241, 248);
 constexpr uint16_t kUiDim = rgb565(138, 164, 184);
 constexpr uint16_t kUiAccent = rgb565(50, 210, 106);
-// Thin dim green used for the outer ring, the plane-view divider and the globe ring.
-constexpr uint16_t kUiRing = rgb565(29, 122, 70);
+// Mid green used for the outer ring, the plane-view divider, globe ring and the route text.
+constexpr uint16_t kUiRing = rgb565(43, 163, 95);
 constexpr uint16_t kUiWarn = rgb565(255, 176, 32);
 constexpr uint16_t kUiCyan = rgb565(90, 200, 255);
 
