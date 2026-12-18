@@ -60,9 +60,16 @@ void drawEdgeRing() {
 }
 
 // Font helpers that scale text for this build's screen.
-void setSmooth(float size) {
+/** Draw at exactly `size` times the font's own size (1.0 = crisp). */
+void setSmoothExact(float size) {
   displayFontSetSmoothSize(tft, size * config::kUiScale / kVlwFontScale);
 }
+
+/** The smooth font only looks clean at its own size: scaled up or down it
+ *  comes out blocky or ragged. So every requested size draws at the font's own
+ *  size; lines tell the screens apart by colour. Use setSmoothExact() to shrink
+ *  a line that would not fit. */
+void setSmooth(float /*size*/) { setSmoothExact(1.0f); }
 void setBitmap(const lgfx::GFXfont* font) {
   displayFontSetBitmap(tft, font);
   tft.setTextSize(config::kUiScale);
@@ -111,6 +118,14 @@ void drawTextBlock(const TextLine* lines, size_t count, int dy = 0) {
     const int h =
         displayFontIsSmooth() ? lineHeightVlw(lines[i].vlw_size)
                               : lineHeightGfx(lines[i].gfx_font);
+    if (displayFontIsSmooth()) {
+      // Only a line too wide for the round screen is shrunk.
+      float size = 1.0f;
+      while (tft.textWidth(lines[i].text) > config::uiPx(200) && size > 0.7f) {
+        size -= 0.05f;
+        setSmoothExact(size);
+      }
+    }
     tft.drawString(lines[i].text, kCenterX, y + h / 2);
     y += h + kLineGap;
   }
@@ -349,10 +364,10 @@ void drawConnectedLine(bool wait_for_tap, int countdown_s, bool update_waiting =
   // shrink it if the line would not fit.
   if (displayFontIsSmooth()) {
     float size = 1.0f;
-    setSmooth(size);
+    setSmoothExact(size);
     while (tft.textWidth(line) > config::uiPx(kLineMaxW) && size > 0.6f) {
       size -= 0.05f;
-      setSmooth(size);
+      setSmoothExact(size);
     }
   } else {
     setBitmap(&kConnectingGfxDetail);
@@ -389,10 +404,10 @@ void statusScreenConnected(const char* ip, bool wait_for_tap, int countdown_s,
   const int max_w = config::uiPx(190);
   if (displayFontIsSmooth()) {
     float size = 1.0f;  // the font's own size is crisp; shrink only if needed
-    setSmooth(size);
+    setSmoothExact(size);
     while (tft.textWidth(ip) > max_w && size > 0.55f) {
       size -= 0.05f;
-      setSmooth(size);
+      setSmoothExact(size);
     }
   } else {
     setBitmap(&kPortalGfxEmphasis);
