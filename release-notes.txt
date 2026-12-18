@@ -1,4 +1,7 @@
-v4.5.14
-- WiFi setup asks only for the network; set your location on the settings page afterwards
-- Until a location is set, the radar says so instead of showing planes for the wrong place
-- Planes follow turns smoothly between updates
+v4.5.15
+- Five colour schemes: classic green, amber, ice blue, high contrast, night red (Display settings)
+- Up to five named saved places to switch between
+- Sharper text on the set-up and QR screens
+- Switches to the backup data feed sooner, so the clock appears less often
+- Option to hide the dots for planes beyond the range
+- Matching ring and divider thickness, brighter route text
