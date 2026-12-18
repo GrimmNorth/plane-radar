@@ -15,7 +15,6 @@
 #endif
 
 #include "config.h"
-#include "services/map_picker.h"
 #include "services/radar_location.h"
 #include "services/settings_page.h"
 #include "ui/radar_display.h"
@@ -92,60 +91,17 @@ void startLanWebPortal();
 void stopLanWebPortal();
 bool wifiLinkUp();
 
-constexpr int kCoordParamLen = 20;
-constexpr char kCoordInputAttrs[] =
-    " type=\"number\" step=\"0.000001\"";
-
-// Where the radar is centred: a short explanation, the two fields, and a map
-// to tap instead of typing (the map loads in your browser, so it needs the
-// phone or computer to have internet).
-WiFiManagerParameter s_param_loc_hint(
-    "<h3>Location</h3><p class='hint'>Where the radar is centred. Tap "
-    "<b>Pick on a map</b> and tap your spot, or type the coordinates. The "
-    "map needs internet: on the radar's own setup network, set it later "
-    "from Radar settings.</p>");
-WiFiManagerParameter s_param_lat("radar_lat", "Latitude", "0", kCoordParamLen,
-                                 kCoordInputAttrs);
-WiFiManagerParameter s_param_lon("radar_lon", "Longitude", "0", kCoordParamLen,
-                                 kCoordInputAttrs);
-WiFiManagerParameter s_param_map_btn(
-    "<br/><button type='button' class='ghost' id='mapbtn' "
-    "data-lat='#radar_lat' data-lon='#radar_lon'>Pick on a map</button>");
-WiFiManagerParameter s_param_map_tail(services::map_picker::kTail);
-
-void refreshPortalParamValues() {
-  char lat_buf[kCoordParamLen + 1];
-  char lon_buf[kCoordParamLen + 1];
-  snprintf(lat_buf, sizeof(lat_buf), "%.6f", services::location::lat());
-  snprintf(lon_buf, sizeof(lon_buf), "%.6f", services::location::lon());
-  s_param_lat.setValue(lat_buf, kCoordParamLen);
-  s_param_lon.setValue(lon_buf, kCoordParamLen);
-}
-
-void onPortalParamsSaved() {
-  if (!services::location::saveFromStrings(s_param_lat.getValue(),
-                                           s_param_lon.getValue())) {
-    Serial.println("Invalid lat/lon in portal — keeping previous location");
-  }
-  refreshPortalParamValues();
-}
-
-// Only the location sits on the WiFi page (needed on first setup); every
-// other option is on the radar settings page (/radar).
+// The WiFi page only asks for the network. The location is set afterwards on
+// the radar settings page (/radar): the radar shows a "Set your location"
+// screen with the address once it is online, and the map picker needs the
+// phone's internet, which it doesn't have while joined to the setup network.
 WiFiManagerParameter s_param_more(
-    "<p style='margin:14px 0 4px'>More options (range, display, alerts, "
-    "night mode, Home Assistant) are on the <a href='/radar'>radar settings "
-    "page</a>.</p>");
+    "<p style='margin:14px 0 4px'>Once it's connected, set your location and "
+    "the other options (range, display, alerts, night mode, Home Assistant) "
+    "on the radar settings page. The radar's screen shows how to get there.</p>");
 
 void attachPortalParams(WiFiManager& wm) {
-  refreshPortalParamValues();
-  wm.addParameter(&s_param_loc_hint);
-  wm.addParameter(&s_param_lat);
-  wm.addParameter(&s_param_lon);
-  wm.addParameter(&s_param_map_btn);
-  wm.addParameter(&s_param_map_tail);
   wm.addParameter(&s_param_more);
-  wm.setSaveParamsCallback(onPortalParamsSaved);
 }
 
 void markForceConfigPortal() {
@@ -303,7 +259,6 @@ void startLanWebPortal() {
       s_wm.getConfigPortalActive()) {
     return;
   }
-  refreshPortalParamValues();
   WiFi.mode(WIFI_STA);
   s_wm.setConfigPortalBlocking(false);
 #ifdef WM_MDNS

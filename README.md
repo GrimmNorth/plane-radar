@@ -38,8 +38,8 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
    ```bash
    esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.13-full.bin
    ```
-4. **Connect it.** The screen shows the hotspot name and `192.168.4.1`. Join the radar's setup hotspot on your phone, choose your WiFi, and enter your location (or press **Pick on a map**, once the radar is online).
-5. **Open the settings page.** Once connected, the screen shows a **QR code** for the settings page, with the radar's **IP address** under it as a backup. It stays up until you tap the button (or after 3 minutes). Open `http://<that IP>/radar`. To see the address again, hold the button for 3 to 10 seconds and let go. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) only work on some networks, so use the IP address if they don't. It's also in your router's device list.
+4. **Connect it.** The screen shows the hotspot name and `192.168.4.1`. Join the radar's setup hotspot on your phone and choose your WiFi.
+5. **Open the settings page.** Once connected, the screen shows a **QR code** for the settings page, with the radar's **IP address** under it as a backup. It stays up until you tap the button (or after 3 minutes). Open `http://<that IP>/radar` and set your location there: type it in, or press **Pick on a map**. To see the address again, hold the button for 3 to 10 seconds and let go. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) only work on some networks, so use the IP address if they don't. It's also in your router's device list.
 
 Later versions arrive over WiFi (see [Updates](#-updates)).
 
@@ -50,7 +50,7 @@ Later versions arrive over WiFi (see [Updates](#-updates)).
 | <img src="docs/img/radar.png" width="260" alt="Radar"> | **Normal view** | The radar, with you in the centre and the range label on the outer ring |
 | <img src="docs/img/plane-details.png" width="260" alt="Plane info"> | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
 | <img src="docs/img/route-globe.png" width="260" alt="Route globe"> | **Hold (in plane info)** | Shows a globe of the highlighted plane's route (airports, how far along it is, distance left) for as long as you hold; let go to go back to the card. Needs the route's airport positions, so it does nothing for planes without a known route |
-| <img src="docs/img/range.png" width="260" alt="Range"> | **Hold about 1 s, let go** (0.8 to 3 s) | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi |
+| <img src="docs/img/range.png" width="260" alt="Range"> | **Hold about 1 s, let go** (0.8 to 3 s) | Next range: 5 → 10 → 15 → 25 → 50 → 100 km, or 3 → 6 → 9 → 16 → 31 → 62 mi |
 | <img src="docs/img/night.png" width="260" alt="Night"> | **Tap at night** | Wake a switched-off screen for a minute |
 | <img src="docs/img/hold-5s.png" width="260" alt="5 seconds"> | **Hold 3 to 10 s, let go** | Shows the radar's IP address again (tap to go back). Only from the radar view. The hold hint on screen says "Let go: show IP" |
 | <img src="docs/img/hold-20s.png" width="260" alt="20 seconds"> | **Hold 20 s** | Wipe WiFi and all settings, and restart into setup (a countdown shows for the last 10 s; let go to cancel). Only from the radar view: in plane info a long hold just keeps the globe up |
@@ -86,7 +86,7 @@ The radar talks only to:
 | adsbdb, hexdb.io | Callsigns of nearby aircraft (if routes are on), and of the plane you pick in plane info |
 | GitHub Pages | A daily version check, and the download when updating (if updates are on) |
 | pool.ntp.org, time.google.com | Time requests |
-| cdnjs, OpenStreetMap | Only if you press **Pick on a map** (settings or WiFi setup page): your browser loads the map, not the radar |
+| cdnjs, OpenStreetMap | Only if you press **Pick on a map** (settings page): your browser loads the map, not the radar |
 
 There are no accounts, analytics or cloud. The settings page has no password, so anyone on your WiFi can change settings and see your location. The page refuses requests from other websites and only answers to the radar's own IP and names. Browser firmware uploads are off by default.
 

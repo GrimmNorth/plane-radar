@@ -1,5 +1,5 @@
 #pragma once
-// Shared by the settings page and the WiFi setup page: a "pick on a map"
+// Used by the settings page: a "pick on a map"
 // button for the latitude/longitude fields. Leaflet and the OpenStreetMap
 // tiles load in the visitor's browser, and only when the button is pressed.
 // The button carries the CSS selectors of the two inputs in data-lat/data-lon;
