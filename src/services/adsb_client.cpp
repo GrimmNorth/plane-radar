@@ -81,6 +81,39 @@ void publish(const Aircraft* src, size_t count) {
   }
 }
 
+// Turn rate per plane, from how its track changed since the last fetch (the
+// previous list is still in s_aircraft). Only this task writes that list, so
+// no lock is needed to read it here. A plane gets 0 (straight) unless it is
+// fast enough, was seen last time, and the change is a believable turn:
+// 3 deg/s is a standard-rate turn for an airliner, so more than 6 is noise.
+void estimateTurnRates(Aircraft* planes, size_t n) {
+  const unsigned long now_ms = millis();
+  for (size_t i = 0; i < n; ++i) {
+    Aircraft& a = planes[i];
+    a.turn_q = 0;
+    if (s_last_update_ms == 0 || a.on_ground || a.gs_knots < 40.0f) continue;
+    for (size_t k = 0; k < s_aircraft_count; ++k) {
+      const Aircraft& old = s_aircraft[k];
+      if (strncmp(old.hex, a.hex, sizeof(a.hex)) != 0) continue;
+      // Time between the two position fixes themselves.
+      const long dt_ms =
+          static_cast<long>(now_ms - s_last_update_ms) +
+          (static_cast<long>(old.pos_age_ms) - static_cast<long>(a.pos_age_ms));
+      if (dt_ms < 2000 || dt_ms > 12000 || old.on_ground) break;
+      float delta = fmodf(a.track_deg - old.track_deg + 540.0f, 360.0f) - 180.0f;
+      float rate = delta / (static_cast<float>(dt_ms) / 1000.0f);
+      if (fabsf(rate) > 6.0f) break;
+      if (old.turn_q != 0) {
+        // Blend with the last estimate so one noisy reading doesn't swing it.
+        rate = 0.7f * rate + 0.3f * static_cast<float>(old.turn_q) * kTurnStepDps;
+      }
+      if (fabsf(rate) < 0.4f) break;  // straight, or too small to matter
+      a.turn_q = static_cast<int8_t>(lroundf(rate / kTurnStepDps));
+      break;
+    }
+  }
+}
+
 void pollNetwork() {
   if (s_poll_fn != nullptr) {
     s_poll_fn();
@@ -608,6 +641,7 @@ bool fetchFrom(const Source& src, double center_lat, double center_lon,
     Aircraft& a = parsed[i];
     a.watched = ui::radar::watchlistMatches(a.type, a.callsign, a.reg, a.hex);
   }
+  estimateTurnRates(parsed, n);
   publish(parsed, n);
   Serial.printf("adsb: %u aircraft (%s, %lu ms) heap %u KB, block %u KB\n",
                 static_cast<unsigned>(n), src.name, millis() - started_ms,

@@ -43,7 +43,13 @@ struct Aircraft {
   bool rate_known;
   /** Matches the watchlist (worked out once per fetch, not every frame). */
   bool watched;
+  /** Turn rate in kTurnStepDps steps (+ = turning right), estimated from how
+   *  the track changed since the last fetch; 0 = flying straight or unknown. */
+  int8_t turn_q;
 };
+
+/** Size of one turn_q step, in degrees per second. */
+constexpr float kTurnStepDps = 0.25f;
 
 constexpr size_t kMaxAircraft = 64;
 

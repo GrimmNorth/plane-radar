@@ -405,11 +405,39 @@ void offsetKmFromCenter(float lat, float lon, float* dx_km, float* dy_km,
   *dist_km = sqrtf(east_km * east_km + north_km * north_km);
 }
 
+/** Longest stretch the turn estimate is trusted for (s): a fetch comes every
+ *  few seconds, and a turn seldom holds longer than that. */
+constexpr float kMaxTurnSeconds = 10.0f;
+/** Never turn the prediction by more than this (degrees). */
+constexpr float kMaxTurnDeg = 90.0f;
+
+/** Seconds since the fix was measured = time since fetch + the fix's own age. */
+float secondsSinceFix(const services::adsb::Aircraft& plane,
+                      unsigned long base_ms) {
+  return static_cast<float>((millis() - base_ms) + plane.pos_age_ms) / 1000.0f;
+}
+
+/** How far the plane has turned since its fix (degrees, + = right), assuming
+ *  it keeps turning at the rate seen between the last two fetches. */
+float predictedTurnDeg(const services::adsb::Aircraft& plane,
+                       unsigned long base_ms) {
+  if (plane.turn_q == 0 || base_ms == 0) return 0.0f;
+  const float rate = static_cast<float>(plane.turn_q) * services::adsb::kTurnStepDps;
+  float t = secondsSinceFix(plane, base_ms);
+  if (t > kMaxTurnSeconds) t = kMaxTurnSeconds;
+  float turned = rate * t;
+  if (turned > kMaxTurnDeg) turned = kMaxTurnDeg;
+  if (turned < -kMaxTurnDeg) turned = -kMaxTurnDeg;
+  return turned;
+}
+
 /**
  * Dead-reckon an aircraft's position from its last-fetched fix along its ground
- * track, so it moves smoothly between ADS-B updates. Uses the same flat
- * projection as offsetKmFromCenter() (111 km per degree, longitude scaled by
- * cos(latitude)), so it round-trips exactly.
+ * track, so it moves smoothly between ADS-B updates. A plane that was turning
+ * between the last two fetches keeps turning (an arc), then flies straight on
+ * its new heading if it has been a while. Uses the same flat projection as
+ * offsetKmFromCenter() (111 km per degree, longitude scaled by cos(latitude)),
+ * so it round-trips exactly.
  */
 void extrapolatedLatLon(const services::adsb::Aircraft& plane,
                         unsigned long base_ms, float* lat, float* lon) {
@@ -418,21 +446,36 @@ void extrapolatedLatLon(const services::adsb::Aircraft& plane,
   if (base_ms == 0 || plane.gs_knots <= 0.0f) {
     return;
   }
-  // Elapsed since the fix was measured = time since fetch + the fix's own age.
-  const unsigned long elapsed_ms = (millis() - base_ms) + plane.pos_age_ms;
-  const float elapsed_h = static_cast<float>(elapsed_ms) / 3600000.0f;
-  const float dist_km = plane.gs_knots * 1.852f * elapsed_h;  // knots -> km
-  if (dist_km <= 0.0f) {
+  const float elapsed_s = secondsSinceFix(plane, base_ms);
+  const float speed_kms = plane.gs_knots * 1.852f / 3600.0f;  // knots -> km/s
+  if (elapsed_s <= 0.0f) {
     return;
   }
   constexpr float kDegToRad = 0.01745329252f;
-  const float rad = plane.track_deg * kDegToRad;  // track: 0 = N, 90 = E
-  *lat = plane.lat + (dist_km * cosf(rad)) / kKmPerDeg;
+  const float rad0 = plane.track_deg * kDegToRad;  // track: 0 = N, 90 = E
+  float east_km = 0.0f;
+  float north_km = 0.0f;
+  float rad1 = rad0;
+  float straight_s = elapsed_s;
+  if (plane.turn_q != 0) {
+    // Constant speed and turn rate: the path is an arc. With w the turn rate
+    // in rad/s, east = (v/w)(cos a0 - cos a1), north = (v/w)(sin a1 - sin a0).
+    const float turned_deg = predictedTurnDeg(plane, base_ms);
+    const float rate_dps = static_cast<float>(plane.turn_q) * services::adsb::kTurnStepDps;
+    const float arc_s = turned_deg / rate_dps;  // time spent turning (s)
+    const float w = rate_dps * kDegToRad;
+    rad1 = rad0 + turned_deg * kDegToRad;
+    east_km = (speed_kms / w) * (cosf(rad0) - cosf(rad1));
+    north_km = (speed_kms / w) * (sinf(rad1) - sinf(rad0));
+    straight_s = elapsed_s - arc_s;
+  }
+  east_km += speed_kms * straight_s * sinf(rad1);
+  north_km += speed_kms * straight_s * cosf(rad1);
+  *lat = plane.lat + north_km / kKmPerDeg;
   // A degree of longitude is shorter away from the equator (cos(latitude)),
   // matching offsetKmFromCenter(); without it east-west motion ran slow and
   // planes jumped forward at each fetch.
-  *lon = plane.lon +
-         (dist_km * sinf(rad)) / (kKmPerDeg * services::location::cosLat());
+  *lon = plane.lon + east_km / (kKmPerDeg * services::location::cosLat());
 }
 
 float innerRingMaxKm() {
@@ -2958,7 +3001,9 @@ void drawAircraft() {
       if (!dimmed(d)) continue;
       const size_t i = items[d].index;
       drawAircraftSymbol(items[d].x, items[d].y,
-                         radar::screenHeadingDeg(planes[i].nose_deg), dim,
+                         radar::screenHeadingDeg(planes[i].nose_deg +
+                                                 predictedTurnDeg(planes[i], base_ms)),
+                         dim,
                          symbolFor(planes[i]));
     }
   }
@@ -2969,8 +3014,9 @@ void drawAircraft() {
     const size_t i = items[d].index;
     const int x = items[d].x;
     const int y = items[d].y;
-    const float nose = radar::screenHeadingDeg(planes[i].nose_deg);
-    const float track = radar::screenHeadingDeg(planes[i].track_deg);
+    const float turned = predictedTurnDeg(planes[i], base_ms);
+    const float nose = radar::screenHeadingDeg(planes[i].nose_deg + turned);
+    const float track = radar::screenHeadingDeg(planes[i].track_deg + turned);
     const SymbolKind kind = symbolFor(planes[i]);
     const bool emergency = planes[i].emergency && opts.emergency;
     if (opts.track_lines) {
