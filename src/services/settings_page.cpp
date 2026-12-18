@@ -610,6 +610,11 @@ void handleGet() {
   }
   p.selectEnd();
   p.raw("</div>");
+  p.selectStart("scheme", "Colour scheme");
+  for (int i = 0; i < config::kSchemeCount; ++i) {
+    p.option(i, config::kSchemes[i].name, s.scheme);
+  }
+  p.selectEnd();
   p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
   p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
              "Regional airports too, not just the big ones");
@@ -741,11 +746,6 @@ void handleGet() {
   p.selectStart("ring_labels", "Distance on the rings");
   p.option(0, "Outer ring only, with km or mi", s.ring_labels ? 1 : 0);
   p.option(1, "Every ring, numbers only", s.ring_labels ? 1 : 0);
-  p.selectEnd();
-  p.selectStart("scheme", "Colour scheme");
-  for (int i = 0; i < config::kSchemeCount; ++i) {
-    p.option(i, config::kSchemes[i].name, s.scheme);
-  }
   p.selectEnd();
   p.checkbox("edge_dots", "Dots for planes beyond the range", s.edge_dots,
              "A dot on the outer ring pointing at each plane that is out of range");
