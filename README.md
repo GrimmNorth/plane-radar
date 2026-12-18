@@ -22,7 +22,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 | Settings | A few options in the setup portal | Full settings page with a map picker |
 | Plane details | Radar view | Info cards, airlines, flags, route globe |
 | Alerts | None | Military, watchlist, emergency, overhead |
-| Extras | Runway overlay | Turn prediction, idle clock, daily records |
+| Extras | Runway overlay | Turn prediction, idle clock, daily records, colour schemes |
 
 The original column reflects the version this fork started from.
 
@@ -33,6 +33,7 @@ The original column reflects the version this fork started from.
 - **Alerts:** military <img src="docs/img/swatch-military.svg" width="12" height="12" alt="lime"> lime, watchlist <img src="docs/img/swatch-watchlist.svg" width="12" height="12" alt="pink"> pink and emergency squawk (7500/7600/7700) <img src="docs/img/swatch-emergency.svg" width="12" height="12" alt="red"> red highlights, with an arc on the screen edge pointing toward the plane (flashing, or a gentle fade in and out if you prefer), and an "overhead" pulse
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
 - **Night mode:** between set hours or from sunset to sunrise; the S switches off, the L can dim
+- **Colour schemes:** classic green, amber, ice blue, high contrast or night red, chosen on the settings page. They colour the rings, text, labels, runways and set-up screens; the alert colours stay the same
 - **Plane info:** tap the button to step through the planes, nearest first: flag, airline, route, altitude, speed, heading, type, registration, squawk and distance. Hold the button for a globe of the route with airport flags and the distance left
 - **Cycle the label:** shows one plane's label at a time, moving from plane to plane, so a busy sky stays readable
 - **Idle screen:** when no planes are in range, a clock and date (optionally the day's stats), with the rings faded behind it
