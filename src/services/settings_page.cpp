@@ -494,17 +494,24 @@ void handleGet() {
   p.raw(services::map_picker::kTail);
   const int tz = tzIndex(s.tz);
   // Quick-pick list: fills the fields above and the time zone below. Nothing
-  // is saved until Save. "My place" is the optional spot remembered with the
-  // tick box below.
+  // is saved until Save. Saved places are the spots kept with a
+  // name below.
   p.raw("<label class=field><span>Try a busy airspace (changes location and "
         "time zone)</span><select id=place><option value=''>Choose a place"
         "&hellip;</option>");
-  if (services::location::hasMyPlace()) {
-    const char* mtz = services::location::myTz();
-    p.printf("<option value=\"%.6f|%.6f|%d|%s\">My place</option>",
-             services::location::myLat(), services::location::myLon(),
-             tzIndex(mtz), mtz);
+  bool any_saved = false;
+  for (int i = 0; i < services::location::kMaxPlaces; ++i) {
+    if (!services::location::placeUsed(i)) continue;
+    if (!any_saved) {
+      p.raw("<optgroup label=\"Saved places\">");
+      any_saved = true;
+    }
+    const char* ptz = services::location::placeTz(i);
+    p.printf("<option value=\"%.6f|%.6f|%d|%s\">%s</option>",
+             services::location::placeLat(i), services::location::placeLon(i),
+             tzIndex(ptz), ptz, services::location::placeName(i));
   }
+  if (any_saved) p.raw("</optgroup>");
   const char* region = "";
   for (const Place& pl : kPlaces) {
     if (strcmp(pl.region, region) != 0) {
@@ -516,16 +523,21 @@ void handleGet() {
              pl.tz, pl.posix, pl.label);
   }
   p.raw("</optgroup></select></label>");
-  // "My place": the spot to come back to after trying a busy airspace. Kept
-  // on this radar only (it is never sent anywhere), and the name is left
-  // neutral on purpose rather than "home".
-  p.checkbox("myplace", "Remember this as my place",
-             !services::location::hasMyPlace() &&
-                 !services::location::isFactoryDefault(),
-             "Lets you come back to it from the list above. Kept on this radar "
-             "only; it isn't sent anywhere.");
-  if (services::location::hasMyPlace()) {
-    p.checkbox("forget_myplace", "Forget my place", false);
+  // Saved places: name this location and press Save to keep it. They live on
+  // this radar only (they are never sent anywhere). Pick one from the list
+  // above, then Save, to move the radar there.
+  p.input("place_name", "Save this location as a place (optional)", "text", "",
+          "maxlength=16 placeholder=\"e.g. Home\"");
+  p.raw("<p class=hint>Type a name and press Save. Up to 5 places, kept on "
+        "this radar only. Changing place starts today's counts and the spotted "
+        "log again.</p>");
+  for (int i = 0; i < services::location::kMaxPlaces; ++i) {
+    if (!services::location::placeUsed(i)) continue;
+    char fname[20];
+    snprintf(fname, sizeof(fname), "forget_place_%d", i);
+    char flabel[48];
+    snprintf(flabel, sizeof(flabel), "Forget %s", services::location::placeName(i));
+    p.checkbox(fname, flabel, false);
   }
   p.selectStart("tz_pick", "Time zone");
   for (int i = 0; i < kTzCount; ++i) {
@@ -541,8 +553,7 @@ void handleGet() {
         "d.getElementById('place').onchange=function(){var v=this.value;"
         "if(!v)return;var a=v.split('|');"
         "la.value=a[0];lo.value=a[1];tp.value=a[2];tc.value=a[3];"
-        "var m=d.querySelector('[name=myplace]'),o=this.options[this.selectedIndex].text;"
-        "if(m&&o!='My place')m.checked=false;};})();"
+        "};})();"
         "</script>");
   p.sectionEnd();
 
@@ -962,6 +973,7 @@ void handlePost() {
         Serial.println("settings: invalid lat/lon ignored");
       } else {
         services::adsb::refreshNow();  // show the new area without the wait
+        services::stats::resetForNewPlace();  // counts for the old place no longer fit
       }
     }
   }
@@ -1010,10 +1022,17 @@ void handlePost() {
   } else if (tz >= 0 && tz < kTzCount) {
     strncpy(s.tz, kTimeZones[tz].posix, sizeof(s.tz) - 1);
   }
-  if (srv.hasArg("forget_myplace")) {
-    services::location::forgetMyPlace();
-  } else if (srv.hasArg("myplace")) {
-    services::location::saveMyPlace(s.tz);
+  for (int i = 0; i < services::location::kMaxPlaces; ++i) {
+    char fname[20];
+    snprintf(fname, sizeof(fname), "forget_place_%d", i);
+    if (srv.hasArg(fname)) services::location::forgetPlace(i);
+  }
+  char place_name[services::location::kPlaceNameMax + 8] = "";
+  copyArg(srv, "place_name", place_name, sizeof(place_name));
+  if (place_name[0] != '\0' && !services::location::isFactoryDefault()) {
+    if (!services::location::savePlace(place_name, s.tz)) {
+      Serial.println("settings: place not saved (no name or no room)");
+    }
   }
 
   s.climb_arrows = srv.hasArg("climb");

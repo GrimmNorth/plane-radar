@@ -44,6 +44,10 @@ void update();
 
 DayStats today();
 
+/** Start today's counts and the spotted log again (the radar moved to another
+ *  place, so they would no longer mean anything). */
+void resetForNewPlace();
+
 /** Copy the spotted log, newest first. Returns the number copied. */
 size_t copyLog(LogEntry* out, size_t max_out);
 

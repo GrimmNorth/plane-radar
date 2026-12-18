@@ -1,6 +1,7 @@
 #include "services/radar_location.h"
 
 #include <cmath>
+#include <cstdio>
 
 #include <Preferences.h>
 #include <cstdlib>
@@ -16,13 +17,69 @@ constexpr char kPrefsNamespace[] = "radar";
 constexpr char kKeyLat[] = "lat";
 constexpr char kKeyLon[] = "lon";
 
+// Saved places: keys p<i>n (name), p<i>la, p<i>lo, p<i>tz.
+// The earlier single "my place" (mylat, mylon, mytz) becomes place 0.
 constexpr char kKeyMyLat[] = "mylat";
 constexpr char kKeyMyLon[] = "mylon";
 constexpr char kKeyMyTz[] = "mytz";
-bool s_has_my = false;
-double s_my_lat = 0.0;
-double s_my_lon = 0.0;
-char s_my_tz[48] = "";
+
+struct SavedPlace {
+  bool used = false;
+  char name[kPlaceNameMax + 1] = "";
+  double lat = 0.0;
+  double lon = 0.0;
+  char tz[48] = "";
+};
+SavedPlace s_places[kMaxPlaces];
+
+void placeKey(char* out, size_t len, int i, const char* suffix) {
+  snprintf(out, len, "p%d%s", i, suffix);
+}
+
+/** Keep letters, digits, spaces and a few marks; trim; at most 16 characters. */
+void cleanName(const char* in, char* out) {
+  size_t n = 0;
+  if (in != nullptr) {
+    for (; *in != '\0' && n < kPlaceNameMax; ++in) {
+      const char c = *in;
+      const bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+                      (c >= 'a' && c <= 'z') || c == ' ' || c == '-' ||
+                      c == '_' || c == '.' || c == '\'';
+      if (!ok) continue;
+      if (c == ' ' && n == 0) continue;  // no leading space
+      out[n++] = c;
+    }
+  }
+  while (n > 0 && out[n - 1] == ' ') --n;  // no trailing space
+  out[n] = '\0';
+}
+
+void writePlace(int i) {
+  Preferences prefs;
+  prefs.begin(kPrefsNamespace, false);
+  char k[8];
+  placeKey(k, sizeof(k), i, "n");
+  prefs.putString(k, s_places[i].name);
+  placeKey(k, sizeof(k), i, "la");
+  prefs.putDouble(k, s_places[i].lat);
+  placeKey(k, sizeof(k), i, "lo");
+  prefs.putDouble(k, s_places[i].lon);
+  placeKey(k, sizeof(k), i, "tz");
+  prefs.putString(k, s_places[i].tz);
+  prefs.end();
+}
+
+void removePlaceKeys(Preferences& prefs, int i) {
+  char k[8];
+  placeKey(k, sizeof(k), i, "n");
+  prefs.remove(k);
+  placeKey(k, sizeof(k), i, "la");
+  prefs.remove(k);
+  placeKey(k, sizeof(k), i, "lo");
+  prefs.remove(k);
+  placeKey(k, sizeof(k), i, "tz");
+  prefs.remove(k);
+}
 
 double s_lat = config::kDefaultRadarLat;
 double s_lon = config::kDefaultRadarLon;
@@ -67,48 +124,101 @@ void init() {
       s_lon = lon;
     }
   }
-  if (prefs.isKey(kKeyMyLat) && prefs.isKey(kKeyMyLon)) {
+  bool any = false;
+  for (int i = 0; i < kMaxPlaces; ++i) {
+    char k[8];
+    placeKey(k, sizeof(k), i, "la");
+    const bool has_la = prefs.isKey(k);
+    placeKey(k, sizeof(k), i, "lo");
+    if (!has_la || !prefs.isKey(k)) continue;
+    placeKey(k, sizeof(k), i, "la");
+    const double plat = prefs.getDouble(k, 0.0);
+    placeKey(k, sizeof(k), i, "lo");
+    const double plon = prefs.getDouble(k, 0.0);
+    if (!validLatLon(plat, plon)) continue;
+    SavedPlace& pl = s_places[i];
+    pl.used = true;
+    pl.lat = plat;
+    pl.lon = plon;
+    placeKey(k, sizeof(k), i, "n");
+    prefs.getString(k, pl.name, sizeof(pl.name));
+    placeKey(k, sizeof(k), i, "tz");
+    prefs.getString(k, pl.tz, sizeof(pl.tz));
+    any = true;
+  }
+  // The earlier single "my place" becomes the first saved place.
+  bool migrate = false;
+  if (!any && prefs.isKey(kKeyMyLat) && prefs.isKey(kKeyMyLon)) {
     const double mlat = prefs.getDouble(kKeyMyLat, 0.0);
     const double mlon = prefs.getDouble(kKeyMyLon, 0.0);
     if (validLatLon(mlat, mlon)) {
-      s_has_my = true;
-      s_my_lat = mlat;
-      s_my_lon = mlon;
-      prefs.getString(kKeyMyTz, s_my_tz, sizeof(s_my_tz));
+      SavedPlace& pl = s_places[0];
+      pl.used = true;
+      pl.lat = mlat;
+      pl.lon = mlon;
+      strncpy(pl.name, "My place", sizeof(pl.name) - 1);
+      prefs.getString(kKeyMyTz, pl.tz, sizeof(pl.tz));
+      migrate = true;
     }
   }
   prefs.end();
+  if (migrate) {
+    writePlace(0);
+    Preferences wp;
+    wp.begin(kPrefsNamespace, false);
+    wp.remove(kKeyMyLat);
+    wp.remove(kKeyMyLon);
+    wp.remove(kKeyMyTz);
+    wp.end();
+  }
 }
 
-bool hasMyPlace() { return s_has_my; }
-double myLat() { return s_my_lat; }
-double myLon() { return s_my_lon; }
-const char* myTz() { return s_my_tz; }
+bool placeUsed(int i) { return i >= 0 && i < kMaxPlaces && s_places[i].used; }
+const char* placeName(int i) { return placeUsed(i) ? s_places[i].name : ""; }
+double placeLat(int i) { return placeUsed(i) ? s_places[i].lat : 0.0; }
+double placeLon(int i) { return placeUsed(i) ? s_places[i].lon : 0.0; }
+const char* placeTz(int i) { return placeUsed(i) ? s_places[i].tz : ""; }
 
-void saveMyPlace(const char* tz_posix) {
-  Preferences prefs;
-  prefs.begin(kPrefsNamespace, false);
-  prefs.putDouble(kKeyMyLat, s_lat);
-  prefs.putDouble(kKeyMyLon, s_lon);
-  prefs.putString(kKeyMyTz, tz_posix != nullptr ? tz_posix : "");
-  prefs.end();
-  s_has_my = true;
-  s_my_lat = s_lat;
-  s_my_lon = s_lon;
-  strncpy(s_my_tz, tz_posix != nullptr ? tz_posix : "", sizeof(s_my_tz) - 1);
-  s_my_tz[sizeof(s_my_tz) - 1] = '\0';
-  Serial.println("My place saved");
+bool savePlace(const char* name, const char* tz_posix) {
+  char clean[kPlaceNameMax + 1];
+  cleanName(name, clean);
+  if (clean[0] == '\0') return false;
+  int slot = -1;
+  for (int i = 0; i < kMaxPlaces; ++i) {
+    if (s_places[i].used && strcmp(s_places[i].name, clean) == 0) {
+      slot = i;  // same name: replace it
+      break;
+    }
+  }
+  if (slot < 0) {
+    for (int i = 0; i < kMaxPlaces; ++i) {
+      if (!s_places[i].used) {
+        slot = i;
+        break;
+      }
+    }
+  }
+  if (slot < 0) return false;  // full
+  SavedPlace& pl = s_places[slot];
+  pl.used = true;
+  strncpy(pl.name, clean, sizeof(pl.name) - 1);
+  pl.name[sizeof(pl.name) - 1] = '\0';
+  pl.lat = s_lat;
+  pl.lon = s_lon;
+  strncpy(pl.tz, tz_posix != nullptr ? tz_posix : "", sizeof(pl.tz) - 1);
+  pl.tz[sizeof(pl.tz) - 1] = '\0';
+  writePlace(slot);
+  Serial.printf("Place saved: %s\n", pl.name);
+  return true;
 }
 
-void forgetMyPlace() {
+void forgetPlace(int i) {
+  if (!placeUsed(i)) return;
   Preferences prefs;
   prefs.begin(kPrefsNamespace, false);
-  prefs.remove(kKeyMyLat);
-  prefs.remove(kKeyMyLon);
-  prefs.remove(kKeyMyTz);
+  removePlaceKeys(prefs, i);
   prefs.end();
-  s_has_my = false;
-  s_my_tz[0] = '\0';
+  s_places[i] = SavedPlace();
 }
 
 bool isFactoryDefault() {
@@ -152,9 +262,11 @@ void clear() {
   prefs.remove(kKeyMyLat);
   prefs.remove(kKeyMyLon);
   prefs.remove(kKeyMyTz);
+  for (int i = 0; i < kMaxPlaces; ++i) {
+    removePlaceKeys(prefs, i);
+    s_places[i] = SavedPlace();
+  }
   prefs.end();
-  s_has_my = false;
-  s_my_tz[0] = '\0';
   s_lat = config::kDefaultRadarLat;
   s_lon = config::kDefaultRadarLon;
 }

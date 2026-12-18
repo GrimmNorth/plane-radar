@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 namespace services::location {
 
 /** Load saved lat/lon from NVS, or use config defaults. Call once before WiFi setup. */
@@ -9,15 +11,20 @@ void init();
 double lat();
 double lon();
 
-/** "My place": an optional second saved spot (kept on the radar only), so
- *  trying a busy airspace can be undone. Set it from the settings page. */
-bool hasMyPlace();
-double myLat();
-double myLon();
-const char* myTz();
-/** Remember the current location and this POSIX time zone as "my place". */
-void saveMyPlace(const char* tz_posix);
-void forgetMyPlace();
+/** Saved places: a handful of named spots (kept on the radar only), so trying
+ *  a busy airspace can be undone and a radar can be moved between places. */
+constexpr int kMaxPlaces = 5;
+constexpr size_t kPlaceNameMax = 16;
+bool placeUsed(int i);
+const char* placeName(int i);
+double placeLat(int i);
+double placeLon(int i);
+const char* placeTz(int i);
+/** Remember the current location and this POSIX time zone under a name. The
+ *  same name replaces its place. False if the name is empty or all slots are
+ *  taken by other names. */
+bool savePlace(const char* name, const char* tz_posix);
+void forgetPlace(int i);
 
 /** True while the location is still the factory default (nobody has set one). */
 bool isFactoryDefault();

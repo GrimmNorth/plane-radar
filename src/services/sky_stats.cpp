@@ -171,6 +171,13 @@ void init() {
   }
 }
 
+void resetForNewPlace() {
+  if (s_mutex == nullptr) return;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  resetAll();
+  xSemaphoreGive(s_mutex);
+}
+
 void update() {
   adsb::Aircraft* planes = adsb::fetchScratch();
   const size_t n = adsb::snapshotAircraft(planes, adsb::kMaxAircraft, nullptr);
