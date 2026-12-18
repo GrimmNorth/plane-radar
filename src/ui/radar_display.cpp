@@ -1727,8 +1727,8 @@ void drawInfoCard(const services::adsb::Aircraft* planes, unsigned long base_ms,
     s_draw->fillTriangle(x0, y0, x1, y1, x1 + dx, y1 + dy, radar::kColorBackground);
     s_draw->fillTriangle(x0, y0, x1 + dx, y1 + dy, x0 + dx, y0 + dy,
                          radar::kColorBackground);
-    s_draw->drawWideLine(x0, y0, x1, y1, radar::kGridStrokeHalfWidth * 0.5f,
-                         config::kUiRing);
+    s_draw->drawWideLine(x0, y0, x1, y1, std::max(0.5f, radar::px(1) / 2.0f),
+                         config::kUiRing);  // same weight as the rings
     drawSideLabels();
     drawScaleLabel(cx, cy, radar::kGridOuterRadius);
     drawCenterDot(cx, cy);
@@ -2613,7 +2613,8 @@ void paint() {
     }
     n += pts;
   }
-  drawSmoothRing(kCx, kCy, kWinR, radar::kGridStrokeHalfWidth * 0.5f, config::kUiRing);
+  drawSmoothRing(kCx, kCy, kWinR, std::max(0.5f, radar::px(1) / 2.0f),
+                 config::kUiRing);  // same weight as the rings
 
   // Route: dotted ahead of the plane, solid behind it.
   for (int i = 0; i < kRoutePts; ++i) {
