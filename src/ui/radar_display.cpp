@@ -375,7 +375,7 @@ void initPalette() {
                                           radar::kRunwayLabelB);
   // Military is lime, watchlist pink, emergency red.
   radar::kColorMilitary = panelColor(180, 255, 60);
-  radar::kColorRoute = config::kUiAccent;
+  radar::kColorRoute = config::kUiRing;
   radar::kColorTrail = panelColor(radar::kTrailR, radar::kTrailG, radar::kTrailB);
   radar::kColorFocus = panelColor(radar::kFocusR, radar::kFocusG, radar::kFocusB);
   radar::kColorEmergency = panelColor(255, 64, 64);
@@ -1492,7 +1492,7 @@ void drawIdleClock() {
       const int lh = s_draw->fontHeight();
       s_draw->setTextColor(config::kUiDim);
       s_draw->drawString(r.label, cx, y);
-      s_draw->setTextColor(config::kUiAccent);
+      s_draw->setTextColor(config::kUiRing);
       s_draw->drawString(rec_line, cx, y + lh + px(2));
     }
   }
@@ -2146,7 +2146,7 @@ void drawHoldHint() {
   s_draw->drawRoundRect(left, top, w + px(20), h, px(8),
                         s_hold_hint < 0 ? config::kUiLine : radar::kColorEmergency);
   s_draw->setTextDatum(textdatum_t::top_center);
-  s_draw->setTextColor(s_hold_hint < 0 ? config::kUiAccent : radar::kColorEmergency,
+  s_draw->setTextColor(s_hold_hint < 0 ? config::kUiRing : radar::kColorEmergency,
                        radar::kColorBackground);
   s_draw->drawString(l1, radar::kCenterX, top + px(6));
   s_draw->setTextColor(config::kUiDim, radar::kColorBackground);
