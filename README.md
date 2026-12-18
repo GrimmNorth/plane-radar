@@ -36,7 +36,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 2. **Flash it from your browser.** Plug the ESP32 into a computer, open the [download page](https://grimmnorth.github.io/plane-radar/) in Chrome or Edge, and press **Connect** on your model's card (S or L). Pick the USB port in the list (like `ttyUSB0` or `COM3`). If it says "Failed to initialize", hold the **BOOT** button on the board while you press Install, and close any other tabs or programs using the board.
 3. **Or flash it by hand.** Download the **full** image (`plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`) and write it at offset **0x0** with [esptool-js](https://espressif.github.io/esptool-js/), or:
    ```bash
-   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.13-full.bin
+   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.14-full.bin
    ```
 4. **Connect it.** The screen shows the hotspot name and `192.168.4.1`. Join the radar's setup hotspot on your phone and choose your WiFi.
 5. **Open the settings page.** Once connected, the screen shows a **QR code** for the settings page, with the radar's **IP address** under it as a backup. It stays up until you tap the button (or after 3 minutes). Open `http://<that IP>/radar` and set your location there: type it in, or press **Pick on a map**. To see the address again, hold the button for 3 to 10 seconds and let go. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) only work on some networks, so use the IP address if they don't. It's also in your router's device list.

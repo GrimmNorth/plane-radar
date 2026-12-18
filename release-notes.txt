@@ -1,5 +1,4 @@
-v4.5.13
-- More free memory on the L, so route lookups fail far less often
-- Settings page shows the lowest memory seen since start
-- New radars start with plane shapes, altitude colours, a gentle pulse and automatic updates
-- Empty watchlist with examples on the settings page
+v4.5.14
+- WiFi setup asks only for the network; set your location on the settings page afterwards
+- Until a location is set, the radar says so instead of showing planes for the wrong place
+- Planes follow turns smoothly between updates
