@@ -1,5 +1,7 @@
 <h1><img src="docs/logo/logo-readme.svg" width="40" height="45" align="absmiddle" alt=""> Plane Radar</h1>
 
+*A fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar) for the ESP32 DevKit V1, with a larger 2.1″ screen option.*
+
 A desk radar that shows the aircraft around you on a round screen, using live ADS-B data from [adsb.fi](https://adsb.fi/). Firmware for an **ESP32 DevKit V1** in two sizes. Flash it from your browser, join its setup WiFi, enter your location: no cloud account or app needed.
 
 | Model | Screen | Build | Setup hotspot | Name on your network |
@@ -7,9 +9,22 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 | **S** | 1.28″ GC9A01, 240×240 | `esp32dev_s` | `PlaneRadar-S-Setup` | `plane-radar-s.local` |
 | **L** | 2.1″ GC9B72, 360×360, dimmable | `esp32dev_l` | `PlaneRadar-L-Setup` | `plane-radar-l.local` |
 
-🌐 **Download page:** https://grimmnorth.github.io/plane-radar/
+⚡ **[Flash it from your browser](https://grimmnorth.github.io/plane-radar/)** · 📖 **[Quick start guide](https://grimmnorth.github.io/plane-radar/start.html)**
 
-📖 **Quick start guide** (for new users): https://grimmnorth.github.io/plane-radar/start.html
+## 🔀 This fork compared with the original
+
+| | Original | This fork |
+|---|---|---|
+| Board | ESP32-C3 Super Mini | ESP32 DevKit V1 |
+| Screens | 1.28″, 240×240 | 1.28″ S and 2.1″ L (360×360) |
+| Install | Build with PlatformIO | Flash from the browser |
+| Updates | Reflash by hand | Signed updates from GitHub |
+| Settings | A few options in the setup portal | Full settings page with a map picker |
+| Plane details | Radar view | Info cards, airlines, flags, route globe |
+| Alerts | None | Military, watchlist, emergency, overhead |
+| Extras | Runway overlay | Turn prediction, idle clock, daily records |
+
+The original column reflects the version this fork started from.
 
 ## ✈️ Features
 
@@ -123,13 +138,6 @@ pio run -t merge -e esp32dev_s    # single flashable image: .pio/build/esp32dev_
 
 Flashing the wrong model's build leaves the screen blank; flash the right one. The partition table has two app slots for updates; settings live in NVS and survive reflashing. Hardware settings are in `include/config.h`; the layout is drawn for 240×240 and scaled 1.5× for the L. Frames are drawn in strips (120 rows on the S, 90 on the L) to leave memory free for secure connections and the web server. `scripts/build_large_airports.py` regenerates the runway data. Every push to `main` is test-built on GitHub.
 
-
-## 🔀 Why this fork
-This started as a fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar). It differs in a few ways:
-- **Different hardware:** it targets the common **ESP32 DevKit V1** instead of the ESP32-C3 Super Mini, and supports two screens: the 1.28″ S and the larger 2.1″ L.
-- **One button runs everything:** the DevKit's BOOT button, or an optional external one, controls the whole radar: plane info, a route globe, range, and showing the IP address or resetting. No touchscreen or phone app needed. See [Using the radar](#-using-the-radar).
-- **Easier to set up:** flash from the browser, set up over WiFi from your phone, and get signed updates from GitHub.
-- **More to look at:** plane info cards with flags and airlines, a route globe, alerts for military, watchlist and emergency aircraft, and an idle clock.
 
 ## 🙏 Thanks
 - **[MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar)** (MIT), which this is forked from.
