@@ -330,16 +330,12 @@ namespace {
 void drawConnectedLine(bool wait_for_tap, int countdown_s, bool update_waiting = false) {
   const int y = config::uiPx(201);
   // Kept narrow so it never touches the ring round the edge of the screen.
-  tft.fillRect(kCenterX - config::uiPx(65), y - config::uiPx(10), config::uiPx(130),
-               config::uiPx(20), config::kUiBg);
+  constexpr int kLineMaxW = 140;
+  tft.fillRect(kCenterX - config::uiPx(kLineMaxW / 2 + 2), y - config::uiPx(11),
+               config::uiPx(kLineMaxW + 4), config::uiPx(22), config::kUiBg);
   tft.setTextColor(update_waiting && !wait_for_tap ? config::kUiAccent : config::kUiDim,
                    config::kUiBg);
   tft.setTextDatum(textdatum_t::middle_center);
-  if (displayFontIsSmooth()) {
-    setSmooth(0.7f);
-  } else {
-    setBitmap(&kConnectingGfxDetail);
-  }
   char line[40];
   if (!wait_for_tap) {
     snprintf(line, sizeof(line), update_waiting ? "Update available" : "Settings page");
@@ -348,6 +344,18 @@ void drawConnectedLine(bool wait_for_tap, int countdown_s, bool update_waiting =
              countdown_s % 60);
   } else {
     snprintf(line, sizeof(line), "Tap to continue");
+  }
+  // The font's own size is crisp; a scaled-down one comes out ragged, so only
+  // shrink it if the line would not fit.
+  if (displayFontIsSmooth()) {
+    float size = 1.0f;
+    setSmooth(size);
+    while (tft.textWidth(line) > config::uiPx(kLineMaxW) && size > 0.6f) {
+      size -= 0.05f;
+      setSmooth(size);
+    }
+  } else {
+    setBitmap(&kConnectingGfxDetail);
   }
   tft.drawString(line, kCenterX, y);
 }
@@ -380,7 +388,7 @@ void statusScreenConnected(const char* ip, bool wait_for_tap, int countdown_s,
   // The address, as large as fits the width left at that height of a round screen.
   const int max_w = config::uiPx(190);
   if (displayFontIsSmooth()) {
-    float size = 0.95f;
+    float size = 1.0f;  // the font's own size is crisp; shrink only if needed
     setSmooth(size);
     while (tft.textWidth(ip) > max_w && size > 0.55f) {
       size -= 0.05f;
