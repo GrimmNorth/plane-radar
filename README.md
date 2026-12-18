@@ -30,7 +30,7 @@ The original column reflects the version this fork started from.
 
 - **Radar:** thin dim rings with a distance label, compass letters, and aircraft with optional heading lines, callsign and route labels that avoid each other, trails, altitude colours and type symbols
 - **Routes:** origin › destination from [adsbdb](https://www.adsbdb.com/), with [hexdb.io](https://hexdb.io/) as a fallback
-- **Alerts:** military (lime), watchlist (pink) and emergency squawk (7500/7600/7700, red) highlights, with an arc on the screen edge pointing toward the plane (flashing, or a gentle fade in and out if you prefer), and an "overhead" pulse
+- **Alerts:** military <img src="docs/img/swatch-military.svg" width="12" height="12" alt="lime"> lime, watchlist <img src="docs/img/swatch-watchlist.svg" width="12" height="12" alt="pink"> pink and emergency squawk (7500/7600/7700) <img src="docs/img/swatch-emergency.svg" width="12" height="12" alt="red"> red highlights, with an arc on the screen edge pointing toward the plane (flashing, or a gentle fade in and out if you prefer), and an "overhead" pulse
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
 - **Night mode:** between set hours or from sunset to sunrise; the S switches off, the L can dim
 - **Plane info:** tap the button to step through the planes, nearest first: flag, airline, route, altitude, speed, heading, type, registration, squawk and distance. Hold the button for a globe of the route with airport flags and the distance left
