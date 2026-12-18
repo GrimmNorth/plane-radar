@@ -2902,8 +2902,10 @@ void drawAircraft() {
   }
 
   sortBeyondDotsFarFirst(dots, dot_count);
-  for (size_t d = 0; d < dot_count; ++d) {
-    drawBeyondRingDot(dots[d].x, dots[d].y, dots[d].color);
+  if (opts.edge_dots) {
+    for (size_t d = 0; d < dot_count; ++d) {
+      drawBeyondRingDot(dots[d].x, dots[d].y, dots[d].color);
+    }
   }
 
   static bool s_clock_logged = false;

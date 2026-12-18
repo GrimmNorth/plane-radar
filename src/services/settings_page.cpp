@@ -742,6 +742,8 @@ void handleGet() {
   p.option(0, "Outer ring only, with km or mi", s.ring_labels ? 1 : 0);
   p.option(1, "Every ring, numbers only", s.ring_labels ? 1 : 0);
   p.selectEnd();
+  p.checkbox("edge_dots", "Dots for planes beyond the range", s.edge_dots,
+             "A dot on the outer ring pointing at each plane that is out of range");
   p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
   p.sectionEnd();
 
@@ -1037,6 +1039,7 @@ void handlePost() {
 
   s.climb_arrows = srv.hasArg("climb");
   s.sweep = srv.hasArg("sweep");
+  s.edge_dots = srv.hasArg("edge_dots");
   s.track_lines = srv.hasArg("trackline");
   s.ring_labels = argLong(srv, "ring_labels", s.ring_labels ? 1 : 0) == 1;
   s.idle_stats = srv.hasArg("idle_stats");
@@ -1112,10 +1115,10 @@ void handleBackup() {
            ui::radar::useMiles() ? 1 : 0, b(ui::radar::showRunways()));
   p.printf("\"facing\":%u,\"max_alt\":%ld,\"alt_colours\":%s,\"trails\":%s,"
            "\"symbols\":%s,\"plane_style\":%u,\"focus\":%s,\"clock\":%s,\"idle_stats\":%s,"
-           "\"climb\":%s,\"sweep\":%s,\"ring_labels\":%s,\n",
+           "\"climb\":%s,\"sweep\":%s,\"ring_labels\":%s,\"edge_dots\":%s,\n",
            s.facing, static_cast<long>(s.max_alt_ft), b(s.alt_colours),
            b(s.trails), b(s.symbols), s.plane_style, b(s.focus), b(s.idle_clock),
-           b(s.idle_stats), b(s.climb_arrows), b(s.sweep), b(s.ring_labels));
+           b(s.idle_stats), b(s.climb_arrows), b(s.sweep), b(s.ring_labels), b(s.edge_dots));
   p.printf("\"shift_x\":%d,\"shift_y\":%d,\"rotate_deg\":%d,", s.shift_x,
            s.shift_y, s.rotate_deg);
   p.printf("\"label_count\":%u,\"auto_info\":%u,\"short_labels\":%s,"
