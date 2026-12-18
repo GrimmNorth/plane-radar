@@ -299,8 +299,7 @@ void refreshNearbyRunways(float radius_km, bool medium) {
 }  // namespace
 
 void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
-  if (!radar::showRunways() ||
-      radar::rangeCurrent().ring3_km > radar::kRunwayMaxRing3Km) {
+  if (!radar::showRunways()) {
     return;
   }
   displayFontEnsureLoaded(gfx);

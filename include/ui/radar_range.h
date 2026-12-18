@@ -13,8 +13,6 @@ namespace ui::radar {
  *  10 km  — default; neighborhood spotting
  *  15 km  — wider local area
  *  25 km  — metro / regional picture
- *  50 km  — wide regional view (runways hidden)
- * 100 km  — whole-region view (runways hidden)
  *
  * Outer radius (for aircraft math) is ring-3 distance ÷ 0.75.
  */
@@ -31,13 +29,7 @@ constexpr RangePreset kRangePresets[] = {
     {10.0f, 10.0f * kRing3ToOuterKm},
     {15.0f, 15.0f * kRing3ToOuterKm},
     {25.0f, 25.0f * kRing3ToOuterKm},
-    {50.0f, 50.0f * kRing3ToOuterKm},
-    {100.0f, 100.0f * kRing3ToOuterKm},
 };
-
-/** Beyond this ring-3 distance the runway overlay is skipped: runways would be
- *  a few pixels long, and hundreds of them would cost drawing time every frame. */
-constexpr float kRunwayMaxRing3Km = 25.0f;
 
 constexpr size_t kRangePresetCount =
     sizeof(kRangePresets) / sizeof(kRangePresets[0]);
