@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question, idea or show your build
+    url: https://github.com/GrimmNorth/plane-radar/discussions
+    about: Ask how to build, wire, flash or set up your radar, suggest a feature, or share a photo of yours.

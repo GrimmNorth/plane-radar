@@ -1,0 +1,36 @@
+name: Something is broken
+description: The radar does something it shouldn't, or stops doing something it should.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For questions about building or setting up, please use [Discussions](https://github.com/GrimmNorth/plane-radar/discussions) instead.
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Which screen do you have?
+      options:
+        - L (2.1 inch, 360x360)
+        - S (1.28 inch, 240x240)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      description: Shown in the Status box on the radar's settings page.
+      placeholder: v4.5.17
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead. A photo of the screen helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+      description: Anything you did just before it happened, such as a setting you changed or an update you started.

@@ -140,6 +140,9 @@ pio run -t merge -e esp32dev_s    # single flashable image: .pio/build/esp32dev_
 Flashing the wrong model's build leaves the screen blank; flash the right one. The partition table has two app slots for updates; settings live in NVS and survive reflashing. Hardware settings are in `include/config.h`; the layout is drawn for 240×240 and scaled 1.5× for the L. Frames are drawn in strips (120 rows on the S, 90 on the L) to leave memory free for secure connections and the web server. `scripts/build_large_airports.py` regenerates the runway data. Every push to `main` is test-built on GitHub.
 
 
+## 💬 Help and ideas
+Questions about building, wiring, flashing or setting up, feature ideas, and photos of your build all go in [Discussions](https://github.com/GrimmNorth/plane-radar/discussions). If something is actually broken, open an [issue](https://github.com/GrimmNorth/plane-radar/issues/new/choose) and say which screen you have (S or L) and the firmware version shown on the settings page.
+
 ## 🙏 Thanks
 - **[MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar)** (MIT), which this is forked from.
 - **[oldjiberjaber/ESP32-Plane-Radar](https://github.com/oldjiberjaber/ESP32-Plane-Radar)**, whose 360×360 screen support the L follows.
