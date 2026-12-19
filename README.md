@@ -124,6 +124,9 @@ There are no accounts, analytics or cloud. The settings page has no password, so
 | DC | GPIO 16 | GPIO 17 |
 | RST | GPIO 17 | GPIO 5 |
 | BL | 3V3 | GPIO 4 (dimmable) |
+| Button (optional) | GPIO 13 and GND | GPIO 13 and GND |
+
+The button is any momentary switch between GPIO 13 and GND, with no resistor needed. It works like the DevKit's BOOT button.
 
 </details>
 
