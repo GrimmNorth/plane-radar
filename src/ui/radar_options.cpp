@@ -67,6 +67,21 @@ void sanitize(Settings& s) {
   if (s.shift_y < -kMaxShift || s.shift_y > kMaxShift) s.shift_y = 0;
   if (s.rotate_deg < -kMaxRotate || s.rotate_deg > kMaxRotate) s.rotate_deg = 0;
   s.tz[sizeof(s.tz) - 1] = '\0';
+  // A POSIX time zone only needs letters, digits and a few marks. Anything
+  // else (quotes, angle brackets other than <>, spaces, pipes) is dropped so
+  // the value can never break the settings page.
+  {
+    size_t j = 0;
+    for (size_t i = 0; s.tz[i] != '\0'; ++i) {
+      const char c = s.tz[i];
+      const bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+                      (c >= 'a' && c <= 'z') || c == ',' || c == '.' ||
+                      c == ':' || c == '/' || c == '+' || c == '-' ||
+                      c == '<' || c == '>' || c == '_';
+      if (ok) s.tz[j++] = c;
+    }
+    s.tz[j] = '\0';
+  }
   s.watchlist[sizeof(s.watchlist) - 1] = '\0';
   if (s.tz[0] == '\0') strcpy(s.tz, "UTC0");
 }

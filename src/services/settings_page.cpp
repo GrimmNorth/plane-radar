@@ -31,6 +31,36 @@ namespace {
 WebServer* s_server = nullptr;
 
 bool refuseBadHost(WebServer& srv);  // defined below with the other checks
+bool otaOpen();                      // browser updates: on, and still within the window
+
+// Browser firmware upload (WiFiManager's /update) takes any firmware, signed
+// or not, so it only stays open for a short while after it is switched on.
+constexpr unsigned long kOtaWindowMs = 10UL * 60UL * 1000UL;
+unsigned long s_ota_opened_ms = 0;
+
+// Text for a place in an HTML page: the few characters that matter, escaped.
+void escapeHtml(const char* in, char* out, size_t len) {
+  size_t o = 0;
+  for (; in != nullptr && *in != '\0' && o + 7 < len; ++in) {
+    const char* rep = nullptr;
+    switch (*in) {
+      case '&': rep = "&amp;"; break;
+      case '<': rep = "&lt;"; break;
+      case '>': rep = "&gt;"; break;
+      case '"': rep = "&quot;"; break;
+      case '\'': rep = "&#39;"; break;
+      default: break;
+    }
+    if (rep != nullptr) {
+      const size_t l = strlen(rep);
+      memcpy(out + o, rep, l);
+      o += l;
+    } else {
+      out[o++] = *in;
+    }
+  }
+  out[o] = '\0';
+}
 
 // ---------------------------------------------------------------- output ---
 
@@ -401,6 +431,8 @@ void renderUpdateStatus(Page& p) {
 void renderStatus(Page& p) {
   p.sectionStart("Status");
   // Below ~30 KB in one piece, secure (HTTPS) connections start failing.
+  char ssid_esc[240];
+  escapeHtml(WiFi.SSID().c_str(), ssid_esc, sizeof(ssid_esc));
   const uint32_t block = ESP.getMaxAllocHeap();
   const bool tight = block < 30000;
   const unsigned long up_s = millis() / 1000UL;
@@ -420,7 +452,7 @@ void renderStatus(Page& p) {
       config::kFirmwareVersion,
       config::kBoardL ? "L (2.1&Prime;)" : "S (1.28&Prime;)",
       static_cast<unsigned>(services::adsb::aircraftCount()),
-      WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
+      ssid_esc, WiFi.localIP().toString().c_str(),
       static_cast<int>(WiFi.RSSI()), clock, services::adsb::activeSourceName(),
       up_s / 86400UL, (up_s / 3600UL) % 24UL, (up_s / 60UL) % 60UL,
       services::watchdog::lastRestartReason(),
@@ -472,6 +504,7 @@ void handleGet() {
   if (refuseBadHost(*s_server)) return;
   PageBusy busy;  // holds the download task off while this page is sent
   WebServer& srv = *s_server;
+  otaOpen();  // switches browser updates off if their time is up
   const ui::radar::Settings s = ui::radar::settingsCopy();
   Page p(srv);
   p.begin();
@@ -514,9 +547,13 @@ void handleGet() {
       any_saved = true;
     }
     const char* ptz = services::location::placeTz(i);
-    p.printf("<option value=\"%.6f|%.6f|%d|%s\">%s</option>",
+    p.printf("<option value=\"%.6f|%.6f|%d|",
              services::location::placeLat(i), services::location::placeLon(i),
-             tzIndex(ptz), ptz, services::location::placeName(i));
+             tzIndex(ptz));
+    p.text(ptz);
+    p.raw("\">");
+    p.text(services::location::placeName(i));
+    p.raw("</option>");
   }
   if (any_saved) p.raw("</optgroup>");
   const char* region = "";
@@ -824,8 +861,8 @@ void handleGet() {
         "doesn't work rolls back by itself.</p>");
   p.checkbox("ota", "Allow firmware updates from the browser", s.ota,
              "Upload <code>firmware.bin</code> on the <a href=/update>update "
-             "page</a> instead of plugging in USB. Leave off unless updating: "
-             "anyone on your WiFi could use it");
+             "page</a> instead of plugging in USB. Switches itself off after "
+             "10 minutes. Anyone on your WiFi could use it while it is on");
   p.checkbox("messages", "Show messages on the screen", s.messages,
              "Sent with <code>/radar/message?text=Hello</code>");
   p.checkbox("nightly_restart", "Restart every night", s.nightly_restart,
@@ -1096,7 +1133,10 @@ void handlePost() {
   copyArg(srv, "watchlist", s.watchlist, sizeof(s.watchlist));
   s.messages = srv.hasArg("messages");
   s.backup_sources = srv.hasArg("backup_sources");
+  otaOpen();  // normalise first: an expired window counts as off
+  const bool ota_was_on = ui::radar::settings().ota;
   s.ota = srv.hasArg("ota");
+  if (s.ota && !ota_was_on) s_ota_opened_ms = millis();
   s.nightly_restart = srv.hasArg("nightly_restart");
   s.restart_hour = static_cast<uint8_t>(argLong(srv, "restart_hour", s.restart_hour));
   s.updates = static_cast<uint8_t>(argLong(srv, "updates", s.updates));
@@ -1396,7 +1436,7 @@ void handleMessage() {
 class OtaGuard : public RequestHandler {
  public:
   bool canHandle(HTTPMethod, String uri) override {
-    return !ui::radar::settings().ota && (uri == "/update" || uri == "/u");
+    return !otaOpen() && (uri == "/update" || uri == "/u");
   }
   bool canUpload(String) override { return false; }
   bool handle(WebServer& server, HTTPMethod, String) override {
@@ -1427,10 +1467,26 @@ class PortalGuard : public RequestHandler {
   }
 };
 
+bool otaOpen() {
+  if (!ui::radar::settings().ota) return false;
+  if (millis() - s_ota_opened_ms < kOtaWindowMs) return true;
+  ui::radar::Settings s = ui::radar::settingsCopy();
+  s.ota = false;
+  ui::radar::saveSettings(s);
+  Serial.println("Settings: browser updates switched off (time was up)");
+  return false;
+}
+
 }  // namespace
 
 void registerRoutes(WebServer& server) {
   s_server = &server;
+  // The window never survives a restart: start closed.
+  if (ui::radar::settings().ota) {
+    ui::radar::Settings s = ui::radar::settingsCopy();
+    s.ota = false;
+    ui::radar::saveSettings(s);
+  }
   static const char* kHeaders[] = {"Origin", "Referer"};
   server.collectHeaders(kHeaders, 2);  // for refuseCrossSite
   server.on("/radar", HTTP_GET, handleGet);
