@@ -211,7 +211,7 @@ constexpr char kHead[] = R"HTML(<!DOCTYPE html><html><head>
 :root{--bg:#04101c;--card:#0b1d2e;--line:#16405a;--fg:#e6f1f8;--dim:#8aa4b8;--acc:#32d26a;--warn:#ffb020}
 .warn{color:var(--warn);font-weight:600}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:560px;margin:auto;padding:16px 14px 90px}
+main{max-width:560px;margin:auto;padding:16px 14px 120px}
 header{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
 .scope{width:44px;height:44px;border-radius:50%;border:2px solid var(--acc);position:relative;flex:none;background:radial-gradient(circle,#0f3 0 2px,transparent 3px)}
 .scope:after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(50,210,106,.55),transparent 25%);animation:spin 3s linear infinite}
@@ -237,8 +237,9 @@ input[type=text],input[type=number],input[type=password],select{width:100%;paddi
 button,.btn{flex:1;padding:13px;border:0;border-radius:11px;background:var(--acc);color:#002810;font-weight:700;font-size:16px;text-align:center;text-decoration:none;cursor:pointer}
 .ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:500}
 .ok{background:rgba(50,210,106,.15);border:1px solid var(--acc);border-radius:11px;padding:10px 12px;margin:10px 0}
-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}dt{color:var(--dim)}dd{margin:0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}dl+dl{margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}dl+.hint{margin-top:12px}.hint+form,dl+form{margin-top:12px}form+form{margin-top:8px}dt{color:var(--dim)}dd{margin:0}
 a{color:var(--acc)}code{color:var(--fg)}
+.sub{margin:10px 0 2px;border-top:1px solid rgba(255,255,255,.06);padding-top:6px}.sub>summary{cursor:pointer;padding:8px 0;color:var(--acc);font-weight:600}
 .more>summary{cursor:pointer;padding:12px 14px;margin:12px 0;border:1px dashed var(--line);border-radius:14px;color:var(--acc);font-weight:600}
 .bar2{display:flex;gap:10px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 4px;border-top:1px solid rgba(255,255,255,.06)}
@@ -415,8 +416,7 @@ void renderStatus(Page& p) {
       "<dt>Time</dt><dd>%s</dd><dt>Data feed</dt><dd>%s</dd>"
       "<dt>Up</dt><dd>%lud %luh %lum</dd>"
       "<dt>Last restart</dt><dd>%s</dd>"
-      "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd>"
-      "<dt>Task stack</dt><dd>%.1f KB spare (lowest)</dd>",
+      "<dt>Memory</dt><dd%s>%u KB free, largest block %u KB%s</dd>",
       config::kFirmwareVersion,
       config::kBoardL ? "L (2.1&Prime;)" : "S (1.28&Prime;)",
       static_cast<unsigned>(services::adsb::aircraftCount()),
@@ -427,8 +427,9 @@ void renderStatus(Page& p) {
       tight ? " class=warn" : "",
       static_cast<unsigned>(ESP.getFreeHeap() / 1024U),
       static_cast<unsigned>(block / 1024U),
-      tight ? " &middot; tight" : "",
-      services::watchdog::fetchStackSpare() / 1024.0);
+      tight ? " &middot; tight" : "");
+  p.printf("<dt>Task stack</dt><dd>%.1f KB spare (lowest)</dd>",
+           services::watchdog::fetchStackSpare() / 1024.0);
   p.printf("<dt>Memory low point</dt><dd>%u KB free, smallest block %u KB "
            "(since start)</dd></dl>",
            static_cast<unsigned>(services::watchdog::lowestFreeHeap() / 1024U),
@@ -574,7 +575,7 @@ void handleGet() {
   p.sectionStart("Range &amp; units");
   p.raw("<div class=grid>");
   const bool miles = ui::radar::useMiles();
-  p.selectStart("range", "Range (3rd ring)");
+  p.selectStart("range", "Range (distance to the 3rd ring)");
   for (size_t i = 0; i < ui::radar::kRangePresetCount; ++i) {
     char label[12];
     ui::radar::formatRing3Label(label, sizeof(label),
@@ -595,20 +596,6 @@ void handleGet() {
   p.option(1, "mph", s.speed_unit);
   p.option(2, "km/h", s.speed_unit);
   p.selectEnd();
-  p.raw("</div>");
-  p.raw("<p class=hint>On the radar: tap the button for plane info (tap again "
-        "for the next plane); hold it for a second to change the range.</p>");
-  p.sectionEnd();
-
-  // --- Display ---
-  p.sectionStart("Display", "What is drawn on the radar and how it looks.");
-  p.raw("<div class=grid>");
-  p.selectStart("facing", "Top of the screen faces");
-  p.option(0, "North", s.facing);
-  p.option(1, "East", s.facing);
-  p.option(2, "South", s.facing);
-  p.option(3, "West", s.facing);
-  p.selectEnd();
   p.selectStart("max_alt", "Hide aircraft above");
   p.option(0, "No limit", s.max_alt_ft);
   {
@@ -621,6 +608,24 @@ void handleGet() {
       p.option(a.ft, s.alt_unit == 1 ? a.metres : a.feet, s.max_alt_ft);
     }
   }
+  p.selectEnd();
+  p.raw("</div>");
+  p.raw("<p class=hint>You can also change the range on the radar: hold the "
+        "button for a second.</p>");
+  p.sectionEnd();
+
+  // --- Look ---
+  p.sectionStart("Look", "How the radar is drawn.");
+  p.raw("<div class=grid>");
+  p.selectStart("facing", "Top of the screen faces");
+  p.option(0, "North", s.facing);
+  p.option(1, "East", s.facing);
+  p.option(2, "South", s.facing);
+  p.option(3, "West", s.facing);
+  p.selectEnd();
+  p.selectStart("plane_style", "Aircraft style");
+  p.option(0, "Arrows", s.plane_style);
+  p.option(1, "Planes", s.plane_style);
   p.selectEnd();
   p.raw("</div>");
   // Colour scheme: a list with colour chips, so the choice can be seen.
@@ -636,29 +641,47 @@ void handleGet() {
     p.raw("</span></label>");
   }
   p.raw("</div></div>");
-  p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
-  p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
-             "Regional airports too, not just the big ones");
   p.checkbox("alt_colours", "Colour by altitude", s.alt_colours,
              "Orange low &rarr; amber &rarr; yellow &rarr; green &rarr; cyan "
              "&rarr; violet high");
-  p.checkbox("trails", "Trails", s.trails,
-             "A short line showing where each aircraft has been");
-  p.selectStart("plane_style", "Aircraft style");
-  p.option(0, "Arrows", s.plane_style);
-  p.option(1, "Planes", s.plane_style);
-  p.selectEnd();
   p.checkbox("symbols", "Aircraft type symbols", s.symbols,
              "Helicopters as rotors, light aircraft smaller, heavies larger. "
              "With Planes, each type gets its own shape");
+  p.checkbox("trails", "Trails", s.trails,
+             "A short line showing where each aircraft has been");
+  p.checkbox("focus", "Highlight the nearest aircraft", s.focus,
+             "Brackets plus its speed");
+  p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
+             "Green up or orange down arrow next to the altitude");
+  p.checkbox("trackline", "Heading line on each aircraft", s.track_lines,
+             "The short line in front of a plane: longer means faster");
+  p.selectStart("ring_labels", "Distance on the rings");
+  p.option(0, "Outer ring only, with km or mi", s.ring_labels ? 1 : 0);
+  p.option(1, "Every ring, numbers only", s.ring_labels ? 1 : 0);
+  p.selectEnd();
+  p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
+  p.sectionEnd();
+
+  // --- On the map ---
+  p.sectionStart("On the map", "Extra things drawn behind the planes.");
+  p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
+  p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
+             "Regional airports too, not just the big ones");
+  p.checkbox("edge_dots", "Dots for planes beyond the range", s.edge_dots,
+             "A dot on the outer ring pointing at each plane that is out of range");
+  p.sectionEnd();
+
+  // --- When the sky is empty ---
+  p.sectionStart("When the sky is empty");
   p.checkbox("clock", "Clock when the sky is empty", s.idle_clock);
   p.checkbox("idle_stats", "Planes today and daily records under the clock",
              s.idle_stats);
   p.sectionEnd();
 
   // --- Labels ---
-  p.sectionStart("Labels");
-  p.selectStart("auto_info", "Cycle the label");
+  p.sectionStart("Labels", "On the radar, tap the button for plane info and "
+                           "again for the next plane.");
+  p.selectStart("auto_info", "How labels appear");
   p.option(0, "Off (label the planes below)", s.auto_info);
   for (int sec : {3, 5, 8, 12}) {
     char name[48];
@@ -666,7 +689,7 @@ void handleGet() {
     p.option(sec, name, s.auto_info);
   }
   p.selectEnd();
-  p.selectStart("label_count", "Label");
+  p.selectStart("label_count", "How many to label");
   p.option(3, "Nearest 3 aircraft", s.label_count);
   p.option(4, "Nearest 4 aircraft", s.label_count);
   p.option(6, "Nearest 6 aircraft", s.label_count);
@@ -701,10 +724,23 @@ void handleGet() {
              "red arc on the screen edge");
   p.checkbox("watch", "Watchlist alerts", s.watch,
              "A pink arc on the screen edge when a match appears");
+  p.checkbox("mil_flash", "Flash when a new military aircraft appears",
+             s.mil_flash, "A lime arc on the screen edge pointing toward it");
+  p.selectStart("alert_style", "Edge arc for military, watchlist and emergency");
+  p.option(0, "Flash (on and off)", s.alert_pulse ? 1 : 0);
+  p.option(1, "Gentle pulse (fades in and out)", s.alert_pulse ? 1 : 0);
+  p.selectEnd();
+  p.selectStart("overhead", "&ldquo;Overhead&rdquo; pulse when an aircraft is within");
+  p.option(0, "Off", s.overhead_km);
+  p.option(1, "1 km", s.overhead_km);
+  p.option(2, "2 km", s.overhead_km);
+  p.option(3, "3 km", s.overhead_km);
+  p.option(5, "5 km", s.overhead_km);
+  p.selectEnd();
   p.raw("<p class=hint id=watch_hint>Add what you want to be told about, "
         "separated by commas. Examples: <b>A388</b> (Airbus A380), <b>B748</b> "
         "(Boeing 747-8), <b>H47</b> (Chinook), <b>RRR</b> (RAF flights), "
-        "<b>EXS</b> (Jet2), <b>G-EUPT</b> (one aircraft by registration) or "
+        "<b>BAW</b> (British Airways), <b>G-EUPT</b> (one aircraft by registration) or "
         "<b>43c6f2</b> (one aircraft by hex code).</p>");
   p.input("watchlist", "Watchlist (comma separated)", "text", s.watchlist,
           "maxlength=95 autocapitalize=characters "
@@ -750,31 +786,7 @@ void handleGet() {
   hourOptions(p, s.night_end);
   p.selectEnd();
   p.raw("</div>");
-  p.sectionEnd();
-
-  // Everything below is folded away. Closed <details> still submits its
-  // fields, so saving never loses these settings.
-  p.raw("<details class=more><summary>More settings</summary>");
-
-  // --- Display extras ---
-  p.sectionStart("Display extras");
-  p.checkbox("focus", "Highlight the nearest aircraft", s.focus,
-             "Brackets plus its speed");
-  p.checkbox("climb", "Climb / descend arrows", s.climb_arrows,
-             "Green up or orange down arrow next to the altitude");
-  p.checkbox("trackline", "Heading line on each aircraft", s.track_lines,
-             "The short line in front of a plane: longer means faster");
-  p.selectStart("ring_labels", "Distance on the rings");
-  p.option(0, "Outer ring only, with km or mi", s.ring_labels ? 1 : 0);
-  p.option(1, "Every ring, numbers only", s.ring_labels ? 1 : 0);
-  p.selectEnd();
-  p.checkbox("edge_dots", "Dots for planes beyond the range", s.edge_dots,
-             "A dot on the outer ring pointing at each plane that is out of range");
-  p.checkbox("sweep", "Radar sweep", s.sweep, "Rotating sweep line, just for looks");
-  p.sectionEnd();
-
-  // --- Screen position ---
-  p.sectionStart("Screen position");
+  p.raw("<details class=sub><summary>Adjust the screen position</summary>");
   {
     char x[8];
     char y[8];
@@ -793,27 +805,12 @@ void handleGet() {
           "turn it anticlockwise. Rotating turns the map; text stays level. "
           "0 = no change.</p>");
   }
+
+  p.raw("</details>");
   p.sectionEnd();
 
-  // --- Alert extras ---
-  p.sectionStart("Alert extras");
-  p.checkbox("mil_flash", "Flash when a new military aircraft appears",
-             s.mil_flash, "A lime arc on the screen edge pointing toward it");
-  p.selectStart("alert_style", "Edge arc for military, watchlist and emergency");
-  p.option(0, "Flash (on and off)", s.alert_pulse ? 1 : 0);
-  p.option(1, "Gentle pulse (fades in and out)", s.alert_pulse ? 1 : 0);
-  p.selectEnd();
-  p.selectStart("overhead", "&ldquo;Overhead&rdquo; pulse when an aircraft is within");
-  p.option(0, "Off", s.overhead_km);
-  p.option(1, "1 km", s.overhead_km);
-  p.option(2, "2 km", s.overhead_km);
-  p.option(3, "3 km", s.overhead_km);
-  p.option(5, "5 km", s.overhead_km);
-  p.selectEnd();
-  p.sectionEnd();
-
-  // --- System ---
-  p.sectionStart("System");
+  // --- Updates & system ---
+  p.sectionStart("Updates &amp; system");
   p.checkbox("backup_sources", "Use backup data feeds", s.backup_sources,
              "Switch to adsb.lol if adsb.fi stops "
              "answering, back after 10 minutes");
@@ -837,7 +834,6 @@ void handleGet() {
   hourOptions(p, s.restart_hour);
   p.selectEnd();
   p.sectionEnd();
-  p.raw("</details>");
   // Show an option only while the one it depends on is switched on. Hidden
   // fields are still submitted, so nothing is lost by hiding them.
   p.printf("<script>(function(){var d=document,N=%u;",

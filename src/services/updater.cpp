@@ -64,6 +64,9 @@ portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 Status s_status = {};
 volatile bool s_check_requested = false;
 volatile bool s_install_requested = false;
+/** Automatic retries after a download that stopped partway. */
+uint8_t s_cut_retries = 0;
+constexpr uint8_t kMaxCutRetries = 2;
 unsigned long s_next_check_ms = 0;  // 0 = first check not scheduled yet
 unsigned long s_memory_wait_since = 0;
 bool s_key_ok = false;
@@ -131,6 +134,7 @@ void fail(const char* why) {
   Serial.printf("update: %s\n", why);
   setState(State::kError, why);
   s_next_check_ms = millis() + kRetryAfterErrorMs;
+  adsb::refreshNow();  // the download paused the plane feed: restart it now
 }
 
 /** "4.0.1" > "4.0"? Compares up to three dot-separated numbers. */
@@ -448,6 +452,18 @@ void install() {
                   was_connected ? 1 : 0, WiFi.RSSI(),
                   static_cast<unsigned long>(ESP.getFreeHeap()));
     Update.abort();
+    if (s_cut_retries < kMaxCutRetries) {
+      // A weak signal or a busy moment: try again from the start.
+      ++s_cut_retries;
+      Serial.printf("update: download cut short, retry %u of %u\n",
+                    static_cast<unsigned>(s_cut_retries),
+                    static_cast<unsigned>(kMaxCutRetries));
+      remote::showSystemMessage("Retrying update", 10);
+      setState(State::kAvailable);
+      adsb::refreshNow();
+      s_install_requested = true;
+      return;
+    }
     remote::showSystemMessage("Update failed", 10);
     fail("The download was cut short");
     return;
@@ -561,6 +577,7 @@ void loop() {
   }
 
   s_check_requested = false;
+  s_cut_retries = 0;
   check();
   if (mode == kModeAuto && status().state == State::kAvailable) install();
 }
@@ -574,7 +591,10 @@ bool updateWaiting() {
 
 void requestCheck() { s_check_requested = true; }
 
-void requestInstall() { s_install_requested = true; }
+void requestInstall() {
+  s_cut_retries = 0;
+  s_install_requested = true;
+}
 
 void markHealthy() {
   static bool done = false;

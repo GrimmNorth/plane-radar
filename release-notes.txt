@@ -1,7 +1,4 @@
-v4.5.16
-- Optional place name at the bottom of the radar (tickbox in Location settings)
-- Plane view shows which plane you are on (2/5) and times out after 10 s
-- Tap back to the radar when no planes are on screen
-- Range pop-up shows the change; Range box stays until new planes load
-- "Plane left" and "No data" notices
-- Colour schemes shown with colour chips on the settings page
+v4.5.17
+- Settings page reorganised: Look, On the map, Alerts and Updates each in one place
+- Update download retries if cut short, and the plane feed restarts after a failed update
+- Spacing fixes on the settings page, and the Task stack value shows again
