@@ -64,7 +64,7 @@ Later versions arrive over WiFi (see [Updates](#-updates)).
 | What the screen shows | BOOT button (GPIO 0) | What it does |
 |---|---|---|
 | <img src="docs/img/radar.png" width="260" alt="Radar"> | **Normal view** | The radar, with you in the centre and the range label on the outer ring |
-| <img src="docs/img/plane-details.png" width="260" alt="Plane info"> | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 20 s, it goes back to the radar |
+| <img src="docs/img/plane-details.png" width="260" alt="Plane info"> | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 10 s, it goes back to the radar. The label at the right end of the divider shows which plane you are on (for example 2/5) |
 | <img src="docs/img/route-globe.png" width="260" alt="Route globe"> | **Hold (in plane info)** | Shows a globe of the highlighted plane's route (airports, how far along it is, distance left) for as long as you hold; let go to go back to the card. Needs the route's airport positions, so it does nothing for planes without a known route |
 | <img src="docs/img/range.png" width="260" alt="Range"> | **Hold about 1 s, let go** (0.8 to 3 s) | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi |
 | <img src="docs/img/night.png" width="260" alt="Night"> | **Tap at night** | Wake a switched-off screen for a minute |
@@ -77,12 +77,12 @@ Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
 
 Stuck? The [quick start guide](https://grimmnorth.github.io/plane-radar/start.html) has a troubleshooting section.
 
-Everything else is on the **settings page**. Changes apply when you save; the extras are under **More settings**. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under Screen position (in More settings). **Backup → Download settings** saves everything to a file you can restore later, on either model.
+Everything else is on the **settings page**. Changes apply when you save; the page is grouped as Location, Range & units, Look, On the map, Labels, Alerts, Screen & night mode, and Updates & system. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under **Adjust the screen position** (in Screen & night mode). **Backup → Download settings** saves everything to a file you can restore later, on either model.
 
 
 ## 🔄 Updates
 
-Once a day, or when you press **Check for updates**, the radar checks the project's [GitHub Pages site](https://grimmnorth.github.io/plane-radar/) for a newer version. By default it installs the new version by itself; you can change **Updates from GitHub** (under System) to show an **Install** button with a short "What's new" list instead (the start-up screen then says "Update available"), or to not check at all. Settings and WiFi are kept.
+Once a day, or when you press **Check for updates**, the radar checks the project's [GitHub Pages site](https://grimmnorth.github.io/plane-radar/) for a newer version. By default it installs the new version by itself; you can change **Updates from GitHub** (under Updates & system) to show an **Install** button with a short "What's new" list instead (the start-up screen then says "Update available"), or to not check at all. Settings and WiFi are kept.
 
 Every update is signed (ECDSA P-256). The radar installs only firmware whose signature matches the public key built into it ([keys/](keys/README.md)), and checks the download's size and SHA-256. A new version has to fetch aircraft before it's kept; if it restarts before then, the radar goes back to the previous version.
 
