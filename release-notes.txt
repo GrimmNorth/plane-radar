@@ -1,4 +1,3 @@
-v4.5.17
-- Settings page reorganised: Look, On the map, Alerts and Updates each in one place
-- Update download retries if cut short, and the plane feed restarts after a failed update
-- Spacing fixes on the settings page, and the Task stack value shows again
+v4.5.18
+- Security: saved-place time zone and WiFi name are now escaped on the settings page
+- Browser firmware updates switch themselves off after 10 minutes
