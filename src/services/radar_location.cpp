@@ -16,6 +16,7 @@ namespace {
 constexpr char kPrefsNamespace[] = "radar";
 constexpr char kKeyLat[] = "lat";
 constexpr char kKeyLon[] = "lon";
+constexpr char kKeyCurName[] = "curname";
 
 // Saved places: keys p<i>n (name), p<i>la, p<i>lo, p<i>tz.
 // The earlier single "my place" (mylat, mylon, mytz) becomes place 0.
@@ -31,6 +32,7 @@ struct SavedPlace {
   char tz[48] = "";
 };
 SavedPlace s_places[kMaxPlaces];
+char s_cur_name[kPlaceNameMax + 1] = "";
 
 void placeKey(char* out, size_t len, int i, const char* suffix) {
   snprintf(out, len, "p%d%s", i, suffix);
@@ -124,6 +126,7 @@ void init() {
       s_lon = lon;
     }
   }
+  prefs.getString(kKeyCurName, s_cur_name, sizeof(s_cur_name));
   bool any = false;
   for (int i = 0; i < kMaxPlaces; ++i) {
     char k[8];
@@ -221,6 +224,51 @@ void forgetPlace(int i) {
   s_places[i] = SavedPlace();
 }
 
+const char* currentName() { return s_cur_name; }
+
+void setCurrentName(const char* name) {
+  // Clean first (letters, digits, a few marks), then shorten at a word break
+  // if it is longer than the screen label allows.
+  char full[48];
+  size_t n = 0;
+  if (name != nullptr) {
+    for (; *name != '\0' && n < sizeof(full) - 1; ++name) {
+      const char c = *name;
+      const bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+                      (c >= 'a' && c <= 'z') || c == ' ' || c == '-' ||
+                      c == '_' || c == '.' || c == '\'';
+      if (!ok) continue;
+      if (c == ' ' && n == 0) continue;
+      full[n++] = c;
+    }
+  }
+  while (n > 0 && full[n - 1] == ' ') --n;
+  full[n] = '\0';
+  if (n > kPlaceNameMax) {
+    size_t cut = kPlaceNameMax;
+    for (size_t k = kPlaceNameMax; k > 0; --k) {
+      if (full[k] == ' ') {
+        cut = k;
+        break;
+      }
+    }
+    full[cut] = '\0';
+    n = cut;
+    while (n > 0 && full[n - 1] == ' ') full[--n] = '\0';
+  }
+  if (strcmp(full, s_cur_name) == 0) return;
+  strncpy(s_cur_name, full, sizeof(s_cur_name) - 1);
+  s_cur_name[sizeof(s_cur_name) - 1] = '\0';
+  Preferences prefs;
+  prefs.begin(kPrefsNamespace, false);
+  if (s_cur_name[0] == '\0') {
+    prefs.remove(kKeyCurName);
+  } else {
+    prefs.putString(kKeyCurName, s_cur_name);
+  }
+  prefs.end();
+}
+
 bool isFactoryDefault() {
   return s_lat == config::kDefaultRadarLat && s_lon == config::kDefaultRadarLon;
 }
@@ -262,6 +310,8 @@ void clear() {
   prefs.remove(kKeyMyLat);
   prefs.remove(kKeyMyLon);
   prefs.remove(kKeyMyTz);
+  prefs.remove(kKeyCurName);
+  s_cur_name[0] = '\0';
   for (int i = 0; i < kMaxPlaces; ++i) {
     removePlaceKeys(prefs, i);
     s_places[i] = SavedPlace();

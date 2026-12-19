@@ -26,6 +26,12 @@ const char* placeTz(int i);
 bool savePlace(const char* name, const char* tz_posix);
 void forgetPlace(int i);
 
+/** The name of where the radar is now (a busy airspace or a saved place),
+ *  shown on the radar when the option is on. Empty when unknown. Kept in
+ *  flash; cleared when the location is moved by hand. */
+const char* currentName();
+void setCurrentName(const char* name);
+
 /** True while the location is still the factory default (nobody has set one). */
 bool isFactoryDefault();
 

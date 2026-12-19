@@ -225,6 +225,12 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc)
 .row input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--acc);flex:none}
 .field{display:block;padding:7px 0}.field span{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.schemes{display:grid;gap:8px}
+.sch{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.sch input{width:20px;height:20px;accent-color:var(--acc);margin:0;flex:none}
+.sch b{flex:1;font-weight:500;min-width:0}
+.sch:has(input:checked){border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.field .chips{display:flex;gap:6px;margin:0;font-size:0}.chips i{display:block;flex:none;width:20px;height:20px;border-radius:50%;border:1px solid rgba(255,255,255,.25)}
 input[type=text],input[type=number],input[type=password],select{width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:#061524;color:var(--fg);font-size:16px}
 .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(4,16,28,.94);border-top:1px solid var(--line);padding:10px 14px}
 .bar div{max-width:560px;margin:auto;display:flex;gap:10px}
@@ -547,12 +553,19 @@ void handleGet() {
   p.selectEnd();
   p.input("tz_custom", "Custom POSIX time zone (optional)", "text",
           tz < 0 ? s.tz : "", "placeholder=\"e.g. NZST-12NZDT,M9.5.0,M4.1.0/3\"");
+  p.checkbox("show_place", "Show the place name on the radar", s.show_place,
+             "At the bottom of the screen. Only when the radar knows the name: "
+             "a busy airspace or saved place you picked, or one you named below");
+  p.raw("<input type=hidden name=cur_name id=cur_name>"
+        "<input type=hidden name=cur_name_ll id=cur_name_ll>");
   p.raw("<script>(function(){var d=document,la=d.querySelector('[name=lat]'),"
         "lo=d.querySelector('[name=lon]'),tp=d.querySelector('[name=tz_pick]'),"
-        "tc=d.querySelector('[name=tz_custom]');"
+        "tc=d.querySelector('[name=tz_custom]'),cn=d.getElementById('cur_name'),"
+        "cl=d.getElementById('cur_name_ll');"
         "d.getElementById('place').onchange=function(){var v=this.value;"
         "if(!v)return;var a=v.split('|');"
         "la.value=a[0];lo.value=a[1];tp.value=a[2];tc.value=a[3];"
+        "cn.value=this.options[this.selectedIndex].text;cl.value=a[0]+'|'+a[1];"
         "};})();"
         "</script>");
   p.sectionEnd();
@@ -610,11 +623,19 @@ void handleGet() {
   }
   p.selectEnd();
   p.raw("</div>");
-  p.selectStart("scheme", "Colour scheme");
+  // Colour scheme: a list with colour chips, so the choice can be seen.
+  p.raw("<div class=field><span>Colour scheme</span><div class=schemes>");
   for (int i = 0; i < config::kSchemeCount; ++i) {
-    p.option(i, config::kSchemes[i].name, s.scheme);
+    const config::UiScheme& sc = config::kSchemes[i];
+    p.printf("<label class=sch><input type=radio name=scheme value=%d%s><b>%s</b><span class=chips>",
+             i, i == s.scheme ? " checked" : "", sc.name);
+    const config::Rgb chips[] = {sc.line, sc.ring, sc.accent, sc.text, sc.warn};
+    for (const config::Rgb& c : chips) {
+      p.printf("<i style=\"background:#%02x%02x%02x\"></i>", c.r, c.g, c.b);
+    }
+    p.raw("</span></label>");
   }
-  p.selectEnd();
+  p.raw("</div></div>");
   p.checkbox("runways", "Show airport runways", ui::radar::showRunways());
   p.checkbox("medium_airports", "Include medium airports", s.medium_airports,
              "Regional airports too, not just the big ones");
@@ -968,6 +989,7 @@ void handlePost() {
   if (refuseCrossSite(srv)) return;
 
   // Location / range / units live in their own modules.
+  bool location_moved = false;
   if (srv.hasArg("lat") && srv.hasArg("lon")) {
     const String lat = srv.arg("lat");
     const String lon = srv.arg("lon");
@@ -979,6 +1001,7 @@ void handlePost() {
       if (!services::location::saveFromStrings(lat.c_str(), lon.c_str())) {
         Serial.println("settings: invalid lat/lon ignored");
       } else {
+        location_moved = true;
         services::adsb::refreshNow();  // show the new area without the wait
         services::stats::resetForNewPlace();  // counts for the old place no longer fit
       }
@@ -1036,6 +1059,26 @@ void handlePost() {
   }
   char place_name[services::location::kPlaceNameMax + 8] = "";
   copyArg(srv, "place_name", place_name, sizeof(place_name));
+  {
+    // Name of where the radar is now: a name typed to save the place, or the
+    // busy airspace / saved place picked from the list (only if the
+    // coordinates still match that choice). Moving by hand clears it.
+    char pick[40] = "";
+    char pick_ll[40] = "";
+    copyArg(srv, "cur_name", pick, sizeof(pick));
+    copyArg(srv, "cur_name_ll", pick_ll, sizeof(pick_ll));
+    double pa = 0.0, po = 0.0;
+    const bool pick_ok = pick[0] != '\0' && sscanf(pick_ll, "%lf|%lf", &pa, &po) == 2 &&
+                         fabs(pa - services::location::lat()) < 0.0015 &&
+                         fabs(po - services::location::lon()) < 0.0015;
+    if (place_name[0] != '\0' && !services::location::isFactoryDefault()) {
+      services::location::setCurrentName(place_name);
+    } else if (pick_ok) {
+      services::location::setCurrentName(pick);
+    } else if (location_moved) {
+      services::location::setCurrentName("");
+    }
+  }
   if (place_name[0] != '\0' && !services::location::isFactoryDefault()) {
     if (!services::location::savePlace(place_name, s.tz)) {
       Serial.println("settings: place not saved (no name or no room)");
@@ -1045,6 +1088,7 @@ void handlePost() {
   s.climb_arrows = srv.hasArg("climb");
   s.sweep = srv.hasArg("sweep");
   s.edge_dots = srv.hasArg("edge_dots");
+  s.show_place = srv.hasArg("show_place");
   {
     const long scheme = argLong(srv, "scheme", s.scheme);
     s.scheme = (scheme >= 0 && scheme < config::kSchemeCount) ? static_cast<uint8_t>(scheme) : 0;
@@ -1124,10 +1168,10 @@ void handleBackup() {
            ui::radar::useMiles() ? 1 : 0, b(ui::radar::showRunways()));
   p.printf("\"facing\":%u,\"max_alt\":%ld,\"alt_colours\":%s,\"trails\":%s,"
            "\"symbols\":%s,\"plane_style\":%u,\"focus\":%s,\"clock\":%s,\"idle_stats\":%s,"
-           "\"climb\":%s,\"sweep\":%s,\"ring_labels\":%s,\"edge_dots\":%s,\"scheme\":%u,\n",
+           "\"climb\":%s,\"sweep\":%s,\"ring_labels\":%s,\"edge_dots\":%s,\"show_place\":%s,\"scheme\":%u,\n",
            s.facing, static_cast<long>(s.max_alt_ft), b(s.alt_colours),
            b(s.trails), b(s.symbols), s.plane_style, b(s.focus), b(s.idle_clock),
-           b(s.idle_stats), b(s.climb_arrows), b(s.sweep), b(s.ring_labels), b(s.edge_dots),
+           b(s.idle_stats), b(s.climb_arrows), b(s.sweep), b(s.ring_labels), b(s.edge_dots), b(s.show_place),
            static_cast<unsigned>(s.scheme));
   p.printf("\"shift_x\":%d,\"shift_y\":%d,\"rotate_deg\":%d,", s.shift_x,
            s.shift_y, s.rotate_deg);

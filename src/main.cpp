@@ -104,13 +104,14 @@ void onRangeTap() {
   Serial.printf("Range: %s (outer ~%.0f km)\n", range_label,
                 ui::radar::rangeCurrent().outer_km);
 
+  ui::radarShowRangeToast();
   if (g_radar_visible && WiFi.status() == WL_CONNECTED) {
     ui::radarDisplayDraw();
   }
 }
 
 // Plane info mode ends after this long without a tap.
-constexpr unsigned long kInfoIdleMs = 20000;
+constexpr unsigned long kInfoIdleMs = 10000;
 unsigned long g_info_until_ms = 0;
 int g_hold_hint = 0;
 

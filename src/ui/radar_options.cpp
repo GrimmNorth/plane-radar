@@ -114,6 +114,7 @@ void optionsInit() {
     s.track_lines = p.getBool("trackLine", s.track_lines);
     s.ring_labels = p.getBool("ringLbl", s.ring_labels);
     s.edge_dots = p.getBool("edgeDots", s.edge_dots);
+    s.show_place = p.getBool("showPlace", s.show_place);
     s.scheme = p.getUChar("scheme", s.scheme);
     s.watch = p.getBool("watch", s.watch);
     readString(p, "watchlist", s.watchlist, sizeof(s.watchlist));
@@ -192,6 +193,7 @@ void saveSettings(const Settings& in) {
     p.putBool("trackLine", s.track_lines);
     p.putBool("ringLbl", s.ring_labels);
     p.putBool("edgeDots", s.edge_dots);
+    p.putBool("showPlace", s.show_place);
     p.putUChar("scheme", s.scheme);
     p.putBool("watch", s.watch);
     p.putString("watchlist", s.watchlist);

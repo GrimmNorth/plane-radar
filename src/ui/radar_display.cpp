@@ -1613,6 +1613,8 @@ bool s_idle_fade = false;      // idle clock showing: grid drawn dimmer so the t
 bool s_info_step = false;       // a tap asked for the next plane
 char s_info_hex[7] = "";        // the highlighted plane, by ICAO address
 int s_info_index = -1;          // its index in this frame's snapshot, or -1
+int s_info_pos = 0;             // its place among the planes on screen (1 = nearest), 0 = none
+int s_info_total = 0;           // how many planes are on screen
 // Auto label cycling: one plane at a time carries its label, the rest none.
 char s_spot_hex[7] = "";           // the plane currently labelled, by ICAO address
 unsigned long s_spot_next_ms = 0;  // when to move on to the next plane
@@ -2134,9 +2136,21 @@ void drawHoldHint() {
     snprintf(l2, sizeof(l2), "Hold %lu s: reset",
              static_cast<unsigned long>(config::kBootResetHoldMs / 1000UL));
   } else if (s_hold_hint < 0) {
-    snprintf(l1, sizeof(l1), "Let go: %s", s_info_active ? "back to radar" : "change range");
-    snprintf(l2, sizeof(l2), "Hold %lu s: reset",
-             static_cast<unsigned long>(config::kBootResetHoldMs / 1000UL));
+    if (s_info_active) {
+      snprintf(l1, sizeof(l1), "Let go: back to radar");
+    } else {
+      // Say which range this changes, and to what (with no planes on screen
+      // there is nothing else to show it).
+      char now_label[12];
+      char next_label[12];
+      radar::formatCurrentRing3Label(now_label, sizeof(now_label));
+      radar::formatRing3Label(
+          next_label, sizeof(next_label),
+          radar::kRangePresets[(radar::rangeIndex() + 1) % radar::kRangePresetCount].ring3_km,
+          radar::useMiles());
+      snprintf(l1, sizeof(l1), "Range %s to %s", now_label, next_label);
+    }
+    snprintf(l2, sizeof(l2), "Let go to change");
   } else {
     snprintf(l1, sizeof(l1), "Reset in %d...", s_hold_hint);
     snprintf(l2, sizeof(l2), "Let go to cancel");
@@ -2155,6 +2169,71 @@ void drawHoldHint() {
   s_draw->drawString(l1, radar::kCenterX, top + px(6));
   s_draw->setTextColor(config::kUiDim, radar::kColorBackground);
   s_draw->drawString(l2, radar::kCenterX, top + px(6) + line_h);
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
+// "Range 25km" in the middle for a moment after the range changes, so it is
+// clear what it is now even with no planes on screen.
+unsigned long s_range_toast_until_ms = 0;
+char s_range_toast_l1[12] = "";
+char s_range_toast[12] = "";  // second line; empty = a one-line box
+bool s_range_toast_warn = false;  // amber text (a warning) instead of green
+bool s_feed_stale = false;        // no fresh aircraft data for a while
+unsigned long s_data_ms = 0;      // when the latest aircraft data arrived
+unsigned long s_range_toast_since_ms = 0;
+bool s_range_toast_wait_data = false;  // keep showing until data for the new range is in
+
+void drawRangeToast() {
+  if (s_range_toast_until_ms == 0) return;
+  bool done = static_cast<long>(millis() - s_range_toast_until_ms) >= 0;
+  if (s_range_toast_wait_data && millis() - s_range_toast_since_ms >= 1500UL &&
+      s_data_ms != 0 && static_cast<long>(s_data_ms - s_range_toast_since_ms) > 0) {
+    done = true;  // planes for the new range have arrived
+  }
+  if (done) {
+    s_range_toast_until_ms = 0;
+    s_range_toast_wait_data = false;
+    return;
+  }
+  initTagLabelMetrics();
+  applyTagStyle();
+  using radar::px;
+  const bool two = s_range_toast[0] != '\0';
+  const int line_h = s_draw->fontHeight();
+  const int w = std::max(s_draw->textWidth(s_range_toast_l1), s_draw->textWidth(s_range_toast));
+  const int h = line_h * (two ? 2 : 1) + px(12);
+  const int left = radar::kCenterX - w / 2 - px(10);
+  const int top = radar::kCenterY - h / 2;
+  s_draw->fillRoundRect(left, top, w + px(20), h, px(8), radar::kColorBackground);
+  s_draw->drawRoundRect(left, top, w + px(20), h, px(8), config::kUiLine);
+  s_draw->setTextDatum(textdatum_t::top_center);
+  s_draw->setTextColor(s_range_toast_warn ? config::kUiWarn : (two ? config::kUiDim : config::kUiRing),
+                       radar::kColorBackground);
+  s_draw->drawString(s_range_toast_l1, radar::kCenterX, top + px(6));
+  if (two) {
+    s_draw->setTextColor(config::kUiRing, radar::kColorBackground);
+    s_draw->drawString(s_range_toast, radar::kCenterX, top + px(6) + line_h);
+  }
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
+// Steady "No data" box while the feed is quiet (same look as the pop-ups).
+void drawNoData() {
+  if (!s_feed_stale) return;
+  initTagLabelMetrics();
+  applyTagStyle();
+  using radar::px;
+  const char* msg = "No data";
+  const int line_h = s_draw->fontHeight();
+  const int w = s_draw->textWidth(msg);
+  const int h = line_h + px(12);
+  const int left = radar::kCenterX - w / 2 - px(10);
+  const int top = radar::kCenterY + px(52) - h / 2;
+  s_draw->fillRoundRect(left, top, w + px(20), h, px(8), radar::kColorBackground);
+  s_draw->drawRoundRect(left, top, w + px(20), h, px(8), config::kUiLine);
+  s_draw->setTextDatum(textdatum_t::top_center);
+  s_draw->setTextColor(config::kUiWarn, radar::kColorBackground);
+  s_draw->drawString(msg, radar::kCenterX, top + px(6));
   s_draw->setTextDatum(textdatum_t::top_left);
 }
 
@@ -2838,6 +2917,8 @@ void drawAircraft() {
     const bool stale = base_ms != 0 &&
                        static_cast<long>(millis() - base_ms) >
                            static_cast<long>(config::kAdsbStaleAfterMs);
+    s_feed_stale = stale;
+    s_data_ms = base_ms;
     if (stale) {
       n = 0;
       if (!s_stale_logged) {
@@ -2949,9 +3030,27 @@ void drawAircraft() {
         break;
       }
     }
+    if (rank < 0 && s_info_hex[0] != '\0' && draw_count > 0 && !s_info_step) {
+      // The plane being shown has left the screen: say so before the card
+      // jumps to the nearest one.
+      snprintf(s_range_toast_l1, sizeof(s_range_toast_l1), "Plane left");
+      s_range_toast[0] = '\0';
+      s_range_toast_warn = true;
+      s_range_toast_wait_data = false;
+      s_range_toast_until_ms = millis() + 1500;
+    }
     int want = rank < 0 ? 0 : rank + (s_info_step ? 1 : 0);
-    if (s_info_step && rank >= 0 && want >= static_cast<int>(draw_count)) {
-      s_info_active = false;  // stepped past the furthest plane
+    if (s_info_step && (draw_count == 0 ||
+                        (rank >= 0 && want >= static_cast<int>(draw_count)))) {
+      // Stepped past the furthest plane, or tapped while "No planes on
+      // screen" is showing: back to the radar (it used to stay stuck there
+      // until the idle timeout).
+      s_info_active = false;
+      snprintf(s_range_toast_l1, sizeof(s_range_toast_l1), "Radar");
+      s_range_toast[0] = '\0';
+      s_range_toast_warn = false;
+      s_range_toast_wait_data = false;
+      s_range_toast_until_ms = millis() + 1000;
     }
     s_info_step = false;
     s_info_index = -1;
@@ -2959,6 +3058,11 @@ void drawAircraft() {
       want = std::min(want, static_cast<int>(draw_count) - 1);
       s_info_index = items[draw_count - 1 - want].index;
       memcpy(s_info_hex, planes[s_info_index].hex, sizeof(s_info_hex));
+      s_info_pos = want + 1;
+      s_info_total = static_cast<int>(draw_count);
+    } else {
+      s_info_pos = 0;
+      s_info_total = 0;
     }
   }
 
@@ -3249,6 +3353,26 @@ void drawRingLabels() {
 /** Draw the compass letters on top of everything else. In plane info mode the
  *  card draws the side letters and hides the half it sits on, so only the
  *  letter on the radar half is drawn here. */
+// The place name at the bottom of the radar (an option on the settings page).
+void drawPlaceName() {
+  if (!radar::settings().show_place || s_info_active || s_idle_fade || s_globe_shown) return;
+  const char* name = services::location::currentName();
+  if (name == nullptr || name[0] == '\0') return;
+  initTagLabelMetrics();
+  applyTagStyle();
+  using radar::px;
+  const int w = s_draw->textWidth(name);
+  const int h = s_draw->fontHeight();
+  const int cx = radar::kCenterX;
+  const int y = radar::kSize * 202 / 240;
+  s_draw->fillRect(cx - w / 2 - px(4), y - h / 2 - px(1), w + px(8), h + px(2),
+                   radar::kColorBackground);
+  s_draw->setTextDatum(textdatum_t::middle_center);
+  s_draw->setTextColor(config::kUiDim, radar::kColorBackground);
+  s_draw->drawString(name, cx, y);
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
 void drawCardinalLabels() {
   if (s_globe_shown) return;  // the globe screen has no compass
   const int cx = radar::kCenterX;
@@ -3291,7 +3415,13 @@ void drawScaleLabel(int cx, int cy, int outer_radius) {
   // the old label, as the numbers are hidden there).
   if (radar::settings().ring_labels && !s_info_active) return;
   char scale_label[12];
-  radar::formatCurrentRing3Label(scale_label, sizeof(scale_label));
+  if (s_info_active && s_info_pos > 0) {
+    // Plane info: the range isn't needed here, so this spot says which plane
+    // this is ("2/5"): how many taps are left before the radar.
+    snprintf(scale_label, sizeof(scale_label), "%d/%d", s_info_pos, s_info_total);
+  } else {
+    radar::formatCurrentRing3Label(scale_label, sizeof(scale_label));
+  }
   int x = scaleLabelAnchorX(cx, outer_radius);
   int y = cy;
   radar::rotateScreenPoint(cx, cy, &x, &y);
@@ -3361,8 +3491,11 @@ void renderFrame() {
       // N/E/S/W on top of the edge dots, left out where a tag sits on one.
       drawRingLabels();
       drawCardinalLabels();
+      drawPlaceName();
       drawMessage();
       if (s_hold_hint != 0) drawHoldHint();
+      else drawRangeToast();
+      drawNoData();
       drawGlobeNote();
     }
     s_frame.pushStrip(dx, dy);
@@ -3451,6 +3584,17 @@ bool radarInfoGlobe() { return s_globe_wanted; }
 bool radarInfoActive() { return s_info_active; }
 
 void radarSetHoldHint(int hint) { s_hold_hint = hint; }
+
+void radarShowRangeToast() {
+  snprintf(s_range_toast_l1, sizeof(s_range_toast_l1), "Range");
+  s_range_toast_warn = false;
+  radar::formatCurrentRing3Label(s_range_toast, sizeof(s_range_toast));
+  // Stays up until the planes for the new range have loaded (a few seconds),
+  // so an empty screen isn't mistaken for "no planes"; 10 s at the most.
+  s_range_toast_since_ms = millis();
+  s_range_toast_wait_data = true;
+  s_range_toast_until_ms = millis() + 10000;
+}
 
 // The L's GC9B72 panel doesn't reliably come back from the panel's own sleep
 // command, so on the L the screen is darkened with the backlight alone (the

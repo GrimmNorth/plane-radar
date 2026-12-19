@@ -70,6 +70,8 @@ struct Settings {
   bool ring_labels = false;
   /** A dot on the outer ring for each aircraft that is beyond the range. */
   bool edge_dots = true;
+  /** The name of the place (a saved place or busy airspace) at the bottom of the radar. */
+  bool show_place = true;
   /** Colour scheme: index into config::kSchemes (0 = classic green). */
   uint8_t scheme = 0;
   /** Label only this many of the nearest aircraft. 0 = label all,
