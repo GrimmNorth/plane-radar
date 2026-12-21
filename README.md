@@ -13,7 +13,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 ## 🎬 Preview
 
-https://github.com/user-attachments/assets/bd5a7424-7de1-4e0c-bcb0-15fe9f9d2f87
+<p align="center"><img src="docs/photos/plane-radar-timelapse.gif" width="440" alt="Plane Radar timelapse: aircraft moving across the radar"></p>
 
 Aircraft in range appear on the radar with heading lines, labels and altitude colours.
 
