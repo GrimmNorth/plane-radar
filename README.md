@@ -15,8 +15,6 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 https://github.com/user-attachments/assets/658ac5a0-1581-4896-a9e5-712f627894b4
 
-<p align="center"><img src="docs/photos/radar.jpg" width="380" alt="Plane Radar showing aircraft on the radar view"></p>
-
 Aircraft in range appear on the radar with heading lines, labels and altitude colours.
 
 | <img src="docs/photos/plane-info.jpg" width="320" alt="Plane info card"> | <img src="docs/photos/route-globe.jpg" width="320" alt="Route globe"> |
