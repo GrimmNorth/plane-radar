@@ -11,6 +11,18 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 ⚡ **[Flash it from your browser](https://grimmnorth.github.io/plane-radar/)** · 📖 **[Quick start guide](https://grimmnorth.github.io/plane-radar/start.html)**
 
+## 🎬 Preview
+
+<!-- VIDEO: drag plane-radar-timelapse-square-cropped.mp4 into a GitHub issue or comment box, then paste the github.com/user-attachments URL on its own line here -->
+
+<p align="center"><img src="docs/photos/radar.jpg" width="380" alt="Plane Radar showing aircraft on the radar view"></p>
+
+Aircraft in range appear on the radar with heading lines, labels and altitude colours.
+
+| <img src="docs/photos/plane-info.jpg" width="320" alt="Plane info card"> | <img src="docs/photos/route-globe.jpg" width="320" alt="Route globe"> |
+|:---:|:---:|
+| **Tap** for plane info: airline, type, route, altitude and speed | **Hold** in plane info for the route globe and distance left |
+
 ## 🔀 This fork compared with the original
 
 | | Original | This fork |
