@@ -49,7 +49,7 @@ The original column reflects the version this fork started from.
 - **Idle screen:** when no planes are in range, a clock and date (optionally the day's stats), with the rings faded behind it
 - **Units:** km or miles, feet or metres, knots, mph or km/h
 - **Settings page** in the browser, with a live view, a spotted log, daily stats, settings backup and restore, a map to pick your location, and a quick-pick list of busy airspaces around the world to try the radar anywhere
-- **Looks after itself:** backup data feed ([adsb.lol](https://adsb.lol/)), a watchdog, an optional nightly restart, and signed updates from GitHub
+- **Looks after itself:** backup data feed ([adsb.lol](https://adsb.lol/)), a watchdog, a nightly restart (on by default), and signed updates from GitHub
 
 ## 🧰 What you need
 - An **ESP32 DevKit V1** and a round screen: the 1.28″ GC9A01 (S) or the 2.1″ GC9B72 (L)
@@ -87,7 +87,7 @@ Don't hold BOOT while plugging in: that starts the ESP32's USB flashing mode.
 
 Stuck? The [quick start guide](https://grimmnorth.github.io/plane-radar/start.html) has a troubleshooting section.
 
-Everything else is on the **settings page**. Changes apply when you save; the page is grouped as Location, Range & units, Look, On the map, Labels, Alerts, Screen & night mode, and Updates & system. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under **Adjust the screen position** (in Screen & night mode). **Backup → Download settings** saves everything to a file you can restore later, on either model.
+Everything else is on the **settings page**. Changes apply when you save; the page is grouped as Location & time zone, Range & units, Look, On the map, When the sky is empty, Labels, Alerts, Screen & night mode, Night mode, and Updates & system. If the screen sits off-centre or slightly twisted in its case, use **Move right / Move down** and **Rotate** under **Adjust the screen position** (in Screen & night mode). **Backup → Download settings** saves everything to a file you can restore later, on either model.
 
 
 ## 🔄 Updates
