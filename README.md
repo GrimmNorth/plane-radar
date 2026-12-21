@@ -1,4 +1,4 @@
-<h1><img src="docs/logo/logo-readme.svg" width="40" height="45" align="absmiddle" alt=""> Plane Radar</h1>
+<h1><img src="docs/logo/logo-readme.svg" width="40" height="45" align="absmiddle" alt=""> Plane Radar for ESP32 DevKit</h1>
 
 *A fork of [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar) for the ESP32 DevKit V1, with a larger 2.1″ screen option.*
 
