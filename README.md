@@ -13,7 +13,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 ## 🎬 Preview
 
-<!-- VIDEO: drag plane-radar-timelapse-square-cropped.mp4 into a GitHub issue or comment box, then paste the github.com/user-attachments URL on its own line here -->
+https://github.com/user-attachments/assets/658ac5a0-1581-4896-a9e5-712f627894b4
 
 <p align="center"><img src="docs/photos/radar.jpg" width="380" alt="Plane Radar showing aircraft on the radar view"></p>
 
