@@ -24,7 +24,7 @@ A timelapse of the radar running on a desk. Aircraft in range appear with headin
 </tr>
 <tr>
 <td align="center" width="50%"><b>Tap</b> for plane info: airline, type, route, altitude and speed</td>
-<td align="center" width="50%"><b>Hold</b> in plane info for the route globe and distance left; hold again for a QR code of the plane on adsb.lol</td>
+<td align="center" width="50%"><b>Hold</b> in plane info for the route globe and distance left; hold again for a QR code of the plane on <a href="https://adsb.lol/">adsb.lol</a></td>
 </tr>
 </table>
 
