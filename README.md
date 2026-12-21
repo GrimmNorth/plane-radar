@@ -17,9 +17,16 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 A timelapse of the radar running on a desk. Aircraft in range appear with heading lines, labels and altitude colours.
 
-| <img src="docs/photos/plane-info.jpg" width="320" alt="Plane info card"> | <img src="docs/photos/route-globe.jpg" width="320" alt="Route globe"> |
-|:---:|:---:|
-| **Tap** for plane info: airline, type, route, altitude and speed | **Hold** in plane info for the route globe and distance left; hold again for a QR code of the plane |
+<table>
+<tr>
+<td align="center" width="50%"><img src="docs/photos/plane-info.jpg" width="320" alt="Plane info card"></td>
+<td align="center" width="50%"><img src="docs/photos/route-globe.jpg" width="320" alt="Route globe"></td>
+</tr>
+<tr>
+<td align="center" width="50%"><b>Tap</b> for plane info: airline, type, route, altitude and speed</td>
+<td align="center" width="50%"><b>Hold</b> in plane info for the route globe and distance left; hold again for a QR code of the plane</td>
+</tr>
+</table>
 
 ## 🔀 This fork compared with the original
 
