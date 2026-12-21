@@ -19,7 +19,7 @@ A timelapse of the radar running on a desk. Aircraft in range appear with headin
 
 | <img src="docs/photos/plane-info.jpg" width="320" alt="Plane info card"> | <img src="docs/photos/route-globe.jpg" width="320" alt="Route globe"> |
 |:---:|:---:|
-| **Tap** for plane info: airline, type, route, altitude and speed | **Hold** in plane info for the route globe and distance left |
+| **Tap** for plane info: airline, type, route, altitude and speed | **Hold** in plane info for the route globe and distance left; hold again for a QR code of the plane |
 
 ## 🔀 This fork compared with the original
 
@@ -44,7 +44,7 @@ The original column reflects the version this fork started from.
 - **Runways:** large airports, optionally medium ones, from [OurAirports](https://ourairports.com/)
 - **Night mode:** between set hours or from sunset to sunrise; the S switches off, the L can dim
 - **Colour schemes:** classic green, amber, ice blue, high contrast or night red, chosen on the settings page. They colour the rings, text, labels, runways and set-up screens; the alert colours stay the same
-- **Plane info:** tap the button to step through the planes, nearest first: flag, airline, route, altitude, speed, heading, type, registration, squawk and distance. Hold the button for a globe of the route with airport flags and the distance left
+- **Plane info:** tap the button to step through the planes, nearest first: flag, airline, route, altitude, speed, heading, type, registration, squawk and distance. Hold the button for a globe of the route with airport flags and the distance left, and hold again on the globe for a QR code that opens the plane on [adsb.lol](https://adsb.lol/)
 - **Cycle the label:** shows one plane's label at a time, moving from plane to plane, so a busy sky stays readable
 - **Idle screen:** when no planes are in range, a clock and date (optionally the day's stats), with the rings faded behind it
 - **Units:** km or miles, feet or metres, knots, mph or km/h
@@ -62,7 +62,7 @@ The original column reflects the version this fork started from.
 2. **Flash it from your browser.** Plug the ESP32 into a computer, open the [download page](https://grimmnorth.github.io/plane-radar/) in Chrome or Edge, and press **Connect** on your model's card (S or L). Pick the USB port in the list (like `ttyUSB0` or `COM3`). If it says "Failed to initialize", hold the **BOOT** button on the board while you press Install, and close any other tabs or programs using the board.
 3. **Or flash it by hand.** Download the **full** image (`plane-radar-s-v…-full.bin` or `plane-radar-l-v…-full.bin`) and write it at offset **0x0** with [esptool-js](https://espressif.github.io/esptool-js/), or:
    ```bash
-   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.18-full.bin
+   esptool --port /dev/ttyUSB0 write-flash 0 plane-radar-s-v4.5.19-full.bin
    ```
 4. **Connect it.** The screen shows the hotspot name and `192.168.4.1`. Join the radar's setup hotspot on your phone and choose your WiFi.
 5. **Open the settings page.** Once connected, the screen shows a **QR code** for the settings page, with the radar's **IP address** under it as a backup. It stays up until you tap the button (or after 3 minutes). Open `http://<that IP>/radar` and set your location there: type it in, or press **Pick on a map**. To see the address again, hold the button for 3 to 10 seconds and let go. The `.local` names (`plane-radar-s.local`, `plane-radar-l.local`) only work on some networks, so use the IP address if they don't. It's also in your router's device list.
@@ -75,7 +75,8 @@ Later versions arrive over WiFi (see [Updates](#-updates)).
 |---|---|---|
 | <img src="docs/img/radar.png" width="260" alt="Radar"> | **Normal view** | The radar, with you in the centre and the range label on the outer ring |
 | <img src="docs/img/plane-details.png" width="260" alt="Plane info"> | **Tap** | Plane info: highlights the nearest plane (the others dim) and shows its flag, airline, route and flight details. Tap again for the next plane out; past the furthest, or after 10 s, it goes back to the radar. The label at the right end of the divider shows which plane you are on (for example 2/5) |
-| <img src="docs/img/route-globe.png" width="260" alt="Route globe"> | **Hold (in plane info)** | Shows a globe of the highlighted plane's route (airports, how far along it is, distance left) for as long as you hold; let go to go back to the card. Needs the route's airport positions, so it does nothing for planes without a known route |
+| <img src="docs/img/route-globe.png" width="260" alt="Route globe"> | **Hold (in plane info)** | Shows a globe of the highlighted plane's route (airports, how far along it is, distance left). It stays up when you let go; tap to go back to the card, or it returns to the radar after 10 s. Needs the route's airport positions, so it does nothing for planes without a known route |
+| <img src="docs/img/plane-qr.png" width="260" alt="Plane QR code"> | **Hold again (on the globe)** | Shows a QR code for the plane. Scan it with your phone to open the plane on [adsb.lol](https://adsb.lol/). Tap to go back to the card, or it returns to the radar after 10 s |
 | <img src="docs/img/range.png" width="260" alt="Range"> | **Hold about 1 s, let go** (0.8 to 3 s) | Next range: 5 → 10 → 15 → 25 km, or 3 → 6 → 9 → 16 mi |
 | <img src="docs/img/night.png" width="260" alt="Night"> | **Tap at night** | Wake a switched-off screen for a minute |
 | <img src="docs/img/hold-5s.png" width="260" alt="5 seconds"> | **Hold 3 to 10 s, let go** | Shows the radar's IP address again (tap to go back). Only from the radar view. The hold hint on screen says "Let go: show IP" |

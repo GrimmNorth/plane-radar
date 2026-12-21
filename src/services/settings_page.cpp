@@ -863,8 +863,6 @@ void handleGet() {
              "Upload <code>firmware.bin</code> on the <a href=/update>update "
              "page</a> instead of plugging in USB. Switches itself off after "
              "10 minutes. Anyone on your WiFi could use it while it is on");
-  p.checkbox("messages", "Show messages on the screen", s.messages,
-             "Sent with <code>/radar/message?text=Hello</code>");
   p.checkbox("nightly_restart", "Restart every night", s.nightly_restart,
              "A quick, quiet reboot to start each day with fresh memory");
   p.selectStart("restart_hour", "Restart at");
@@ -1131,7 +1129,6 @@ void handlePost() {
   s.idle_stats = srv.hasArg("idle_stats");
   s.watch = srv.hasArg("watch");
   copyArg(srv, "watchlist", s.watchlist, sizeof(s.watchlist));
-  s.messages = srv.hasArg("messages");
   s.backup_sources = srv.hasArg("backup_sources");
   otaOpen();  // normalise first: an expired window counts as off
   const bool ota_was_on = ui::radar::settings().ota;
@@ -1224,10 +1221,10 @@ void handleBackup() {
            b(s.night), s.night_start, s.night_end, s.brightness, s.night_dim,
            b(s.night_sun));
   p.jsonString(s.tz);
-  p.printf(",\n\"messages\":%s,\"backup_sources\":%s,\"nightly_restart\":%s,"
+  p.printf(",\n\"backup_sources\":%s,\"nightly_restart\":%s,"
            "\"restart_hour\":%u,\"updates\":%u,\"alt_unit\":%u,"
            "\"speed_unit\":%u\n}\n",
-           b(s.messages), b(s.backup_sources), b(s.nightly_restart),
+           b(s.backup_sources), b(s.nightly_restart),
            s.restart_hour, s.updates, s.alt_unit, s.speed_unit);
   p.end();
 }
@@ -1407,26 +1404,6 @@ void handleData() {
   p.end();
 }
 
-// ---------------------------------------------------------------- message ---
-
-void handleMessage() {
-  WebServer& srv = *s_server;
-  if (refuseCrossSite(srv)) return;
-  if (!srv.hasArg("text")) {
-    srv.send(400, "application/json", "{\"ok\":false,\"error\":\"text missing\"}");
-    return;
-  }
-  if (!ui::radar::settings().messages) {
-    srv.send(403, "application/json",
-             "{\"ok\":false,\"error\":\"messages are turned off\"}");
-    return;
-  }
-  const long secs = argLong(srv, "seconds", 20);
-  services::remote::showMessage(srv.arg("text").c_str(),
-                                static_cast<unsigned>(secs > 0 ? secs : 20));
-  srv.send(200, "application/json", "{\"ok\":true}");
-}
-
 // ------------------------------------------------------------- OTA guard ---
 
 /**
@@ -1498,7 +1475,6 @@ void registerRoutes(WebServer& server) {
   server.on("/radar/backup.json", HTTP_GET, handleBackup);
   server.on("/radar/update/check", HTTP_POST, handleUpdateCheck);
   server.on("/radar/update/install", HTTP_POST, handleUpdateInstall);
-  server.on("/radar/message", handleMessage);  // GET or POST
   server.addHandler(new OtaGuard());  // WebServer frees it with the server
   server.addHandler(new PortalGuard());
 }

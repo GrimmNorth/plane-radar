@@ -139,19 +139,30 @@ void handleBootButton() {
   }
 
   // While held: say what letting go will do, then count down to the reset.
-  // In plane info, holding shows the globe of the plane's route instead, for
-  // as long as the button is down.
+  // In plane info a hold goes one screen deeper instead: the globe of the
+  // plane's route, then (held again on the globe) a QR code for the plane.
+  // They stay up after letting go; a tap goes back to the card, and the idle
+  // timer ends plane info as usual.
   const unsigned long held = bootButtonHeldMs();
   const bool pressed = g_radar_visible && !g_asleep && !g_quiet_boot &&
                        held >= config::kBootInfoHoldMs;
-  const bool globe = pressed && ui::radarInfoActive();
-  const bool holding = pressed && !globe && held < config::kBootResetHoldMs;
-  if (ui::radarInfoGlobe() != globe) {
-    ui::radarInfoSetGlobe(globe);
+  const bool in_info = ui::radarInfoActive();
+  const bool holding = pressed && !in_info && held < config::kBootResetHoldMs;
+  static bool s_hold_handled = false;
+  if (!pressed) {
+    s_hold_handled = false;
+  } else if (in_info && !s_hold_handled) {
+    s_hold_handled = true;  // one step per hold, however long it lasts
+    if (ui::radarInfoQr()) {
+      // Already the deepest screen.
+    } else if (ui::radarInfoGlobe()) {
+      ui::radarInfoSetGlobe(false);
+      ui::radarInfoSetQr(true);
+    } else {
+      ui::radarInfoSetGlobe(true);
+    }
+    g_info_until_ms = millis() + kInfoIdleMs;
     redrawIfVisible();
-  }
-  if (globe) {
-    g_info_until_ms = millis() + kInfoIdleMs;  // don't time out while looking
   }
   int hint = 0;
   if (holding) {
@@ -185,8 +196,8 @@ void handleBootButton() {
       g_last_night_check_ms = 0;
       return;
     }
-    // Hold: change the range. (In plane info the hold showed the globe while
-    // it lasted; letting go just goes back to the card.)
+    // Hold: change the range. (In plane info the hold already took its step
+    // when it began; letting go just restarts the idle timer.)
     if (ui::radarInfoActive()) {
       g_info_until_ms = millis() + kInfoIdleMs;
     } else {
@@ -231,7 +242,13 @@ void handleBootButton() {
     // Tap: plane info (nearest plane first), then the next plane out each
     // tap; past the furthest it goes back to the radar.
     if (ui::radarInfoActive()) {
-      ui::radarInfoNext();
+      if (ui::radarInfoGlobe() || ui::radarInfoQr()) {
+        // Back from the globe or QR to the same plane's card.
+        ui::radarInfoSetGlobe(false);
+        ui::radarInfoSetQr(false);
+      } else {
+        ui::radarInfoNext();
+      }
     } else {
       ui::radarInfoStart();
       Serial.println("Plane info: on");
@@ -481,7 +498,7 @@ void loop() {
         g_update_pct = pct;
       }
     } else if (millis() - g_last_redraw_ms >=
-               (ui::radarInfoGlobe()
+               (ui::radarInfoGlobe() || ui::radarInfoQr()
                     ? config::kGlobeRedrawIntervalMs
                     : ((ui::radar::settings().sweep && !ui::radarInfoActive()) ||
                        ui::radarEdgeAlertPulsing())

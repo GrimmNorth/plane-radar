@@ -2284,6 +2284,10 @@ void sortBeyondDotsFarFirst(BeyondDotDrawItem* items, size_t count) {
 // only shows once the route's airport positions are known; until then (or
 // for planes without a route) the normal radar and card stay up.
 bool s_globe_wanted = false;
+bool s_qr_wanted = false;   // plane info is showing the QR screen
+bool s_qr_have = false;     // the plane for the QR screen has been picked
+char s_qr_hex[7] = "";
+char s_qr_call[9] = "";
 
 namespace globe {
 
@@ -2898,6 +2902,74 @@ bool drawRouteGlobe(const services::adsb::Aircraft& plane, unsigned long base_ms
   return true;
 }
 
+/** The highlighted plane's page on adsb.lol as a QR code, on a white card with
+ *  rounded corners like the settings address screen, under the same flag and
+ *  callsign header as the globe. */
+void drawPlaneQr() {
+  using radar::px;
+  const uint16_t bg = radar::kColorBackground;
+  s_draw->fillScreen(bg);
+
+  {
+    const int y = radar::kSize * 140 / 1000;
+    const int gap = px(6);
+    const int avail = globe::chordAt(y - std::max(px(9), flags::kFlagH / 2 + 1), px(2));
+    const uint8_t* flag = flags::flagForHex(s_qr_hex);
+    const lgfx::GFXfont* font = &fonts::FreeSansBold12pt7b;
+    int call_w = crispTextWidth(s_qr_call, font);
+    bool show_flag = flag != nullptr;
+    if (show_flag && flags::kFlagW + gap + call_w > avail) {
+      const lgfx::GFXfont* small = &fonts::FreeSansBold9pt7b;
+      const int small_w = crispTextWidth(s_qr_call, small);
+      if (flags::kFlagW + gap + small_w <= avail) {
+        font = small;
+        call_w = small_w;
+      } else {
+        show_flag = false;
+      }
+    }
+    const int badge_w = show_flag ? flags::kFlagW + gap : 0;
+    int x = radar::kCenterX - (badge_w + call_w) / 2;
+    if (show_flag) {
+      const int fy = y - flags::kFlagH / 2;
+      s_draw->pushImage(x, fy, flags::kFlagW, flags::kFlagH,
+                        reinterpret_cast<const lgfx::rgb332_t*>(flag));
+      s_draw->drawRect(x - 1, fy - 1, flags::kFlagW + 2, flags::kFlagH + 2,
+                       panelColor(70, 80, 90));
+      x += badge_w;
+    }
+    drawCrispText(s_qr_call, font, radar::kColorLabel, x + call_w / 2, y);
+  }
+
+  // Version 3 is 29 squares across; a whole number of pixels each.
+  char url[40];
+  snprintf(url, sizeof(url), "https://adsb.lol/?icao=%s", s_qr_hex);
+  const int mod = std::max(3, px(4));
+  const int inner = 29 * mod;
+  const int pad = px(8);
+  const int card = inner + 2 * pad;
+  const int card_x = radar::kCenterX - card / 2;
+  const int card_y = radar::kSize / 2 - card / 2;
+  s_draw->fillRoundRect(card_x, card_y, card, card, card * 11 / 100, 0xFFFF);
+  s_draw->qrcode(url, card_x + pad, card_y + pad, inner, 3, false);
+
+  initTagLabelMetrics();
+  applyTagStyle();
+  const int lh = s_draw->fontHeight();
+  s_draw->setTextDatum(textdatum_t::middle_center);
+  const int y1 = radar::kSize * 840 / 1000;
+  const int y2 = radar::kSize * 905 / 1000;
+  if (s_draw->textWidth("Scan for details") <= globe::chordAt(y1 + lh / 2, px(6))) {
+    s_draw->setTextColor(radar::kColorRoute, bg);
+    s_draw->drawString("Scan for details", radar::kCenterX, y1);
+  }
+  if (s_draw->textWidth("Tap to go back") <= globe::chordAt(y2 + lh / 2, px(6))) {
+    s_draw->setTextColor(config::kUiDim, bg);
+    s_draw->drawString("Tap to go back", radar::kCenterX, y2);
+  }
+  s_draw->setTextDatum(textdatum_t::top_left);
+}
+
 void drawAircraft() {
   s_globe_shown = false;
   initLabelMetrics();
@@ -3090,6 +3162,21 @@ void drawAircraft() {
 
   // Held-button globe view: replaces the radar while the route is known.
   if (s_first_pass) s_globe_note = 0;
+  // The QR screen takes the plane it was opened for, so it stays put if that
+  // plane flies out of range while the code is up.
+  if (s_info_active && s_qr_wanted) {
+    if (!s_qr_have && s_info_index >= 0) {
+      memcpy(s_qr_hex, planes[s_info_index].hex, sizeof(s_qr_hex));
+      strncpy(s_qr_call, planes[s_info_index].callsign, sizeof(s_qr_call) - 1);
+      s_qr_call[sizeof(s_qr_call) - 1] = '\0';
+      s_qr_have = true;
+    }
+    if (s_qr_have) {
+      drawPlaneQr();
+      s_globe_shown = true;
+      return;
+    }
+  }
   if (s_info_active && s_globe_wanted && s_info_index >= 0) {
     if (drawRouteGlobe(planes[s_info_index], base_ms)) {
       s_globe_shown = true;
@@ -3559,6 +3646,8 @@ void radarDisplayRefreshAircraft() {
 void radarInfoStart() {
   s_info_active = true;
   s_globe_wanted = false;
+  s_qr_wanted = false;
+  s_qr_have = false;
   s_info_step = false;
   s_info_hex[0] = '\0';  // starts at the nearest plane
 }
@@ -3572,6 +3661,8 @@ bool radarEdgeAlertPulsing() {
 void radarInfoStop() {
   s_info_active = false;
   s_globe_wanted = false;
+  s_qr_wanted = false;
+  s_qr_have = false;
 }
 
 void radarInfoSetGlobe(bool on) {
@@ -3580,6 +3671,13 @@ void radarInfoSetGlobe(bool on) {
 }
 
 bool radarInfoGlobe() { return s_globe_wanted; }
+
+void radarInfoSetQr(bool on) {
+  s_qr_wanted = on;
+  if (!on) s_qr_have = false;
+}
+
+bool radarInfoQr() { return s_qr_wanted; }
 
 bool radarInfoActive() { return s_info_active; }
 

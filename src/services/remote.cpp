@@ -4,8 +4,6 @@
 
 #include <cstring>
 
-#include "ui/radar_options.h"
-
 namespace services::remote {
 
 namespace {
@@ -15,11 +13,6 @@ char s_message[64] = "";
 unsigned long s_message_until_ms = 0;
 
 }  // namespace
-
-void showMessage(const char* text, unsigned seconds) {
-  if (!ui::radar::settings().messages || text == nullptr) return;
-  showSystemMessage(text, seconds);
-}
 
 void showSystemMessage(const char* text, unsigned seconds) {
   if (text == nullptr) return;

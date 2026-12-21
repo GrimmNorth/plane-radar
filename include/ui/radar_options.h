@@ -122,9 +122,7 @@ struct Settings {
   /** POSIX TZ string used for the clock and night mode. */
   char tz[48] = "GMT0BST,M3.5.0/1,M10.5.0";
 
-  // --- Messages, updates, data ---
-  /** Show messages sent to the /radar/message web endpoint. */
-  bool messages = false;
+  // --- Updates, data ---
   /** Allow firmware updates from the browser (/update). */
   bool ota = false;
   /** Switch to adsb.lol if adsb.fi stops answering. */

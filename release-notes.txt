@@ -1,3 +1,4 @@
-v4.5.18
-- Security: saved-place time zone and WiFi name are now escaped on the settings page
-- Browser firmware updates switch themselves off after 10 minutes
+v4.5.19
+- Plane info: hold for the route globe, which now stays up when you let go; hold again for a QR code that opens the plane on adsb.lol
+- Removed the "Show messages on the screen" option from the settings page
+- Airline colours: added CityFlyer and Loganair; updated Ryanair, TUI and TOM

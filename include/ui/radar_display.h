@@ -28,6 +28,11 @@ bool radarInfoActive();
  *  radar (only once the route's airport positions are known). */
 void radarInfoSetGlobe(bool on);
 bool radarInfoGlobe();
+/** Plane info: show a QR code for the highlighted plane (its page on adsb.lol)
+ *  instead of the radar. The plane is remembered when it is switched on, so
+ *  the code stays for that plane even if it flies out of range. */
+void radarInfoSetQr(bool on);
+bool radarInfoQr();
 
 /** An edge alert is up in gentle-pulse style (wants a smoother redraw rate). */
 bool radarEdgeAlertPulsing();

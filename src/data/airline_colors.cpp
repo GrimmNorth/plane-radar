@@ -40,6 +40,7 @@ constexpr Entry kEntries[] = {
     {"CCA", 2, {{237, 28, 36}, {0, 0, 0}, {0, 0, 0}}},  // Air China
     {"CEB", 3, {{24, 117, 186}, {21, 167, 224}, {17, 149, 132}}},  // Cebu Pacific
     {"CES", 2, {{229, 0, 0}, {0, 34, 127}, {0, 0, 0}}},  // China Eastern Airlines
+    {"CFE", 3, {{1, 41, 92}, {235, 34, 38}, {255, 255, 255}}},  // BA CityFlyer (British Airways colours)
     {"CFG", 2, {{248, 172, 0}, {78, 74, 71}, {0, 0, 0}}},  // Condor
     {"CHH", 1, {{228, 4, 20}, {0, 0, 0}, {0, 0, 0}}},  // Hainan Airlines
     {"CMP", 1, {{0, 96, 169}, {0, 0, 0}, {0, 0, 0}}},  // Copa Airlines
@@ -78,6 +79,7 @@ constexpr Entry kEntries[] = {
     {"KAL", 3, {{21, 77, 158}, {255, 255, 255}, {238, 18, 41}}},  // Korean Air
     {"KLM", 1, {{0, 161, 228}, {0, 0, 0}, {0, 0, 0}}},  // KLM
     {"KNE", 1, {{0, 183, 172}, {0, 0, 0}, {0, 0, 0}}},  // flynas
+    {"LOG", 2, {{218, 41, 28}, {51, 51, 51}, {0, 0, 0}}},  // Loganair (red and dark grey from their logo)
     {"LOT", 1, {{37, 38, 104}, {0, 0, 0}, {0, 0, 0}}},  // LOT Polish Airlines
     {"MAS", 2, {{0, 43, 92}, {237, 28, 35}, {0, 0, 0}}},  // Malaysia Airlines
     {"MSR", 1, {{0, 38, 93}, {0, 0, 0}, {0, 0, 0}}},  // EgyptAir
@@ -91,7 +93,7 @@ constexpr Entry kEntries[] = {
     {"QFA", 2, {{190, 0, 0}, {255, 255, 255}, {0, 0, 0}}},  // Qantas
     {"QTR", 2, {{102, 0, 51}, {102, 102, 102}, {0, 0, 0}}},  // Qatar Airways
     {"RJA", 2, {{166, 132, 75}, {95, 99, 103}, {0, 0, 0}}},  // Royal Jordanian
-    {"RYR", 2, {{43, 71, 121}, {244, 202, 53}, {0, 0, 0}}},  // Ryanair
+    {"RYR", 2, {{7, 54, 146}, {241, 201, 49}, {0, 0, 0}}},  // Ryanair (blue and harp yellow taken from their logo)
     {"SAS", 1, {{43, 48, 135}, {0, 0, 0}, {0, 0, 0}}},  // Scandinavian Airlines
     {"SBI", 2, {{190, 214, 3}, {116, 118, 121}, {0, 0, 0}}},  // S7 Airlines
     {"SCX", 2, {{246, 130, 53}, {3, 68, 132}, {0, 0, 0}}},  // Sun Country Airlines
@@ -104,10 +106,10 @@ constexpr Entry kEntries[] = {
     {"TGW", 2, {{255, 233, 2}, {29, 29, 27}, {0, 0, 0}}},  // Scoot
     {"THA", 3, {{55, 14, 98}, {245, 195, 0}, {182, 0, 125}}},  // Thai Airways
     {"THY", 2, {{199, 10, 12}, {255, 255, 255}, {0, 0, 0}}},  // Turkish Airlines
-    {"TOM", 2, {{212, 14, 20}, {9, 42, 94}, {0, 0, 0}}},  // TUI Airways
+    {"TOM", 2, {{212, 14, 20}, {112, 203, 244}, {0, 0, 0}}},  // TUI Airways (red and light blue from the TUI logo)
     {"TRA", 2, {{0, 214, 108}, {255, 255, 255}, {0, 0, 0}}},  // Transavia
     {"TSC", 2, {{0, 179, 240}, {23, 43, 84}, {0, 0, 0}}},  // Air Transat
-    {"TUI", 2, {{212, 14, 20}, {9, 42, 94}, {0, 0, 0}}},  // TUI fly
+    {"TUI", 2, {{212, 14, 20}, {112, 203, 244}, {0, 0, 0}}},  // TUI fly (red and light blue from the TUI logo)
     {"UAE", 2, {{215, 26, 33}, {183, 128, 59}, {0, 0, 0}}},  // Emirates
     {"UAL", 3, {{0, 93, 170}, {255, 255, 255}, {0, 34, 68}}},  // United Airlines
     {"UPS", 2, {{48, 21, 6}, {250, 184, 10}, {0, 0, 0}}},  // UPS

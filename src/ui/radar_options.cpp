@@ -133,7 +133,6 @@ void optionsInit() {
     s.scheme = p.getUChar("scheme", s.scheme);
     s.watch = p.getBool("watch", s.watch);
     readString(p, "watchlist", s.watchlist, sizeof(s.watchlist));
-    s.messages = p.getBool("messages", s.messages);
     s.ota = p.getBool("ota", s.ota);
     s.backup_sources = p.getBool("backupSrc", s.backup_sources);
     s.nightly_restart = p.getBool("nightRst", s.nightly_restart);
@@ -212,7 +211,6 @@ void saveSettings(const Settings& in) {
     p.putUChar("scheme", s.scheme);
     p.putBool("watch", s.watch);
     p.putString("watchlist", s.watchlist);
-    p.putBool("messages", s.messages);
     p.putBool("ota", s.ota);
     p.putBool("backupSrc", s.backup_sources);
     p.putBool("nightRst", s.nightly_restart);
