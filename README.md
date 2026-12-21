@@ -19,8 +19,8 @@ A timelapse of the radar running on a desk. Aircraft in range appear with headin
 
 <table>
 <tr>
-<td align="center" width="50%"><img src="docs/photos/plane-info.jpg" width="320" alt="Plane info card"></td>
-<td align="center" width="50%"><img src="docs/photos/route-globe.jpg" width="320" alt="Route globe"></td>
+<td align="center" width="50%"><img src="docs/photos/plane-info-tight.jpg" width="320" alt="Plane info card"></td>
+<td align="center" width="50%"><img src="docs/photos/route-globe-tight.jpg" width="320" alt="Route globe"></td>
 </tr>
 <tr>
 <td align="center" width="50%"><b>Tap</b> for plane info: airline, type, route, altitude and speed</td>
