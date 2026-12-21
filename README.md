@@ -15,7 +15,7 @@ A desk radar that shows the aircraft around you on a round screen, using live AD
 
 <p align="center"><img src="docs/photos/plane-radar-timelapse.gif" width="440" alt="Plane Radar timelapse: aircraft moving across the radar"></p>
 
-Aircraft in range appear on the radar with heading lines, labels and altitude colours.
+A timelapse of the radar running on a desk. Aircraft in range appear with heading lines, labels and altitude colours.
 
 | <img src="docs/photos/plane-info.jpg" width="320" alt="Plane info card"> | <img src="docs/photos/route-globe.jpg" width="320" alt="Route globe"> |
 |:---:|:---:|
